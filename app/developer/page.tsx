@@ -3,17 +3,19 @@ import Link from "next/link"
 import { BreadcrumbListJsonLd, ItemListJsonLd } from "@/app/_components/json-ld"
 import opengraph from "@/app/opengraph.jpg"
 import { ToolSeoContent } from "./_components/seo-content"
+import ToolDirectory from "./_components/tool-directory"
 import { tools } from "./_lib/tools"
+
+const pageDescription =
+  "A collection of free developer tools: bitwise visualizer, JSON viewer, image editor, LLM pricing, OG preview, SQLite DB explorer, black screen, OpenAPI viewer, Markdown formatter, and QR stream."
 
 export const metadata: Metadata = {
   title: "Free Developer Tools",
-  description:
-    "A collection of free browser-based developer tools. JSON viewer, image editor, LLM pricing comparison, and OG preview — no uploads, no sign-up.",
+  description: pageDescription,
   alternates: { canonical: "https://timx.co/developer" },
   openGraph: {
     title: "Free Developer Tools",
-    description:
-      "A collection of free browser-based developer tools. JSON viewer, image editor, LLM pricing comparison, and OG preview.",
+    description: pageDescription,
     url: "https://timx.co/developer",
     images: [opengraph.src],
   },
@@ -30,73 +32,29 @@ export default function DeveloperPage() {
       />
       <ItemListJsonLd
         name="Free Developer Tools"
-        description="A collection of free browser-based developer tools. JSON viewer, image editor, LLM pricing comparison, and OG preview."
+        description={pageDescription}
         items={tools.map((tool) => ({
           name: tool.name,
           url: `https://timx.co/developer/${tool.slug}`,
           description: tool.description,
         }))}
       />
-      <div className="min-h-full bg-dev-canvas flex items-center">
-        <div className="max-w-3xl mx-auto px-6 py-12 w-full">
-          <Link
-            href="/"
-            className="text-sm text-dev-text-secondary hover:text-dev-link transition-colors"
-          >
-            &larr; Back to home
-          </Link>
-          <h1 className="text-2xl font-semibold text-dev-text mb-2">
-            Developer Tools
-          </h1>
-          <p className="text-dev-text-secondary mb-2">
-            A collection of handy utilities for everyday development tasks.
-          </p>
-          <p className="text-sm text-dev-text-secondary mb-8">
-            All tools are open source —{" "}
-            <Link
-              href="https://github.com/sweetim/timx-site/tree/main/app/developer"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-dev-link hover:underline"
-            >
-              browse the code on GitHub
-            </Link>
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {tools.map((tool) => (
-              <Link
-                key={tool.slug}
-                href={`/developer/${tool.slug}`}
-                className="group block p-5 rounded-lg border border-dev-border bg-dev-surface hover:opacity-90 hover:scale-[1.03] transition-opacity"
-              >
-                <div className="flex items-center gap-2 mb-1">
-                  <tool.icon
-                    size={16}
-                    className="text-dev-link"
-                  />
-                  <h2 className="text-base font-medium text-dev-text group-hover:text-dev-link">
-                    {tool.name}
-                  </h2>
-                </div>
-                <p className="text-sm text-dev-text-secondary line-clamp-2">
-                  {tool.description}
-                </p>
-              </Link>
-            ))}
-          </div>
+      <div className="min-h-full bg-dev-canvas flex flex-col">
+        <div className="flex-1 flex items-start sm:items-center">
+          <ToolDirectory />
         </div>
-        <footer className="fixed bottom-0 left-0 w-full border-t border-dev-border bg-dev-canvas">
-          <div className="px-6 py-3 text-sm text-dev-text-secondary flex justify-between">
+        <footer className="border-t border-dev-border bg-dev-canvas">
+          <div className="max-w-5xl mx-auto px-6 py-4 text-sm text-dev-text-secondary flex flex-wrap items-center justify-between gap-4">
             <div className="flex gap-4">
               <Link
                 href="/privacy"
-                className="hover:text-dev-link"
+                className="rounded hover:text-dev-link focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link"
               >
                 Privacy Policy
               </Link>
               <Link
                 href="/terms"
-                className="hover:text-dev-link"
+                className="rounded hover:text-dev-link focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link"
               >
                 Terms of Service
               </Link>
@@ -107,12 +65,12 @@ export default function DeveloperPage() {
       </div>
       <ToolSeoContent
         id="developer-tools-seo"
-        heading="Free Browser-Based Developer Tools"
-        description="Use timx developer tools for everyday web, API, image, database, and AI development tasks directly in the browser. The tools are free, open source, and designed for quick workflows without accounts or unnecessary uploads."
+        heading="Free Developer Tools"
+        description="Use timx developer tools for everyday web, API, image, database, markdown, binary, QR transfer, and AI development tasks. Tools are free, open source, and require no sign-up — most run completely locally in your browser, while LLM Pricing and OG Preview fetch live external data."
         features={[
-          "Format and inspect JSON, Open Graph metadata, and OpenAPI specifications.",
-          "Edit images, remove backgrounds, crop assets, and stitch screenshots in the browser.",
-          "Compare LLM pricing and browse SQLite database files with local-first developer utilities.",
+          "Inspect and format JSON, Markdown tables, OpenAPI 3.x specs, and SQLite database files locally.",
+          "Edit images, remove backgrounds, crop, scale, stitch screenshots, preview Open Graph tags, and check dead pixels.",
+          "Visualize bitwise operations, transfer files via QR code streams, and compare live LLM pricing via OpenRouter.",
         ]}
       />
     </>

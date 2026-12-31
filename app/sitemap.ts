@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next"
+import { tools } from "./developer/_lib/tools"
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const base = "https://timx.co"
@@ -6,7 +7,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   return [
     { url: base, lastModified: now, changeFrequency: "monthly", priority: 1.0 },
-
     {
       url: `${base}/privacy`,
       lastModified: now,
@@ -25,60 +25,14 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: "monthly",
       priority: 0.8,
     },
-    {
-      url: `${base}/developer/bitwise-visualizer`,
+    ...tools.map((tool) => ({
+      url: `${base}/developer/${tool.slug}`,
       lastModified: now,
-      changeFrequency: "monthly",
+      changeFrequency: (tool.slug === "llm-usage" ? "weekly" : "monthly") as
+        | "weekly"
+        | "monthly",
       priority: 0.7,
-    },
-    {
-      url: `${base}/developer/json-viewer`,
-      lastModified: now,
-      changeFrequency: "monthly",
-      priority: 0.7,
-    },
-    {
-      url: `${base}/developer/image-editor`,
-      lastModified: now,
-      changeFrequency: "monthly",
-      priority: 0.7,
-    },
-    {
-      url: `${base}/developer/llm-usage`,
-      lastModified: now,
-      changeFrequency: "weekly",
-      priority: 0.7,
-    },
-    {
-      url: `${base}/developer/og-preview`,
-      lastModified: now,
-      changeFrequency: "monthly",
-      priority: 0.7,
-    },
-    {
-      url: `${base}/developer/db-explorer`,
-      lastModified: now,
-      changeFrequency: "monthly",
-      priority: 0.7,
-    },
-    {
-      url: `${base}/developer/black-screen`,
-      lastModified: now,
-      changeFrequency: "monthly",
-      priority: 0.7,
-    },
-    {
-      url: `${base}/developer/openapi-viewer`,
-      lastModified: now,
-      changeFrequency: "monthly",
-      priority: 0.7,
-    },
-    {
-      url: `${base}/developer/markdown-formatter`,
-      lastModified: now,
-      changeFrequency: "monthly",
-      priority: 0.7,
-    },
+    })),
     {
       url: `${base}/gitropolis`,
       lastModified: now,
