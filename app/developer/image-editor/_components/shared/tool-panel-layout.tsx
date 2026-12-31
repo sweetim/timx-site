@@ -57,10 +57,10 @@ function ToolPanelLayout({
 
   return (
     <CanvasZoomContext.Provider value={zoom}>
-      <div className="grid h-full min-h-[620px] bg-dev-canvas lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="grid h-full min-h-155 bg-dev-canvas lg:grid-cols-[minmax(0,1fr)_20rem]">
         <section
           ref={sectionRef}
-          className="relative min-h-[520px] overflow-auto bg-dev-inset p-4 sm:p-6"
+          className="relative min-h-130 overflow-hidden bg-dev-inset"
           style={GRID_BG_STYLE}
           onDragOver={canvasDropProps?.onDragOver}
           onDragEnter={canvasDropProps?.onDragEnter}
@@ -73,7 +73,14 @@ function ToolPanelLayout({
               overlayLabel={canvasDropProps.overlayLabel}
             />
           )}
-          <div style={zoom !== 1 ? { zoom } : undefined}>{canvasContent}</div>
+          <div className="h-full overflow-auto p-4 sm:p-6">
+            <div
+              className="min-h-full"
+              style={zoom !== 1 ? { zoom } : undefined}
+            >
+              {canvasContent}
+            </div>
+          </div>
           {zoom !== 1 ? (
             <button
               type="button"

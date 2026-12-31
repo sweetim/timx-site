@@ -71,11 +71,8 @@ const BackgroundRemover = ({
   workspaceResetKey = 0,
   activeSourceId: activeSourceIdProp,
   onActiveSourceChange,
-  onResult,
-  onSourceImage,
   onClearWorkspace,
   onCopyToClipboard,
-  hasClipboard = false,
   droppedFiles,
   droppedFilesKey,
   canvasDropProps,
@@ -84,11 +81,13 @@ const BackgroundRemover = ({
   onAddSourceImages,
   backgroundRemovalResults = EMPTY_BACKGROUND_REMOVAL_RESULTS,
   onBackgroundRemovalResult,
+  onClearBackgroundRemovalResult,
 }: EditorToolProps) => {
   const isPanel = variant === "panel"
   const activeSourceIdRef = useRef<string | null>(null)
   const sourceImagesRef = useRef(sourceImages)
   const staticColorRemovalRequestIdRef = useRef(0)
+  const staticColorAbortControllerRef = useRef<AbortController | null>(null)
   const activeSourceId = activeSourceIdProp ?? null
   const [downloadFormat, setDownloadFormat] = useState<DownloadFormat>("png")
   const [isDragOver, setIsDragOver] = useState(false)
@@ -110,10 +109,12 @@ const BackgroundRemover = ({
 
   const handlePoolResult = useCallback(
     (sourceId: string, blob: Blob) => {
+      if (!sourceImagesRef.current.some((source) => source.id === sourceId)) {
+        return
+      }
       onBackgroundRemovalResult?.(sourceId, blob)
-      onResult?.(blob)
     },
-    [onBackgroundRemovalResult, onResult],
+    [onBackgroundRemovalResult],
   )
 
   const { jobStatuses, enqueue, cancel, clearAll } = useBackgroundRemoverPool({
@@ -133,9 +134,14 @@ const BackgroundRemover = ({
     activeCachedResult?.url
     ?? (activeJobStatus?.phase === "done" ? activeJobStatus.resultUrl : null)
   const isAiProcessing = activeJobStatus?.phase === "processing"
-  const isRemovingStaticColor = staticColorRemovalSourceId !== null
+  const activeStaticColorRemovalSourceId =
+    staticColorRemovalSourceId
+    && sourceImages.some((image) => image.id === staticColorRemovalSourceId)
+      ? staticColorRemovalSourceId
+      : null
+  const isRemovingStaticColor = activeStaticColorRemovalSourceId !== null
   const isRemovingActiveStaticColor =
-    staticColorRemovalSourceId === activeSourceId
+    activeStaticColorRemovalSourceId === activeSourceId
   const isActiveSourceProcessing = isAiProcessing || isRemovingActiveStaticColor
   const processingOverlayLabel = isRemovingActiveStaticColor
     ? "Removing selected color"
@@ -151,13 +157,13 @@ const BackgroundRemover = ({
   > => {
     const statuses: Record<string, "processing" | "done" | "error"> = {}
     for (const img of sourceImages) {
-      if (backgroundRemovalResults[img.id]) {
-        statuses[img.id] = "done"
-      } else if (
+      if (
         jobStatuses[img.id]?.phase === "processing"
         || staticColorRemovalSourceId === img.id
       ) {
         statuses[img.id] = "processing"
+      } else if (backgroundRemovalResults[img.id]) {
+        statuses[img.id] = "done"
       } else if (jobStatuses[img.id]?.phase === "error") {
         statuses[img.id] = "error"
       }
@@ -186,10 +192,9 @@ const BackgroundRemover = ({
         activeSourceIdRef.current = firstSource.id
         onActiveSourceChange?.(firstSource.id)
         setStaticColorRemovalError(null)
-        onSourceImage?.(firstSource.blob, firstSource.name)
       }
     },
-    [onAddSourceImages, onActiveSourceChange, onSourceImage],
+    [onAddSourceImages, onActiveSourceChange],
   )
 
   const handleDragOver = useCallback((event: React.DragEvent) => {
@@ -205,6 +210,7 @@ const BackgroundRemover = ({
   const handleUploadDrop = useCallback(
     (event: React.DragEvent) => {
       event.preventDefault()
+      event.stopPropagation()
       handleDragLeave(event)
       void handleFiles(event.dataTransfer.files)
     },
@@ -246,6 +252,8 @@ const BackgroundRemover = ({
 
   const invalidateStaticColorRemoval = useCallback(() => {
     staticColorRemovalRequestIdRef.current += 1
+    staticColorAbortControllerRef.current?.abort()
+    staticColorAbortControllerRef.current = null
     setStaticColorRemovalSourceId(null)
   }, [])
 
@@ -254,6 +262,9 @@ const BackgroundRemover = ({
 
     const requestId = staticColorRemovalRequestIdRef.current + 1
     staticColorRemovalRequestIdRef.current = requestId
+    const abortController = new AbortController()
+    staticColorAbortControllerRef.current?.abort()
+    staticColorAbortControllerRef.current = abortController
     setStaticColorRemovalSourceId(activeSource.id)
     setStaticColorRemovalError(null)
 
@@ -263,6 +274,7 @@ const BackgroundRemover = ({
         inputBlob,
         staticColorRemovalColor,
         staticColorRemovalTolerance,
+        abortController.signal,
       )
 
       const sourceStillExists = sourceImagesRef.current.some(
@@ -277,7 +289,12 @@ const BackgroundRemover = ({
 
       handlePoolResult(activeSource.id, blob)
     } catch (error) {
-      if (staticColorRemovalRequestIdRef.current !== requestId) return
+      if (
+        staticColorRemovalRequestIdRef.current !== requestId
+        || (error instanceof DOMException && error.name === "AbortError")
+      ) {
+        return
+      }
 
       const message =
         error instanceof Error
@@ -286,6 +303,7 @@ const BackgroundRemover = ({
       setStaticColorRemovalError({ sourceId: activeSource.id, message })
     } finally {
       if (staticColorRemovalRequestIdRef.current === requestId) {
+        staticColorAbortControllerRef.current = null
         setStaticColorRemovalSourceId(null)
       }
     }
@@ -306,9 +324,8 @@ const BackgroundRemover = ({
       activeSourceIdRef.current = source.id
       onActiveSourceChange?.(source.id)
       setStaticColorRemovalError(null)
-      onSourceImage?.(source.blob, source.name)
     },
-    [sourceImages, onSourceImage, onActiveSourceChange],
+    [sourceImages, onActiveSourceChange],
   )
 
   const handleRemoveSourceImage = useCallback(
@@ -351,6 +368,22 @@ const BackgroundRemover = ({
     await onAddSourceImages?.([file])
   }, [activeSourceId, backgroundRemovalResults, onAddSourceImages])
 
+  const handleResetActiveResult = useCallback(() => {
+    if (!activeSourceId) return
+    cancel(activeSourceId)
+    if (staticColorRemovalSourceId === activeSourceId) {
+      invalidateStaticColorRemoval()
+    }
+    setStaticColorRemovalError(null)
+    onClearBackgroundRemovalResult?.(activeSourceId)
+  }, [
+    activeSourceId,
+    cancel,
+    invalidateStaticColorRemoval,
+    onClearBackgroundRemovalResult,
+    staticColorRemovalSourceId,
+  ])
+
   const handleClear = useCallback(() => {
     invalidateStaticColorRemoval()
     activeSourceIdRef.current = null
@@ -372,6 +405,28 @@ const BackgroundRemover = ({
   useEffect(() => {
     sourceImagesRef.current = sourceImages
   }, [sourceImages])
+
+  useEffect(() => {
+    return () => {
+      staticColorAbortControllerRef.current?.abort()
+      staticColorAbortControllerRef.current = null
+    }
+  }, [])
+
+  useEffect(() => {
+    const sourceIds = new Set(sourceImages.map((image) => image.id))
+    for (const jobId of Object.keys(jobStatuses)) {
+      if (!sourceIds.has(jobId)) cancel(jobId)
+    }
+    if (
+      staticColorRemovalSourceId
+      && !sourceIds.has(staticColorRemovalSourceId)
+    ) {
+      staticColorRemovalRequestIdRef.current += 1
+      staticColorAbortControllerRef.current?.abort()
+      staticColorAbortControllerRef.current = null
+    }
+  }, [sourceImages, jobStatuses, staticColorRemovalSourceId, cancel])
 
   useDroppedFiles({
     isActive,
@@ -411,6 +466,7 @@ const BackgroundRemover = ({
                 <div className="w-full max-w-xl rounded-xl border border-dev-border bg-dev-canvas/95 p-4 shadow-2xl shadow-black/30">
                   <UploadZone
                     isDragOver={isDragOver}
+                    multiple
                     onClick={handleUploadClick}
                     onDrop={handleUploadDrop}
                     onDragOver={handleDragOver}
@@ -418,9 +474,41 @@ const BackgroundRemover = ({
                   />
                 </div>
               </div>
-            ) : null}
-
-            {activeSource && !displayResultUrl ? (
+            ) : displayResultUrl ? (
+              <div className="w-full rounded-lg border border-dev-border bg-dev-canvas/95 p-4 shadow-2xl shadow-black/30 backdrop-blur">
+                <div className="relative">
+                  <div
+                    className={
+                      isActiveSourceProcessing
+                        ? "opacity-40 pointer-events-none"
+                        : ""
+                    }
+                  >
+                    <ResultView
+                      originalUrl={activeSource.url}
+                      resultUrl={displayResultUrl}
+                      downloadFormat={downloadFormat}
+                      onDownload={handleDownload}
+                      onFormatChange={setDownloadFormat}
+                      onReset={handleClear}
+                      hideActions
+                    />
+                  </div>
+                  {isActiveSourceProcessing ? (
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <ProcessingOverlay label={processingOverlayLabel} />
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            ) : activeJobStatus?.phase === "error" ? (
+              <div className="w-full rounded-lg border border-dev-border bg-dev-canvas/95 p-4 shadow-2xl shadow-black/30 backdrop-blur">
+                <ErrorState
+                  message={activeJobStatus.message}
+                  onReset={handleStartProcessing}
+                />
+              </div>
+            ) : (
               <div className="w-full rounded-lg border border-dev-border bg-dev-canvas/95 p-4 shadow-2xl shadow-black/30 backdrop-blur">
                 <div className="relative">
                   {/* biome-ignore lint/performance/noImgElement: blob URL preview */}
@@ -438,32 +526,7 @@ const BackgroundRemover = ({
                   ) : null}
                 </div>
               </div>
-            ) : null}
-
-            {activeSource && displayResultUrl ? (
-              <div className="w-full rounded-lg border border-dev-border bg-dev-canvas/95 p-4 shadow-2xl shadow-black/30 backdrop-blur">
-                <ResultView
-                  originalUrl={activeSource.url}
-                  resultUrl={displayResultUrl}
-                  downloadFormat={downloadFormat}
-                  onDownload={handleDownload}
-                  onFormatChange={setDownloadFormat}
-                  onReset={handleClear}
-                  hideActions
-                />
-              </div>
-            ) : null}
-
-            {activeSource
-            && activeJobStatus?.phase === "error"
-            && !displayResultUrl ? (
-              <div className="w-full rounded-lg border border-dev-border bg-dev-canvas/95 p-4 shadow-2xl shadow-black/30 backdrop-blur">
-                <ErrorState
-                  message={activeJobStatus.message}
-                  onReset={handleClear}
-                />
-              </div>
-            ) : null}
+            )}
           </div>
         }
         sidebarContent={
@@ -504,8 +567,8 @@ const BackgroundRemover = ({
             ) : null}
 
             {activeSource
-            && !displayResultUrl
             && !isAiProcessing
+            && activeJobStatus?.phase !== "done"
             && activeJobStatus?.phase !== "error" ? (
               <div className="mt-3 rounded-md border border-dev-border bg-dev-surface p-3">
                 <button
@@ -515,6 +578,21 @@ const BackgroundRemover = ({
                   className="w-full rounded bg-dev-accent-blue px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-dev-accent-blue/90 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Remove Background AI
+                </button>
+              </div>
+            ) : null}
+
+            {activeSource
+            && displayResultUrl
+            && onClearBackgroundRemovalResult ? (
+              <div className="mt-3 rounded-md border border-dev-border bg-dev-surface p-3">
+                <button
+                  type="button"
+                  onClick={handleResetActiveResult}
+                  disabled={isActiveSourceProcessing}
+                  className="w-full rounded bg-dev-button px-3 py-2 text-sm font-medium text-dev-text transition-colors hover:bg-dev-button-hover cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Reset to Original
                 </button>
               </div>
             ) : null}
@@ -569,8 +647,12 @@ const BackgroundRemover = ({
               }
               showAddToSource={!!displayResultUrl}
               onAddToSource={handleAddToSource}
-              showCopy={!!displayResultUrl && hasClipboard}
-              onCopyToClipboard={onCopyToClipboard}
+              showCopy={Boolean(activeCachedResult?.blob && onCopyToClipboard)}
+              onCopyToClipboard={() => {
+                if (activeCachedResult?.blob) {
+                  void onCopyToClipboard?.(activeCachedResult.blob)
+                }
+              }}
               showClear={sourceImages.length > 0}
               onClear={handleClear}
             />
@@ -582,6 +664,7 @@ const BackgroundRemover = ({
               ref={fileInputRef}
               type="file"
               accept="image/*"
+              multiple
               className="hidden"
               onChange={handleFileInputChange}
             />
@@ -614,14 +697,77 @@ const BackgroundRemover = ({
           {!activeSource ? (
             <UploadZone
               isDragOver={isDragOver}
+              multiple
               onClick={handleUploadClick}
               onDrop={handleUploadDrop}
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
             />
-          ) : null}
-
-          {activeSource && !displayResultUrl ? (
+          ) : displayResultUrl ? (
+            <div className="space-y-4">
+              <div className="relative">
+                <div
+                  className={
+                    isActiveSourceProcessing
+                      ? "opacity-40 pointer-events-none"
+                      : ""
+                  }
+                >
+                  <ResultView
+                    originalUrl={activeSource.url}
+                    resultUrl={displayResultUrl}
+                    downloadFormat={downloadFormat}
+                    onDownload={handleDownload}
+                    onFormatChange={setDownloadFormat}
+                    onReset={handleClear}
+                  />
+                </div>
+                {isActiveSourceProcessing ? (
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <ProcessingOverlay label={processingOverlayLabel} />
+                  </div>
+                ) : null}
+              </div>
+              <div className="mx-auto max-w-sm space-y-3">
+                <StaticColorRemovalControls
+                  color={staticColorRemovalColor}
+                  tolerance={staticColorRemovalTolerance}
+                  disabled={isAiProcessing || isRemovingStaticColor}
+                  error={activeStaticColorRemovalError}
+                  onColorChange={handleStaticColorChange}
+                  onToleranceChange={handleStaticColorToleranceChange}
+                  onRemoveColor={() => void handleRemoveStaticColor()}
+                />
+                <div className="flex justify-center gap-3">
+                  {!isAiProcessing && activeJobStatus?.phase !== "done" ? (
+                    <button
+                      type="button"
+                      onClick={handleStartProcessing}
+                      disabled={isRemovingStaticColor}
+                      className="inline-flex items-center justify-center gap-1.5 px-4 py-1.5 text-sm rounded-full bg-dev-accent-blue hover:brightness-110 text-white transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Remove Background AI
+                    </button>
+                  ) : null}
+                  {onClearBackgroundRemovalResult ? (
+                    <button
+                      type="button"
+                      onClick={handleResetActiveResult}
+                      disabled={isActiveSourceProcessing}
+                      className="inline-flex items-center justify-center gap-1.5 px-4 py-1.5 text-sm rounded-full bg-dev-button hover:bg-dev-button-hover text-dev-text transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Reset to Original
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          ) : activeJobStatus?.phase === "error" ? (
+            <ErrorState
+              message={activeJobStatus.message}
+              onReset={handleStartProcessing}
+            />
+          ) : (
             <div className="space-y-4">
               <div className="relative">
                 {/* biome-ignore lint/performance/noImgElement: blob URL preview */}
@@ -669,40 +815,7 @@ const BackgroundRemover = ({
                 </button>
               </div>
             </div>
-          ) : null}
-
-          {activeSource && displayResultUrl ? (
-            <div className="space-y-4">
-              <ResultView
-                originalUrl={activeSource.url}
-                resultUrl={displayResultUrl}
-                downloadFormat={downloadFormat}
-                onDownload={handleDownload}
-                onFormatChange={setDownloadFormat}
-                onReset={handleClear}
-              />
-              <div className="mx-auto max-w-sm">
-                <StaticColorRemovalControls
-                  color={staticColorRemovalColor}
-                  tolerance={staticColorRemovalTolerance}
-                  disabled={isAiProcessing || isRemovingStaticColor}
-                  error={activeStaticColorRemovalError}
-                  onColorChange={handleStaticColorChange}
-                  onToleranceChange={handleStaticColorToleranceChange}
-                  onRemoveColor={() => void handleRemoveStaticColor()}
-                />
-              </div>
-            </div>
-          ) : null}
-
-          {activeSource
-          && activeJobStatus?.phase === "error"
-          && !displayResultUrl ? (
-            <ErrorState
-              message={activeJobStatus.message}
-              onReset={handleClear}
-            />
-          ) : null}
+          )}
         </div>
       </div>
 
@@ -710,6 +823,7 @@ const BackgroundRemover = ({
         ref={fileInputRef}
         type="file"
         accept="image/*"
+        multiple
         className="hidden"
         onChange={handleFileInputChange}
       />

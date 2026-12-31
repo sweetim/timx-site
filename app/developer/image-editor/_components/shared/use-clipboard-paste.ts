@@ -17,14 +17,24 @@ function useClipboardPaste({
   useEffect(() => {
     const handlePaste = (e: ClipboardEvent) => {
       if (!isActive) return
-      const files = Array.from(e.clipboardData?.files ?? []).filter((file) =>
-        file.type.startsWith("image/"),
+      const directFiles = Array.from(e.clipboardData?.files ?? []).filter(
+        (file) => file.type.startsWith("image/"),
       )
-      if (files.length === 0) return
+      const itemFiles =
+        directFiles.length > 0
+          ? directFiles
+          : Array.from(e.clipboardData?.items ?? [])
+              .filter(
+                (item) =>
+                  item.kind === "file" && item.type.startsWith("image/"),
+              )
+              .map((item) => item.getAsFile())
+              .filter((file): file is File => file !== null)
+      if (itemFiles.length === 0) return
       e.preventDefault()
-      if (onFiles) onFiles(files)
-      else onFile?.(files[0])
-      if (onAddSourceImages) void onAddSourceImages(files)
+      if (onFiles) onFiles(itemFiles)
+      else onFile?.(itemFiles[0])
+      if (onAddSourceImages) void onAddSourceImages(itemFiles)
     }
     document.addEventListener("paste", handlePaste)
     return () => document.removeEventListener("paste", handlePaste)

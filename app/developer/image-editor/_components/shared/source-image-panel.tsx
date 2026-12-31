@@ -46,55 +46,54 @@ function SourceImagePanel({
           {sourceImages.map((img) => (
             <div
               key={img.id}
-              role="button"
-              tabIndex={0}
-              onClick={() => onSelectSource(img.id)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") onSelectSource(img.id)
-              }}
-              className={`no-bounce flex min-w-0 items-center gap-2 overflow-hidden rounded border p-2 text-left cursor-pointer transition-colors ${
+              className={`flex min-w-0 items-center gap-1 overflow-hidden rounded border transition-colors ${
                 activeSourceId === img.id
                   ? "border-dev-accent-blue bg-dev-accent-blue/10"
                   : "border-dev-border bg-dev-inset hover:bg-dev-button-hover/50"
               }`}
             >
-              {/* biome-ignore lint/performance/noImgElement: blob URL preview in source picker */}
-              <img
-                src={img.url}
-                alt={img.name}
-                className="h-10 w-7 shrink-0 rounded object-cover"
-              />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-medium text-dev-text">
-                  {img.name}
-                </p>
-                <p className="text-[11px] text-dev-text-secondary">
-                  {img.naturalWidth}×{img.naturalHeight}
-                </p>
-              </div>
-              {imageStatuses?.[img.id] && (
-                <span className="shrink-0">
-                  {imageStatuses[img.id] === "processing" && (
-                    <LoaderCircle className="size-3.5 text-dev-accent-blue animate-spin" />
-                  )}
-                  {imageStatuses[img.id] === "done" && (
-                    <Check className="size-3.5 text-dev-accent-green" />
-                  )}
-                  {imageStatuses[img.id] === "error" && (
-                    <CircleX className="size-3.5 text-dev-accent-red" />
-                  )}
-                </span>
-              )}
+              <button
+                type="button"
+                onClick={() => onSelectSource(img.id)}
+                className="no-bounce flex min-w-0 flex-1 items-center gap-2 p-2 text-left cursor-pointer"
+              >
+                {/* biome-ignore lint/performance/noImgElement: blob URL preview in source picker */}
+                <img
+                  src={img.url}
+                  alt={img.name}
+                  className="h-10 w-7 shrink-0 rounded object-cover"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs font-medium text-dev-text">
+                    {img.name}
+                  </p>
+                  <p className="text-[11px] text-dev-text-secondary">
+                    {img.naturalWidth}×{img.naturalHeight}
+                  </p>
+                </div>
+                {imageStatuses?.[img.id] && (
+                  <span className="shrink-0">
+                    {imageStatuses[img.id] === "processing" && (
+                      <LoaderCircle className="size-3.5 text-dev-accent-blue animate-spin" />
+                    )}
+                    {imageStatuses[img.id] === "done" && (
+                      <Check className="size-3.5 text-dev-accent-green" />
+                    )}
+                    {imageStatuses[img.id] === "error" && (
+                      <CircleX className="size-3.5 text-dev-accent-red" />
+                    )}
+                  </span>
+                )}
+              </button>
               {onRemoveSourceImage && (
                 <button
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation()
+                  onClick={() => {
                     if (activeSourceId === img.id) onRemoveActiveSource?.()
                     onRemoveSourceImage(img.id)
                   }}
                   aria-label="Remove source image"
-                  className="shrink-0 rounded p-1 text-dev-text-secondary cursor-pointer transition-colors hover:bg-dev-button-hover hover:text-dev-accent-red"
+                  className="mr-1 shrink-0 rounded p-1 text-dev-text-secondary cursor-pointer transition-colors hover:bg-dev-button-hover hover:text-dev-accent-red"
                 >
                   <Trash2 className="size-3.5" />
                 </button>

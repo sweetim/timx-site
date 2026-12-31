@@ -13,19 +13,21 @@ function resizeToCanvas(
   if (!context) throw new Error("Canvas context unavailable")
   context.imageSmoothingEnabled = true
   context.imageSmoothingQuality = "high"
-  context.drawImage(img, 0, 0, size, size)
+  const scale = Math.min(size / img.naturalWidth, size / img.naturalHeight)
+  const drawWidth = img.naturalWidth * scale
+  const drawHeight = img.naturalHeight * scale
+  const offsetX = (size - drawWidth) / 2
+  const offsetY = (size - drawHeight) / 2
+  context.drawImage(img, offsetX, offsetY, drawWidth, drawHeight)
   return canvas
 }
 
 function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob> {
   return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => {
-        if (blob) resolve(blob)
-        else reject(new Error("PNG encoding failed"))
-      },
-      "image/png",
-    )
+    canvas.toBlob((blob) => {
+      if (blob) resolve(blob)
+      else reject(new Error("PNG encoding failed"))
+    }, "image/png")
   })
 }
 
@@ -92,5 +94,5 @@ async function encodeIco(sourceUrl: string, sizes: IcoSize[]): Promise<Blob> {
   return new Blob([result], { type: "image/x-icon" })
 }
 
-export { encodeIco, ICO_AVAILABLE_SIZES }
 export type { IcoSize }
+export { encodeIco, ICO_AVAILABLE_SIZES }

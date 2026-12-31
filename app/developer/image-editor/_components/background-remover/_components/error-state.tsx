@@ -7,7 +7,7 @@ type ErrorStateProps = {
 
 function ErrorState({ message, onReset }: ErrorStateProps) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-md border border-dev-accent-red/30 bg-dev-inset min-h-[300px] p-8">
+    <div className="flex flex-col items-center justify-center rounded-md border border-dev-accent-red/30 bg-dev-inset min-h-75 p-8">
       <CircleX className="w-8 h-8 text-dev-accent-red" />
       <p className="mt-3 text-sm text-dev-accent-red">{message}</p>
       <button

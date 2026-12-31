@@ -72,15 +72,15 @@ All tool routes are static (no dynamic segments). The LLM Pricing tool fetches O
 
 1. `/developer/image-editor` renders a Photoshop-style workspace with a persistent tool rail, shared canvas area, and right properties panel.
 2. Users choose Background Remover, Crop, Screenshot Stitcher, Scale, or Export from the tool rail; switching tools keeps each tool mounted and does not clear the current canvas image.
-3. `ImageEditor` owns a shared current image document, a shared `sourceImages` array, and background-removal results cached by source image ID. Uploads and tool results update that shared image so single-image modes can import the latest canvas image when selected. Any image uploaded in any tool is added to `sourceImages`, which is shared across all tools.
+3. `ImageEditor` owns the shared `sourceImages` array, `activeSourceId`, and background-removal results cached by source image ID. Any image uploaded, dropped, or pasted in any tool is added to `sourceImages`, which is shared across all tools. Deleting the active source image resets single-image tools cleanly and cancels any in-flight background-removal worker for that source.
 4. The active tool controls the visible canvas overlay and right properties panel: Background Remover shows processing controls with a Source picker, Crop shows crop handles, sizing controls, and a Source picker, and Screenshot Stitcher shows a multi-frame board with layers and stitch settings.
-5. Background Remover and Crop each display a "Source" card in the properties panel showing all uploaded images as selectable thumbnails. Users can switch the active image without re-uploading.
+5. Background Remover, Crop, Scale, and Export each display a "Source" card in the properties panel showing all uploaded images as selectable thumbnails. Users can switch the active image without re-uploading.
 6. Screenshot Stitcher remains a multi-image composition mode. Users add frames by uploading, dropping, pasting, or selecting shared Source thumbnails.
-7. A shared clipboard in `ImageEditor` stores the latest generated image so result actions can copy the latest output.
-8. Background Remover uploads or drops images into `UploadZone`; images are added to `sourceImages` and shown in the Source picker. Users can click "Remove Background" per image to start AI processing via `useBackgroundRemoverPool`, which creates one Web Worker per image for concurrent processing. Each worker calls `@imgly/background-removal` and reports progress independently. Users can also choose a static color plus tolerance and click "Remove Selected Color" to run a client-side Canvas API pass that makes matching pixels transparent. Users can browse between images while they process. Completed AI or static-color results are cached per source image ID so users can view previously processed results without reprocessing. The Source picker shows status badges (spinner for processing, checkmark for done, error icon for failures).
-9. Crop uploads or imports one shared image, displays a draggable crop rectangle on the canvas, moves aspect ratio and anchor controls into the properties panel, then exports the selected region via Canvas API.
-10. Screenshot Stitcher uploads multiple images, places each centered inside a consistent frame, applies optional spacing between frames, shows a live canvas preview plus export preview, stacks frames horizontally or vertically, and exports one combined image in the selected format.
-11. Export uploads or imports one shared image, converts it to PNG, JPEG, or WebP via Canvas API, shows a quality slider for lossy formats (JPEG, WebP), displays file size in the export preview, and downloads the converted image.
+7. Each tool passes its own currently displayed output blob to `ImageEditor`'s `handleCopyToClipboard` handler so Copy to Clipboard always copies the image visible in the active tool.
+8. Background Remover uploads or drops images into `UploadZone`; images are added to `sourceImages` and shown in the Source picker. Users can click "Remove Background AI" per image to start AI processing via `useBackgroundRemoverPool`, which creates one Web Worker per image for concurrent processing (handling `error` and `messageerror` events cleanly). Each worker calls `@imgly/background-removal` and reports progress independently. Users can also choose a static color plus tolerance and click "Remove Selected Color" to run a cancellable client-side worker pass that makes matching pixels transparent, keep AI removal available after static color removal, and reset any processed image back to its original. The Source picker prioritizes processing spinners over cached checkmarks.
+9. Crop uploads or imports one shared image, displays a draggable crop rectangle or circle overlay on the canvas (retaining the active shape across editing and cropped phases), moves aspect ratio and anchor controls into the properties panel, then exports the selected region via Canvas API.
+10. Screenshot Stitcher uploads multiple images, places each centered inside a consistent frame, applies proportionally scaled spacing and solid/transparent background previews, stacks frames horizontally or vertically, and exports one combined image in the selected format.
+11. Export uploads or imports one shared image, converts it to PNG, JPEG, WebP, or aspect-ratio-preserving ICO via Canvas API, shows a quality slider for lossy formats (JPEG, WebP) and size selection for ICO, displays file size in the export preview, and downloads the converted image. Both panel and standalone page modes expose the full controls.
 
 ### Image Cropper flow
 
@@ -276,8 +276,9 @@ Generated or dependency-managed directories such as `.next/`, `node_modules/`, `
 | `app/developer/image-editor/_components/upload-zone.tsx` | Shared drag-and-drop upload area with single/multiple image copy |
 | `app/developer/image-editor/_components/download-format-selector.tsx` | Shared download format selector (PNG, JPEG, WebP, ICO) and format conversion utility |
 | `app/developer/image-editor/_components/canvas-drop-overlay.tsx` | Canvas-level drag overlay with label |
-| `app/developer/image-editor/_components/shared/types.ts` | Shared editor tool prop contract used by Background Remover, Crop, and Screenshot Stitcher |
-| `app/developer/image-editor/_components/shared/tool-panel-layout.tsx` | Shared two-column canvas/sidebar layout for image editor tool panels |
+| `app/developer/image-editor/_components/shared/types.ts` | Shared editor tool prop contract used by Background Remover, Crop, Screenshot Stitcher, Scale, and Export |
+| `app/developer/image-editor/_components/shared/canvas-zoom-context.ts` | React context sharing the active canvas zoom level with overlays such as crop handles |
+| `app/developer/image-editor/_components/shared/tool-panel-layout.tsx` | Shared two-column canvas/sidebar layout with scrollable viewport and pinned zoom/drop overlays |
 | `app/developer/image-editor/_components/shared/source-image-panel.tsx` | Shared source image picker panel with add/remove controls and status badges |
 | `app/developer/image-editor/_components/shared/sidebar-actions.tsx` | Shared panel actions for primary, format/download, copy, and clear controls |
 | `app/developer/image-editor/_components/shared/use-dropped-files.ts` | Shared hook for active-tool canvas drop processing |
@@ -357,7 +358,7 @@ Generated or dependency-managed directories such as `.next/`, `node_modules/`, `
 | `app/api/github/callback/route.ts` | GitHub OAuth callback (validates state, exchanges code for token, sets token cookie, redirects) |
 | `app/api/github/logout/route.ts` | Clears the Gitropolis token cookie |
 
-Storybook stories are colocated with their UI components: `app/_components/Profile.stories.tsx`, `app/_components/ProfileLink.stories.tsx`, `app/developer/_components/nav-bar.stories.tsx`, `app/developer/_components/tool-directory.stories.tsx`, `app/developer/_components/number-input.stories.tsx`, `app/developer/_components/button-click-feedback.stories.tsx`, `app/developer/json-viewer/_components/json-viewer.stories.tsx`, `app/developer/markdown-formatter/_components/markdown-formatter.stories.tsx`, `app/developer/openapi-viewer/_components/endpoint-sidebar.stories.tsx`, `app/developer/openapi-viewer/_components/security-section.stories.tsx`, `app/developer/image-editor/_components/image-editor.stories.tsx`, `app/developer/image-editor/_components/background-remover/index.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/compute-progress.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/download-progress.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/error-state.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/result-view.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/static-color-removal-controls.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/upload-zone.stories.ts`, `app/developer/image-editor/_components/background-remover/checkerboard-pattern.stories.tsx`, `app/developer/image-editor/_components/background-remover/image-comparison-slider.stories.tsx`, `app/developer/image-editor/_components/image-cropper/index.stories.tsx`, `app/developer/image-editor/_components/image-stitch/index.stories.tsx`, `app/developer/llm-usage/_components/provider-section.stories.tsx`, `app/developer/llm-usage/_components/cost-calculator-dialog.stories.tsx`, `app/developer/og-preview/_components/og-preview.stories.tsx`, `app/developer/black-screen/_components/black-screen-button.stories.tsx`, `app/gitropolis/_components/contribution-heatmap.stories.tsx`, `app/gitropolis/_components/contribution-city.stories.tsx`, and `app/developer/qr-stream/_components/qr-stream.stories.tsx`.
+Storybook stories are colocated with their UI components: `app/_components/Profile.stories.tsx`, `app/_components/ProfileLink.stories.tsx`, `app/developer/_components/nav-bar.stories.tsx`, `app/developer/_components/tool-directory.stories.tsx`, `app/developer/_components/number-input.stories.tsx`, `app/developer/_components/button-click-feedback.stories.tsx`, `app/developer/json-viewer/_components/json-viewer.stories.tsx`, `app/developer/markdown-formatter/_components/markdown-formatter.stories.tsx`, `app/developer/openapi-viewer/_components/endpoint-sidebar.stories.tsx`, `app/developer/openapi-viewer/_components/security-section.stories.tsx`, `app/developer/image-editor/_components/image-editor.stories.tsx`, `app/developer/image-editor/_components/background-remover/index.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/compute-progress.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/download-progress.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/error-state.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/result-view.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/static-color-removal-controls.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/upload-zone.stories.ts`, `app/developer/image-editor/_components/background-remover/checkerboard-pattern.stories.tsx`, `app/developer/image-editor/_components/background-remover/image-comparison-slider.stories.tsx`, `app/developer/image-editor/_components/image-cropper/index.stories.tsx`, `app/developer/image-editor/_components/image-stitch/index.stories.tsx`, `app/developer/image-editor/_components/image-scaler/index.stories.tsx`, `app/developer/image-editor/_components/image-exporter/index.stories.tsx`, `app/developer/llm-usage/_components/provider-section.stories.tsx`, `app/developer/llm-usage/_components/cost-calculator-dialog.stories.tsx`, `app/developer/og-preview/_components/og-preview.stories.tsx`, `app/developer/black-screen/_components/black-screen-button.stories.tsx`, `app/gitropolis/_components/contribution-heatmap.stories.tsx`, `app/gitropolis/_components/contribution-city.stories.tsx`, and `app/developer/qr-stream/_components/qr-stream.stories.tsx`.
 
 ### `app/` assets
 
@@ -608,13 +609,11 @@ type PerImageStatus =
 type EditorToolProps = {
   variant?: "page" | "panel"
   isActive?: boolean
-  initialImage?: SharedEditorImage | null
+  activeSourceId?: string | null
+  onActiveSourceChange?: (id: string | null) => void
   workspaceResetKey?: number
-  onResult?: (blob: Blob) => void
-  onSourceImage?: (blob: Blob, name: string) => void
   onClearWorkspace?: () => void
-  onCopyToClipboard?: () => void
-  hasClipboard?: boolean
+  onCopyToClipboard?: (blob: Blob) => void | Promise<void>
   droppedFiles?: File[]
   droppedFilesKey?: number
   canvasDropProps?: CanvasDropProps
@@ -623,6 +622,7 @@ type EditorToolProps = {
   onAddSourceImages?: (files: File[]) => Promise<SourceImage[]>
   backgroundRemovalResults?: Record<string, BackgroundRemovalResult>
   onBackgroundRemovalResult?: (sourceId: string, blob: Blob) => void
+  onClearBackgroundRemovalResult?: (sourceId: string) => void
 }
 ```
 
@@ -655,14 +655,6 @@ type SourceImage = {
 
 type BackgroundRemovalResult = {
   blob: Blob
-  url: string
-}
-
-type SharedEditorImage = {
-  blob: Blob
-  key: number
-  name: string
-  originTool: EditorTool
   url: string
 }
 
@@ -734,14 +726,32 @@ type DragState = {
   startX: number
   startY: number
   startCrop: CropRect
+  canvasZoom: number
 }
 
 type Status =
   | { phase: "idle" }
   | { phase: "editing"; imageUrl: string; imageWidth: number; imageHeight: number }
-  | { phase: "cropped"; originalUrl: string; croppedUrl: string }
+  | { phase: "cropped"; originalUrl: string; croppedUrl: string; croppedBlob: Blob }
 
 type ImageCropperProps = EditorToolProps
+```
+
+### Image Scaler types (app/developer/image-editor/_components/image-scaler/_hooks/use-image-scaler.ts)
+
+```typescript
+type Status =
+  | { phase: "idle" }
+  | { phase: "editing"; imageUrl: string; imageWidth: number; imageHeight: number }
+  | {
+      phase: "scaled"
+      originalUrl: string
+      scaledUrl: string
+      scaledBlob: Blob
+      width: number
+      height: number
+      percentage: number
+    }
 ```
 
 ### Bitwise Visualizer types (app/developer/bitwise-visualizer/_components/bitwise-visualizer-impl.tsx)

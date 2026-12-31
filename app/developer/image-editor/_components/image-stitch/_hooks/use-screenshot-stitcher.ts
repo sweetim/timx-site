@@ -11,14 +11,10 @@ import type { ImageItem, StackDirection, StitchedImage } from "../types"
 
 type UseScreenshotStitcherOptions = {
   isActive?: boolean
-  onResult?: (blob: Blob) => void
-  onSourceImage?: (blob: Blob, name: string) => void
   onAddSourceImages?: ((files: File[]) => Promise<SourceImage[]>) | undefined
 }
 
 function useScreenshotStitcher({
-  onResult,
-  onSourceImage,
   onAddSourceImages,
 }: UseScreenshotStitcherOptions = {}) {
   const [images, setImages] = useState<ImageItem[]>([])
@@ -59,9 +55,8 @@ function useScreenshotStitcher({
       )
       if (imageFiles.length === 0) return
 
-      if (notifySource) {
-        onSourceImage?.(imageFiles[0], imageFiles[0].name)
-        if (onAddSourceImages) void onAddSourceImages(imageFiles)
+      if (notifySource && onAddSourceImages) {
+        void onAddSourceImages(imageFiles)
       }
 
       const loadedImages = (
@@ -70,25 +65,23 @@ function useScreenshotStitcher({
 
       if (loadedImages.length === 0) return
 
-      setImages((previousImages) => {
-        const nextImages = [...previousImages, ...loadedImages]
-        if (previousImages.length === 0) {
-          setFrameWidth(
-            Math.max(...nextImages.map((image) => image.naturalWidth)),
-          )
-          setFrameHeight(
-            Math.max(...nextImages.map((image) => image.naturalHeight)),
-          )
-        }
-        return nextImages
-      })
+      const wasEmpty = imagesRef.current.length === 0
+      setImages((previousImages) => [...previousImages, ...loadedImages])
+      if (wasEmpty) {
+        setFrameWidth(
+          Math.max(...loadedImages.map((image) => image.naturalWidth)),
+        )
+        setFrameHeight(
+          Math.max(...loadedImages.map((image) => image.naturalHeight)),
+        )
+      }
       setStitched((previousStitched) => {
         if (previousStitched) URL.revokeObjectURL(previousStitched.url)
         return null
       })
       setStitchError(null)
     },
-    [onSourceImage, onAddSourceImages],
+    [onAddSourceImages],
   )
 
   const removeImage = useCallback((id: string) => {
@@ -151,7 +144,6 @@ function useScreenshotStitcher({
         if (previousStitched) URL.revokeObjectURL(previousStitched.url)
         return output
       })
-      onResult?.(blob)
     } else {
       setStitchError(
         "Failed to generate the stitched image. Try a smaller output size.",
@@ -167,7 +159,6 @@ function useScreenshotStitcher({
     direction,
     backgroundColor,
     transparentBackground,
-    onResult,
   ])
 
   const resetLocal = useCallback(() => {

@@ -7,6 +7,7 @@ type StepperInputProps = {
   value: number | string
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void
   onBlur?: () => void
+  onKeyDown?: (event: React.KeyboardEvent<HTMLInputElement>) => void
   onIncrement?: () => void
   onDecrement?: () => void
   min?: number
@@ -25,6 +26,7 @@ export default function StepperInput({
   value,
   onChange,
   onBlur,
+  onKeyDown,
   onIncrement,
   onDecrement,
   min,
@@ -56,6 +58,7 @@ export default function StepperInput({
         value={value}
         onChange={onChange}
         onBlur={onBlur}
+        onKeyDown={onKeyDown}
         min={min}
         max={max}
         step={step}

@@ -81,7 +81,7 @@ function ComputeProgress({ phase, compact }: ComputeProgressProps) {
   }
 
   return (
-    <div className="flex flex-col items-center justify-center rounded-md border border-dev-border bg-dev-inset min-h-[300px] p-8">
+    <div className="flex flex-col items-center justify-center rounded-md border border-dev-border bg-dev-inset min-h-75 p-8">
       <p className="text-base font-semibold text-dev-text">
         Removing background…
       </p>

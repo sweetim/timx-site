@@ -1,9 +1,14 @@
 "use client"
 
 import clsx from "clsx"
+import { Trash2 } from "lucide-react"
 import { memo, useCallback, useEffect, useRef, useState } from "react"
 import type { DownloadFormat } from "../download-format-selector"
-import { downloadBlob, getFormatOption } from "../download-format-selector"
+import {
+  DownloadFormatSelector,
+  downloadBlob,
+  getFormatOption,
+} from "../download-format-selector"
 import type { SourceImage } from "../image-editor"
 import SidebarActions from "../shared/sidebar-actions"
 import SourceImagePanel from "../shared/source-image-panel"
@@ -25,11 +30,8 @@ function ImageExporter({
   workspaceResetKey = 0,
   activeSourceId: activeSourceIdProp,
   onActiveSourceChange,
-  onResult,
-  onSourceImage,
   onClearWorkspace,
   onCopyToClipboard,
-  hasClipboard = false,
   droppedFiles,
   droppedFilesKey,
   canvasDropProps,
@@ -40,7 +42,10 @@ function ImageExporter({
   const isPanel = variant === "panel"
   const droppedFileRef = useRef<File | null>(null)
   const loadedSourceIdRef = useRef<string | null>(null)
+  const loadRequestIdRef = useRef(0)
   const sourceImagesRef = useRef(sourceImages)
+  const sourceUrlRef = useRef<string | null>(null)
+  const exportedUrlRef = useRef<string | null>(null)
   useEffect(() => {
     sourceImagesRef.current = sourceImages
   }, [sourceImages])
@@ -55,39 +60,67 @@ function ImageExporter({
     width: number
     height: number
   } | null>(null)
+  const [isDragOver, setIsDragOver] = useState(false)
+  const [exportError, setExportError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const { sourceFileInputRef, handleSourceFileInput } = useSourceFileInput({
     onAddSourceImages,
   })
 
+  useEffect(() => {
+    sourceUrlRef.current = sourceUrl
+  }, [sourceUrl])
+
+  useEffect(() => {
+    exportedUrlRef.current = exportedUrl
+  }, [exportedUrl])
+
+  useEffect(() => {
+    return () => {
+      if (sourceUrlRef.current) URL.revokeObjectURL(sourceUrlRef.current)
+      if (exportedUrlRef.current) URL.revokeObjectURL(exportedUrlRef.current)
+    }
+  }, [])
+
   const revokeExported = useCallback(() => {
     setExportedUrl((prev) => {
       if (prev) URL.revokeObjectURL(prev)
+      exportedUrlRef.current = null
       return null
     })
     setExportedBlob(null)
   }, [])
 
   const loadImage = useCallback(
-    (file: File, notify = true) => {
+    (file: File) => {
+      const requestId = loadRequestIdRef.current + 1
+      loadRequestIdRef.current = requestId
       setSourceUrl((prev) => {
         if (prev) URL.revokeObjectURL(prev)
+        sourceUrlRef.current = null
         return null
       })
       revokeExported()
+      setExportError(null)
+      setSourceDimensions(null)
       const url = URL.createObjectURL(file)
+      sourceUrlRef.current = url
       setSourceUrl(url)
-      if (notify) onSourceImage?.(file, file.name)
       const img = new Image()
       img.onload = () => {
+        if (loadRequestIdRef.current !== requestId) return
         setSourceDimensions({
           width: img.naturalWidth,
           height: img.naturalHeight,
         })
       }
+      img.onerror = () => {
+        if (loadRequestIdRef.current !== requestId) return
+        setExportError("Failed to load the selected image.")
+      }
       img.src = url
     },
-    [onSourceImage, revokeExported],
+    [revokeExported],
   )
 
   const handleFiles = useCallback(
@@ -95,7 +128,12 @@ function ImageExporter({
       const imageFiles = files.filter((file) => file.type.startsWith("image/"))
       if (imageFiles.length === 0) return
 
-      const addedSources = (await onAddSourceImages?.(imageFiles)) ?? []
+      if (!onAddSourceImages) {
+        loadImage(imageFiles[0])
+        return
+      }
+
+      const addedSources = await onAddSourceImages(imageFiles)
       const firstSource =
         addedSources.find((source) => source.blob === imageFiles[0])
         ?? addedSources[0]
@@ -106,7 +144,7 @@ function ImageExporter({
         const file = new File([firstSource.blob], firstSource.name, {
           type: firstSource.blob.type || "image/png",
         })
-        loadImage(file, false)
+        loadImage(file)
       }
     },
     [onAddSourceImages, loadImage, onActiveSourceChange],
@@ -123,16 +161,21 @@ function ImageExporter({
   })
 
   useEffect(() => {
-    if (!droppedFileRef.current || !isActive) return
-    const found = sourceImagesRef.current.find(
-      (img) => img.blob === droppedFileRef.current,
+    const droppedFile = droppedFileRef.current
+    if (!droppedFile || !isActive) return
+    const found = sourceImages.find(
+      (img) =>
+        img.blob === droppedFile
+        || (img.name === droppedFile.name
+          && img.blob.size === droppedFile.size
+          && img.blob.type === droppedFile.type),
     )
     if (found) {
       loadedSourceIdRef.current = found.id
       onActiveSourceChange?.(found.id)
       droppedFileRef.current = null
     }
-  }, [isActive, onActiveSourceChange])
+  }, [isActive, sourceImages, onActiveSourceChange])
 
   useClipboardPaste({
     isActive,
@@ -144,15 +187,18 @@ function ImageExporter({
   useWorkspaceReset({
     workspaceResetKey,
     onReset: () => {
+      loadRequestIdRef.current += 1
       droppedFileRef.current = null
       loadedSourceIdRef.current = null
       onActiveSourceChange?.(null)
       setSourceUrl((prev) => {
         if (prev) URL.revokeObjectURL(prev)
+        sourceUrlRef.current = null
         return null
       })
       revokeExported()
       setSourceDimensions(null)
+      setExportError(null)
     },
   })
 
@@ -169,8 +215,25 @@ function ImageExporter({
       type: source.blob.type || "image/png",
     })
     loadedSourceIdRef.current = source.id
-    loadImage(file, false)
+    loadImage(file)
   }, [isActive, activeSourceId, sourceUrl, loadImage])
+
+  useEffect(() => {
+    if (!isPanel) return
+    if (activeSourceId !== null) return
+    if (droppedFileRef.current !== null) return
+    if (loadedSourceIdRef.current === null) return
+    loadRequestIdRef.current += 1
+    loadedSourceIdRef.current = null
+    setSourceUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev)
+      sourceUrlRef.current = null
+      return null
+    })
+    revokeExported()
+    setSourceDimensions(null)
+    setExportError(null)
+  }, [isPanel, activeSourceId, revokeExported])
 
   useEffect(() => {
     if (!sourceUrl) return
@@ -182,13 +245,19 @@ function ImageExporter({
           if (cancelled) return
           revokeExported()
           const url = URL.createObjectURL(blob)
+          exportedUrlRef.current = url
+          setExportError(null)
           setExportedUrl(url)
           setExportedBlob(blob)
-          onResult?.(blob)
         })
-        .catch(() => {
+        .catch((error) => {
           if (cancelled) return
           revokeExported()
+          setExportError(
+            error instanceof Error
+              ? error.message
+              : "Failed to encode ICO favicon.",
+          )
         })
       return () => {
         cancelled = true
@@ -203,7 +272,10 @@ function ImageExporter({
       canvas.width = img.naturalWidth
       canvas.height = img.naturalHeight
       const context = canvas.getContext("2d")
-      if (!context) return
+      if (!context) {
+        setExportError("Canvas context unavailable.")
+        return
+      }
       if (downloadFormat === "jpeg") {
         context.fillStyle = "#ffffff"
         context.fillRect(0, 0, canvas.width, canvas.height)
@@ -211,12 +283,18 @@ function ImageExporter({
       context.drawImage(img, 0, 0)
       canvas.toBlob(
         (blob) => {
-          if (cancelled || !blob) return
+          if (cancelled) return
+          if (!blob) {
+            revokeExported()
+            setExportError("Failed to export the image in the selected format.")
+            return
+          }
           revokeExported()
           const url = URL.createObjectURL(blob)
+          exportedUrlRef.current = url
+          setExportError(null)
           setExportedUrl(url)
           setExportedBlob(blob)
-          onResult?.(blob)
         },
         option.mimeType,
         downloadFormat === "png" ? undefined : quality / 100,
@@ -225,13 +303,14 @@ function ImageExporter({
     img.onerror = () => {
       if (cancelled) return
       revokeExported()
+      setExportError("Failed to load image for export.")
     }
     img.src = sourceUrl
 
     return () => {
       cancelled = true
     }
-  }, [sourceUrl, downloadFormat, quality, icoSize, revokeExported, onResult])
+  }, [sourceUrl, downloadFormat, quality, icoSize, revokeExported])
 
   const handleSelectSource = (id: string) => {
     droppedFileRef.current = null
@@ -252,15 +331,18 @@ function ImageExporter({
   }, [exportedBlob, downloadFormat, onAddSourceImages])
 
   const handleClear = useCallback(() => {
+    loadRequestIdRef.current += 1
     droppedFileRef.current = null
     loadedSourceIdRef.current = null
     onActiveSourceChange?.(null)
     setSourceUrl((prev) => {
       if (prev) URL.revokeObjectURL(prev)
+      sourceUrlRef.current = null
       return null
     })
     revokeExported()
     setSourceDimensions(null)
+    setExportError(null)
     onClearWorkspace?.()
   }, [revokeExported, onClearWorkspace, onActiveSourceChange])
 
@@ -270,26 +352,30 @@ function ImageExporter({
 
   const handleUploadDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault()
+    setIsDragOver(true)
   }, [])
 
-  const handleUploadDragLeave = useCallback(() => {}, [])
+  const handleUploadDragLeave = useCallback(() => {
+    setIsDragOver(false)
+  }, [])
 
   const handleFileInputChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0]
-      if (file) loadImage(file)
+      const files = e.target.files ? Array.from(e.target.files) : []
+      void handleFiles(files)
       e.target.value = ""
     },
-    [loadImage],
+    [handleFiles],
   )
 
   const handleDrop = useCallback(
     (e: React.DragEvent) => {
       e.preventDefault()
-      const file = e.dataTransfer.files[0]
-      if (file?.type.startsWith("image/")) loadImage(file)
+      e.stopPropagation()
+      setIsDragOver(false)
+      void handleFiles(Array.from(e.dataTransfer.files))
     },
-    [loadImage],
+    [handleFiles],
   )
 
   const isLossy = downloadFormat === "jpeg" || downloadFormat === "webp"
@@ -304,7 +390,7 @@ function ImageExporter({
               <div className="flex min-h-full w-full items-center justify-center">
                 <div className="w-full max-w-xl rounded-xl border border-dev-border bg-dev-canvas/95 p-4 shadow-2xl shadow-black/30">
                   <UploadZone
-                    isDragOver={false}
+                    isDragOver={isDragOver}
                     onClick={handleUploadClick}
                     onDrop={handleDrop}
                     onDragOver={handleUploadDragOver}
@@ -320,7 +406,7 @@ function ImageExporter({
                 <img
                   src={sourceUrl}
                   alt="Source"
-                  className="mx-auto block max-h-[28rem] max-w-full object-contain rounded-md"
+                  className="mx-auto block max-h-112 max-w-full object-contain rounded-md"
                 />
                 {sourceDimensions ? (
                   <p className="mt-2 text-center text-xs text-dev-text-secondary">
@@ -337,7 +423,7 @@ function ImageExporter({
                   <img
                     src={sourceUrl}
                     alt="Source"
-                    className="mx-auto block max-h-[20rem] max-w-full object-contain rounded-md"
+                    className="mx-auto block max-h-80 max-w-full object-contain rounded-md"
                   />
                 </div>
                 <div className="rounded-lg border border-dev-border bg-dev-canvas/95 shadow-xl shadow-black/20">
@@ -362,7 +448,7 @@ function ImageExporter({
                     <img
                       src={exportedUrl}
                       alt="Exported result"
-                      className="mx-auto block max-h-[28rem] max-w-full rounded border border-dev-border"
+                      className="mx-auto block max-h-112 max-w-full rounded border border-dev-border"
                     />
                   </div>
                 </div>
@@ -436,6 +522,12 @@ function ImageExporter({
               </div>
             ) : null}
 
+            {exportError ? (
+              <div className="mt-3 rounded-md border border-dev-border bg-dev-surface p-3">
+                <p className="text-xs text-dev-accent-red">{exportError}</p>
+              </div>
+            ) : null}
+
             <SidebarActions
               download={
                 exportedUrl
@@ -449,8 +541,10 @@ function ImageExporter({
               }
               showAddToSource={!!exportedBlob}
               onAddToSource={handleAddToSource}
-              showCopy={exportedUrl != null && hasClipboard}
-              onCopyToClipboard={onCopyToClipboard}
+              showCopy={Boolean(exportedBlob && onCopyToClipboard)}
+              onCopyToClipboard={() => {
+                if (exportedBlob) void onCopyToClipboard?.(exportedBlob)
+              }}
               showClear={sourceUrl !== null}
               onClear={handleClear}
             />
@@ -493,7 +587,7 @@ function ImageExporter({
 
           {!sourceUrl ? (
             <UploadZone
-              isDragOver={false}
+              isDragOver={isDragOver}
               onClick={handleUploadClick}
               onDrop={handleDrop}
               onDragOver={handleUploadDragOver}
@@ -501,6 +595,70 @@ function ImageExporter({
             />
           ) : (
             <div className="flex flex-col gap-4">
+              <div className="max-w-md space-y-3 rounded-md border border-dev-border bg-dev-surface p-3">
+                <div>
+                  <p className="text-xs font-medium uppercase tracking-wide text-dev-text-secondary">
+                    Format
+                  </p>
+                  <div className="mt-2">
+                    <DownloadFormatSelector
+                      value={downloadFormat}
+                      onChange={setDownloadFormat}
+                    />
+                  </div>
+                </div>
+
+                {isLossy ? (
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-medium uppercase tracking-wide text-dev-text-secondary">
+                        Quality
+                      </span>
+                      <span className="text-xs font-medium text-dev-text">
+                        {quality}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={1}
+                      max={100}
+                      value={quality}
+                      onChange={(e) => setQuality(Number(e.target.value))}
+                      className="mt-2 w-full accent-dev-accent-blue"
+                    />
+                  </div>
+                ) : null}
+
+                {downloadFormat === "ico" ? (
+                  <div>
+                    <p className="text-xs font-medium uppercase tracking-wide text-dev-text-secondary">
+                      Size
+                    </p>
+                    <div className="mt-2 grid grid-cols-4 gap-1">
+                      {ICO_AVAILABLE_SIZES.map((size) => (
+                        <button
+                          key={size}
+                          type="button"
+                          onClick={() => setIcoSize(size)}
+                          className={clsx(
+                            "rounded px-2 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+                            icoSize === size
+                              ? "bg-dev-accent-blue text-white"
+                              : "bg-dev-button text-dev-text hover:bg-dev-button-hover",
+                          )}
+                        >
+                          {size}px
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+
+              {exportError ? (
+                <p className="text-xs text-dev-accent-red">{exportError}</p>
+              ) : null}
+
               <div className="bg-dev-inset rounded-md overflow-hidden">
                 {/* biome-ignore lint/performance/noImgElement: blob URL */}
                 <img
@@ -516,6 +674,17 @@ function ImageExporter({
                   px
                 </p>
               ) : null}
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium bg-dev-button text-dev-text hover:bg-dev-button-hover transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  Clear
+                </button>
+              </div>
 
               {exportedUrl ? (
                 <div>

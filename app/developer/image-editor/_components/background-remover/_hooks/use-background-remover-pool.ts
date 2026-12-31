@@ -69,6 +69,28 @@ function useBackgroundRemoverPool(options?: UseBackgroundRemoverPoolOptions) {
           .exhaustive()
       }
 
+      worker.onerror = (event: ErrorEvent) => {
+        const message = event.message || "Background removal worker failed."
+        setJobStatuses((prev) => ({
+          ...prev,
+          [sourceId]: { phase: "error", message },
+        }))
+        worker.terminate()
+        delete workersRef.current[sourceId]
+      }
+
+      worker.onmessageerror = () => {
+        setJobStatuses((prev) => ({
+          ...prev,
+          [sourceId]: {
+            phase: "error",
+            message: "Failed to read response from background removal worker.",
+          },
+        }))
+        worker.terminate()
+        delete workersRef.current[sourceId]
+      }
+
       setJobStatuses((prev) => {
         const previous = prev[sourceId]
         if (previous?.phase === "done") URL.revokeObjectURL(previous.resultUrl)
