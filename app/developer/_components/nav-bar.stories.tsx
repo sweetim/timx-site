@@ -40,3 +40,30 @@ export const ActiveImageEditor: Story = {
     },
   },
 }
+
+export const ActiveEndOfList: Story = {
+  parameters: {
+    nextjs: {
+      navigation: {
+        pathname: "/developer/qr-stream",
+      },
+    },
+  },
+}
+
+export const NarrowOverflow: Story = {
+  decorators: [
+    (Story) => (
+      <div className="max-w-sm border border-dev-border">
+        <Story />
+      </div>
+    ),
+  ],
+  parameters: {
+    nextjs: {
+      navigation: {
+        pathname: "/developer/qr-stream",
+      },
+    },
+  },
+}

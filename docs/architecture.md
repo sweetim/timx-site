@@ -59,12 +59,14 @@ All tool routes are static (no dynamic segments). The LLM Pricing tool fetches O
 
 ### Developer tools (`/developer/*`)
 
-1. `app/developer/layout.tsx` wraps all developer routes with a `NavBar`.
-2. `app/developer/page.tsx` reads the tool registry from `app/developer/_lib/tools.ts` and renders a card grid linking to each tool.
-3. Each tool page (e.g. `json-viewer/page.tsx`) sets page metadata, renders non-visual practical SEO content, and renders its client component.
-4. The LLM Pricing page renders a server-rendered H1 and introductory paragraph, then the `LlmUsage` client component, which fetches model data from the OpenRouter API and provides interactive sorting and filtering.
-5. The OG Preview page uses a server action (`fetchOgData`) to validate and fetch a user-provided URL server-side, parse its HTML for meta tags, and return structured OG data to the client component for display.
-6. The OpenAPI Viewer page lets users upload an OpenAPI 3.x JSON file, parses it client-side, and renders an endpoint explorer grouped by tags with parameter tables, request/response schema views, and improvement suggestions.
+1. `app/developer/layout.tsx` wraps all developer routes with a `NavBar` inside an `overflow-hidden` column container and renders page content inside a scrollable `<main>` landmark.
+2. `app/developer/page.tsx` renders the `ToolDirectory` client component above a normal-flow footer and updates SEO metadata/JSON-LD from the tool registry in `app/developer/_lib/tools.ts`.
+3. `ToolDirectory` imports `tools` directly, providing client-side search (`/` shortcut, `Escape` to clear), category filter pills (`All`, `Data & APIs`, `Media & Web`, `Utilities & AI`), category-tinted icon badges, and a `Network` badge for tools that fetch external data.
+4. `NavBar` highlights the active tool (`aria-current="page"`), auto-scrolls it into view, shows conditional left/right overflow fades, and only maps vertical wheel scrolling to horizontal scrolling when the strip overflows and is not at an edge.
+5. Each tool page (e.g. `json-viewer/page.tsx`) sets page metadata, renders non-visual practical SEO content, and renders its client component.
+6. The LLM Pricing page renders a server-rendered H1 and introductory paragraph, then the `LlmUsage` client component, which fetches model data from the OpenRouter API and provides interactive sorting and filtering.
+7. The OG Preview page uses a server action (`fetchOgData`) to validate and fetch a user-provided URL server-side, parse its HTML for meta tags, and return structured OG data to the client component for display.
+8. The OpenAPI Viewer page lets users upload an OpenAPI 3.x JSON file, parses it client-side, and renders an endpoint explorer grouped by tags with parameter tables, request/response schema views, and improvement suggestions.
 
 ### Image Editor flow
 
@@ -224,10 +226,11 @@ Generated or dependency-managed directories such as `.next/`, `node_modules/`, `
 | `app/_components/ProfileLink.tsx` | Social link button with CSS-only blob hover animation |
 | `app/_components/ScrambleText.tsx` | Client component that scrambles text characters and resolves them from center outward using motion |
 | `app/_components/json-ld.tsx` | JSON-LD structured data components (Person, ItemList, WebApplication, BreadcrumbList) |
-| `app/developer/layout.tsx` | Developer section layout with NavBar and scoped developer scrollbar styling |
-| `app/developer/page.tsx` | Developer tools index page |
-| `app/developer/_lib/tools.ts` | Tool registry (name, slug, description) |
-| `app/developer/_components/nav-bar.tsx` | Top navigation bar for developer section |
+| `app/developer/layout.tsx` | Developer section layout with NavBar, overflow containment, and scrollable `<main>` landmark |
+| `app/developer/page.tsx` | Developer tools index page with `ToolDirectory`, normal-flow footer, and full-catalog SEO metadata |
+| `app/developer/_lib/tools.ts` | Tool registry (name, slug, description, icon, category, runtime) |
+| `app/developer/_components/nav-bar.tsx` | Top navigation bar for developer section with overflow fades, active auto-scroll, and bounded wheel scrolling |
+| `app/developer/_components/tool-directory.tsx` | Client-side searchable and category-filterable developer tools grid with runtime badges |
 | `app/developer/_components/seo-content.tsx` | Shared non-visual practical SEO content block for developer tool pages |
 | `app/developer/_components/stepper-input.tsx` | Reusable numeric stepper input used by image editor controls |
 | `app/developer/_components/button-click-feedback.stories.tsx` | Storybook showcase of global button click feedback styles |
@@ -354,7 +357,7 @@ Generated or dependency-managed directories such as `.next/`, `node_modules/`, `
 | `app/api/github/callback/route.ts` | GitHub OAuth callback (validates state, exchanges code for token, sets token cookie, redirects) |
 | `app/api/github/logout/route.ts` | Clears the Gitropolis token cookie |
 
-Storybook stories are colocated with their UI components: `app/_components/Profile.stories.tsx`, `app/_components/ProfileLink.stories.tsx`, `app/developer/_components/nav-bar.stories.tsx`, `app/developer/_components/number-input.stories.tsx`, `app/developer/_components/button-click-feedback.stories.tsx`, `app/developer/json-viewer/_components/json-viewer.stories.tsx`, `app/developer/markdown-formatter/_components/markdown-formatter.stories.tsx`, `app/developer/openapi-viewer/_components/endpoint-sidebar.stories.tsx`, `app/developer/openapi-viewer/_components/security-section.stories.tsx`, `app/developer/image-editor/_components/image-editor.stories.tsx`, `app/developer/image-editor/_components/background-remover/index.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/compute-progress.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/download-progress.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/error-state.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/result-view.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/static-color-removal-controls.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/upload-zone.stories.ts`, `app/developer/image-editor/_components/background-remover/checkerboard-pattern.stories.tsx`, `app/developer/image-editor/_components/background-remover/image-comparison-slider.stories.tsx`, `app/developer/image-editor/_components/image-cropper/index.stories.tsx`, and `app/developer/image-editor/_components/image-stitch/index.stories.tsx`, and `app/gitropolis/_components/contribution-heatmap.stories.tsx`, and `app/gitropolis/_components/contribution-city.stories.tsx`, and `app/developer/qr-stream/_components/qr-stream.stories.tsx`.
+Storybook stories are colocated with their UI components: `app/_components/Profile.stories.tsx`, `app/_components/ProfileLink.stories.tsx`, `app/developer/_components/nav-bar.stories.tsx`, `app/developer/_components/tool-directory.stories.tsx`, `app/developer/_components/number-input.stories.tsx`, `app/developer/_components/button-click-feedback.stories.tsx`, `app/developer/json-viewer/_components/json-viewer.stories.tsx`, `app/developer/markdown-formatter/_components/markdown-formatter.stories.tsx`, `app/developer/openapi-viewer/_components/endpoint-sidebar.stories.tsx`, `app/developer/openapi-viewer/_components/security-section.stories.tsx`, `app/developer/image-editor/_components/image-editor.stories.tsx`, `app/developer/image-editor/_components/background-remover/index.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/compute-progress.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/download-progress.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/error-state.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/result-view.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/static-color-removal-controls.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/upload-zone.stories.ts`, `app/developer/image-editor/_components/background-remover/checkerboard-pattern.stories.tsx`, `app/developer/image-editor/_components/background-remover/image-comparison-slider.stories.tsx`, `app/developer/image-editor/_components/image-cropper/index.stories.tsx`, and `app/developer/image-editor/_components/image-stitch/index.stories.tsx`, and `app/gitropolis/_components/contribution-heatmap.stories.tsx`, and `app/gitropolis/_components/contribution-city.stories.tsx`, and `app/developer/qr-stream/_components/qr-stream.stories.tsx`.
 
 ### `app/` assets
 
@@ -451,11 +454,20 @@ This application uses the following environment variables:
 ### `Tool` (app/developer/_lib/tools.ts)
 
 ```typescript
+type ToolCategory =
+  | "data-and-apis"
+  | "media-and-web"
+  | "utilities-and-ai"
+
+type ToolRuntime = "local" | "network"
+
 type Tool = {
   name: string
   slug: string
   description: string
   icon: LucideIcon
+  category: ToolCategory
+  runtime: ToolRuntime
 }
 ```
 
@@ -990,7 +1002,7 @@ Defined in `app/globals.css` under `@theme`:
 | `--color-dev-border` | #373e47 | Borders |
 | `--color-dev-border-muted` | #444c56 | Subtle borders |
 | `--color-dev-text` | #adbac7 | Primary text |
-| `--color-dev-text-secondary` | #768390 | Secondary text |
+| `--color-dev-text-secondary` | #909dab | Secondary text |
 | `--color-dev-link` | #539bf5 | Links |
 | `--color-dev-accent-blue` | #539bf5 | Primary accent |
 | `--color-dev-accent-green` | #57ab5a | Success |

@@ -5,8 +5,9 @@ import opengraph from "@/app/opengraph.jpg"
 import "./globals.css"
 
 const mali = Mali({
-  weight: ["400", "700"],
+  weight: ["400", "500", "600", "700"],
   subsets: ["latin"],
+  variable: "--font-mali",
 })
 
 export const metadata: Metadata = {
@@ -38,7 +39,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${mali.className} h-full antialiased`}
+      className={`${mali.className} ${mali.variable} h-full antialiased`}
     >
       <body className="h-full">
         {process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID && (
