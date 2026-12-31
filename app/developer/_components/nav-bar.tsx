@@ -1,10 +1,11 @@
 "use client"
 
 import clsx from "clsx"
+import { ArrowLeft, ChevronDown, LayoutGrid, X } from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
 import { tools } from "../_lib/tools"
 
@@ -17,6 +18,41 @@ const NavBar = () => {
   const activeLinkRef = useRef<HTMLAnchorElement>(null)
   const [canScrollLeft, setCanScrollLeft] = useState(false)
   const [canScrollRight, setCanScrollRight] = useState(false)
+  const [mobileMenuState, setMobileMenuState] = useState<{
+    open: boolean
+    pathname: string | null
+  }>({ open: false, pathname: null })
+
+  const activeTool = tools.find(
+    (tool) => pathname === `/developer/${tool.slug}`,
+  )
+  const ActiveIcon = activeTool?.icon ?? LayoutGrid
+  const isMobileMenuOpen =
+    mobileMenuState.open && mobileMenuState.pathname === pathname
+
+  const closeMobileMenu = useCallback(() => {
+    setMobileMenuState({ open: false, pathname: null })
+  }, [])
+
+  const toggleMobileMenu = useCallback(() => {
+    setMobileMenuState((previous) => ({
+      open: !(previous.open && previous.pathname === pathname),
+      pathname,
+    }))
+  }, [pathname])
+
+  useEffect(() => {
+    if (!isMobileMenuOpen) return
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        closeMobileMenu()
+      }
+    }
+
+    document.addEventListener("keydown", handleKeyDown)
+    return () => document.removeEventListener("keydown", handleKeyDown)
+  }, [isMobileMenuOpen, closeMobileMenu])
 
   useEffect(() => {
     const scrollContainer = scrollContainerRef.current
@@ -82,73 +118,184 @@ const NavBar = () => {
   }, [pathname])
 
   return (
-    <nav
-      aria-label="Developer tools"
-      className="flex items-center gap-3 sm:gap-4 px-4 py-2.5 border-b border-dev-border bg-dev-canvas"
-    >
-      <Link
-        href="/developer"
-        aria-label="Developer Tools home"
-        aria-current={pathname === "/developer" ? "page" : undefined}
-        className="shrink-0 rounded transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link"
-      >
-        <Image
-          src="/timx-logo.png"
-          alt="timx"
-          width={28}
-          height={28}
+    <>
+      {isMobileMenuOpen && (
+        <button
+          type="button"
+          aria-label="Close developer tools menu"
+          onClick={closeMobileMenu}
+          className="no-bounce fixed inset-0 z-20 bg-black/50 sm:hidden"
         />
-      </Link>
-      <div
-        className="w-px h-4 bg-dev-border shrink-0"
-        aria-hidden="true"
-      />
-      <div className="relative flex-1 min-w-0">
-        {canScrollLeft && (
+      )}
+      <nav
+        aria-label="Developer tools"
+        className="relative z-30 border-b border-dev-border bg-dev-canvas"
+      >
+        <div className="flex items-center gap-3 px-3 py-2 sm:gap-4 sm:px-4 sm:py-2.5">
+          <Link
+            href="/developer"
+            aria-label="Developer Tools home"
+            aria-current={pathname === "/developer" ? "page" : undefined}
+            onClick={closeMobileMenu}
+            className="flex size-10 shrink-0 items-center justify-center rounded transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link sm:size-auto"
+          >
+            <Image
+              src="/timx-logo.png"
+              alt="timx"
+              width={28}
+              height={28}
+            />
+          </Link>
           <div
+            className="h-4 w-px shrink-0 bg-dev-border"
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 left-0 z-10 w-8 bg-linear-to-r from-dev-canvas to-transparent"
           />
-        )}
-        <div
-          ref={scrollContainerRef}
-          className="no-scrollbar flex items-center gap-1 overflow-x-auto"
-          style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
-        >
-          {tools.map((tool) => {
-            const href = `/developer/${tool.slug}`
-            const isActive = pathname === href
-            const Icon = tool.icon
-            return (
+
+          <div className="flex min-w-0 flex-1 sm:hidden">
+            <button
+              type="button"
+              onClick={toggleMobileMenu}
+              aria-expanded={isMobileMenuOpen}
+              aria-controls="mobile-developer-menu"
+              aria-label="Toggle developer tools menu"
+              className="no-bounce flex min-h-10 w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-lg border border-dev-border bg-dev-surface px-3 py-2 text-sm font-medium text-dev-text transition-colors hover:bg-dev-button focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <ActiveIcon
+                  className="size-4 shrink-0 text-dev-link"
+                  aria-hidden="true"
+                />
+                <span className="truncate">
+                  {activeTool ? activeTool.name : "All Tools"}
+                </span>
+              </span>
+              {isMobileMenuOpen ? (
+                <X
+                  className="size-4 shrink-0 text-dev-text-secondary"
+                  aria-hidden="true"
+                />
+              ) : (
+                <ChevronDown
+                  className="size-4 shrink-0 text-dev-text-secondary"
+                  aria-hidden="true"
+                />
+              )}
+            </button>
+          </div>
+
+          <div className="relative hidden min-w-0 flex-1 sm:block">
+            {canScrollLeft && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 left-0 z-10 w-8 bg-linear-to-r from-dev-canvas to-transparent"
+              />
+            )}
+            <div
+              ref={scrollContainerRef}
+              className="no-scrollbar flex items-center gap-1 overflow-x-auto"
+              style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
+            >
+              {tools.map((tool) => {
+                const href = `/developer/${tool.slug}`
+                const isActive = pathname === href
+                const Icon = tool.icon
+                return (
+                  <Link
+                    key={tool.slug}
+                    ref={isActive ? activeLinkRef : undefined}
+                    href={href}
+                    aria-current={isActive ? "page" : undefined}
+                    className={clsx(
+                      "flex items-center justify-center gap-1.5 rounded px-2.5 py-1 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link",
+                      isActive
+                        ? "bg-dev-border text-dev-text"
+                        : "text-dev-text-secondary hover:bg-dev-inset hover:text-dev-text",
+                    )}
+                  >
+                    <Icon
+                      className="size-4 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span className="whitespace-nowrap">{tool.name}</span>
+                  </Link>
+                )
+              })}
+            </div>
+            {canScrollRight && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 right-0 z-10 w-8 bg-linear-to-l from-dev-canvas to-transparent"
+              />
+            )}
+          </div>
+        </div>
+
+        {isMobileMenuOpen && (
+          <div
+            id="mobile-developer-menu"
+            className="absolute inset-x-0 top-full z-30 max-h-[calc(100dvh-4rem)] overflow-y-auto border-b border-dev-border bg-dev-canvas px-3 py-3 shadow-xl sm:hidden"
+          >
+            <div className="mb-2 grid grid-cols-2 gap-2 border-b border-dev-border pb-3">
               <Link
-                key={tool.slug}
-                ref={isActive ? activeLinkRef : undefined}
-                href={href}
-                aria-current={isActive ? "page" : undefined}
+                href="/developer"
+                onClick={closeMobileMenu}
+                aria-current={pathname === "/developer" ? "page" : undefined}
                 className={clsx(
-                  "flex items-center justify-center gap-1.5 text-sm px-2.5 py-1 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link",
-                  isActive
-                    ? "bg-dev-border text-dev-text"
-                    : "text-dev-text-secondary hover:text-dev-text hover:bg-dev-inset",
+                  "flex min-h-11 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link",
+                  pathname === "/developer"
+                    ? "border-dev-link/50 bg-dev-border font-medium text-dev-text"
+                    : "border-dev-border bg-dev-surface text-dev-text-secondary hover:bg-dev-button hover:text-dev-text",
                 )}
               >
-                <Icon
+                <LayoutGrid
                   className="size-4 shrink-0"
                   aria-hidden="true"
                 />
-                <span className="whitespace-nowrap">{tool.name}</span>
+                <span>All Tools</span>
               </Link>
-            )
-          })}
-        </div>
-        {canScrollRight && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 right-0 z-10 w-8 bg-linear-to-l from-dev-canvas to-transparent"
-          />
+              <Link
+                href="/"
+                onClick={closeMobileMenu}
+                className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-dev-border bg-dev-surface px-3 py-2 text-sm text-dev-text-secondary transition-colors hover:bg-dev-button hover:text-dev-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link"
+              >
+                <ArrowLeft
+                  className="size-4 shrink-0"
+                  aria-hidden="true"
+                />
+                <span>Home</span>
+              </Link>
+            </div>
+            <div className="flex flex-col gap-1">
+              {tools.map((tool) => {
+                const href = `/developer/${tool.slug}`
+                const isActive = pathname === href
+                const Icon = tool.icon
+                return (
+                  <Link
+                    key={tool.slug}
+                    href={href}
+                    onClick={closeMobileMenu}
+                    aria-current={isActive ? "page" : undefined}
+                    className={clsx(
+                      "flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link",
+                      isActive
+                        ? "bg-dev-border font-medium text-dev-text"
+                        : "text-dev-text-secondary hover:bg-dev-surface hover:text-dev-text",
+                    )}
+                  >
+                    <Icon
+                      className="size-4 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span className="truncate">{tool.name}</span>
+                  </Link>
+                )
+              })}
+            </div>
+          </div>
         )}
-      </div>
-    </nav>
+      </nav>
+    </>
   )
 }
 

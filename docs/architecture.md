@@ -59,13 +59,13 @@ All tool routes are static (no dynamic segments). The LLM Pricing tool fetches O
 
 ### Developer tools (`/developer/*`)
 
-1. `app/developer/layout.tsx` wraps all developer routes with a `NavBar` inside an `overflow-hidden` column container and renders page content inside a scrollable `<main>` landmark.
-2. `app/developer/page.tsx` renders the `ToolDirectory` client component above a normal-flow footer and updates SEO metadata/JSON-LD from the tool registry in `app/developer/_lib/tools.ts`.
-3. `ToolDirectory` imports `tools` directly, providing client-side search (`/` shortcut, `Escape` to clear), category filter pills (`All`, `Data & APIs`, `Media & Web`, `Utilities & AI`), category-tinted icon badges, and a `Network` badge for tools that fetch external data.
-4. `NavBar` highlights the active tool (`aria-current="page"`), auto-scrolls it into view, shows conditional left/right overflow fades, and only maps vertical wheel scrolling to horizontal scrolling when the strip overflows and is not at an edge.
+1. `app/developer/layout.tsx` wraps all developer routes with a `NavBar` inside an `h-dvh overflow-hidden` column container and renders page content inside a scrollable `<main>` landmark.
+2. `app/developer/page.tsx` renders the `ToolDirectory` client component above a normal-flow safe-area-aware footer and updates SEO metadata/JSON-LD from the tool registry in `app/developer/_lib/tools.ts`.
+3. `ToolDirectory` imports `tools` directly, providing client-side search (`/` shortcut on larger screens, `Escape` to clear, `text-base sm:text-sm` to avoid iOS zoom), category filter pills (`All`, `Data & APIs`, `Media & Web`, `Utilities & AI`) that scroll horizontally in a single row on mobile, compact horizontal tool rows on mobile transitioning to the multi-column card grid on `sm+`, category-tinted icon badges, and a `Network` badge for tools that fetch external data.
+4. `NavBar` renders a compact active-tool trigger with a slide-down tool switcher menu (plus quick links to All Tools and Home, backdrop click, and `Escape` dismissal) on mobile, and a horizontal tool strip on `sm+` that highlights the active tool (`aria-current="page"`), auto-scrolls it into view, shows conditional left/right overflow fades, and only maps vertical wheel scrolling to horizontal scrolling when the strip overflows and is not at an edge.
 5. Each tool page (e.g. `json-viewer/page.tsx`) sets page metadata, renders non-visual practical SEO content, and renders its client component.
-6. The LLM Pricing page renders a server-rendered H1 and introductory paragraph, then the `LlmUsage` client component, which fetches model data from the OpenRouter API and provides interactive sorting and filtering.
-7. The OG Preview page uses a server action (`fetchOgData`) to validate and fetch a user-provided URL server-side, parse its HTML for meta tags, and return structured OG data to the client component for display.
+6. The LLM Pricing page renders a server-rendered H1 and introductory paragraph, then the `LlmUsage` client component, which fetches model data from the OpenRouter API and provides interactive sorting (including a mobile sort select and direction toggle), horizontally scrollable release filters on mobile, responsive model cards on mobile alongside the sortable desktop table, and a responsive `CostCalculatorDialog` with stacked token inputs and mobile comparison cards.
+7. The OG Preview page uses a server action (`fetchOgData`) to validate and fetch a user-provided URL server-side, parse its HTML for meta tags, and return structured OG data to the client component for display with a shared responsive `UrlForm`, `min-h-full` non-clipping states, platform cards, and stacked Raw Tags rows on mobile.
 8. The OpenAPI Viewer page lets users upload an OpenAPI 3.x JSON file, parses it client-side, and renders an endpoint explorer grouped by tags with parameter tables, request/response schema views, and improvement suggestions.
 
 ### Image Editor flow
@@ -141,9 +141,9 @@ All tool routes are static (no dynamic segments). The LLM Pricing tool fetches O
 ### Black Screen flow
 
 1. `/developer/black-screen` renders an SEO heading and description explaining the tool's purpose.
-2. The `BlackScreenButton` client component shows an "Enter Full Black Screen" button.
-3. Clicking the button activates fullscreen mode via the Fullscreen API and displays a pure black overlay.
-4. The user exits by pressing Escape or clicking anywhere; fullscreen is exited and the overlay is dismissed.
+2. The `BlackScreenButton` client component shows an "Enter Full Black Screen" button (full-width on mobile).
+3. Clicking the button activates fullscreen mode via the Fullscreen API, displays a pure black `h-dvh w-dvw` overlay, and briefly shows a fading touch-friendly "Tap anywhere or press Escape to exit" hint.
+4. The user exits by pressing Escape or tapping/clicking anywhere; fullscreen is exited and the overlay is dismissed.
 
 ### OpenAPI Viewer flow
 
@@ -158,11 +158,11 @@ All tool routes are static (no dynamic segments). The LLM Pricing tool fetches O
 
 ### QR Stream flow
 
-1. `/developer/qr-stream` renders the `QrStream` client component with an Encode/Decode mode toggle, plus non-visual practical SEO content in the route.
-2. Encoding: the user uploads a file, which is split into ~700-byte chunks. Frame 1 is a JSON header (file name, MIME type, size, total frames) and each following frame is a JSON envelope with a 1-based frame index and base64 chunk, rendered to a QR code on demand via the `qrcode` library.
-3. The stream plays like a video on a canvas with play/pause, prev/next, loop, and a 1–10 fps frame-rate control. The encoder shows file size, frame count, and estimated transfer time, and can record the stream into a downloadable WebM video via `canvas.captureStream` + `MediaRecorder` (hidden when unsupported).
-4. Decoding: the user picks a live camera (`getUserMedia`, rear-facing preferred) or a user-provided video file. A `requestAnimationFrame` loop draws each playing video frame to an offscreen canvas and scans it with the `jsqr` library.
-5. Decoded frames are collected in a map keyed by frame index (duplicates ignored, out-of-order accepted, and a header naming a different stream resets the collection). The UI shows received/total frames, a progress bar, and missing frame numbers; the sender can loop until the receiver has every frame.
+1. `/developer/qr-stream` renders the `QrStream` client component with a labeled, full-width-on-mobile Encode/Decode mode toggle, plus non-visual practical SEO content in the route.
+2. Encoding: the user uploads a file, which is split into ~700-byte chunks. Frame 1 is a JSON header (file name, MIME type, size, total frames) and each following frame is a JSON envelope with a 1-based frame index and base64 chunk, rendered to a QR code on demand via the `qrcode` library inside a responsive square container.
+3. The stream plays like a video on a canvas with touch-friendly labeled play/pause, prev/next, loop, and a 1–10 fps frame-rate control. The encoder shows file size, frame count, and estimated transfer time, and can record the stream into a downloadable WebM video via `canvas.captureStream` + `MediaRecorder` (hidden when unsupported).
+4. Decoding: the user picks a live camera (`getUserMedia`, rear-facing preferred) or a user-provided video file with a responsive viewport-scaled preview (`max-h-[55dvh]` camera / `max-h-[50dvh]` video on mobile). A `requestAnimationFrame` loop draws each playing video frame to an offscreen canvas and scans it with the `jsqr` library.
+5. Decoded frames are collected in a map keyed by frame index (duplicates ignored, out-of-order accepted, and a header naming a different stream resets the collection). The UI shows received/total frames with completion percentage, a progress bar, and missing frame numbers; the sender can loop until the receiver has every frame.
 6. When the header plus all data frames are collected, the chunks are decoded from base64, reassembled into a Blob (verified against the header's byte size), and offered as a download with the original file name and type.
 
 ### Gitropolis flow
@@ -219,17 +219,17 @@ Generated or dependency-managed directories such as `.next/`, `node_modules/`, `
 | `app/not-found.tsx` | Custom 404 page with "go home" link |
 | `app/robots.ts` | robots.txt generation (allows all, references sitemap) |
 | `app/sitemap.ts` | XML sitemap listing all static pages, including developer tools |
-| `app/globals.css` | Tailwind import, theme tokens, scrollbar styles, maker profile background image styling, profile tool-card line clamp, social link animations, and global button bounce (hover:scale-105 active:scale-95) |
+| `app/globals.css` | Tailwind import, theme tokens, scrollbar styles, maker profile background image styling, profile tool-card line clamp, social link animations, and global button bounce (hover scale scoped to `@media (hover: hover)`) |
 | `app/privacy/page.tsx` | Privacy policy page |
 | `app/terms/page.tsx` | Terms of service page |
 | `app/_components/Profile.tsx` | Centered maker profile landing component with avatar, hero text, responsive icon craft-card grid, connect links, and selected work cards |
 | `app/_components/ProfileLink.tsx` | Social link button with CSS-only blob hover animation |
 | `app/_components/ScrambleText.tsx` | Client component that scrambles text characters and resolves them from center outward using motion |
 | `app/_components/json-ld.tsx` | JSON-LD structured data components (Person, ItemList, WebApplication, BreadcrumbList) |
-| `app/developer/layout.tsx` | Developer section layout with NavBar, overflow containment, and scrollable `<main>` landmark |
+| `app/developer/layout.tsx` | Developer section layout with NavBar, `h-dvh` overflow containment, and scrollable `<main>` landmark |
 | `app/developer/page.tsx` | Developer tools index page with `ToolDirectory`, normal-flow footer, and full-catalog SEO metadata |
 | `app/developer/_lib/tools.ts` | Tool registry (name, slug, description, icon, category, runtime) |
-| `app/developer/_components/nav-bar.tsx` | Top navigation bar for developer section with overflow fades, active auto-scroll, and bounded wheel scrolling |
+| `app/developer/_components/nav-bar.tsx` | Top navigation bar for developer section with a mobile tool-switcher dropdown menu and a desktop (`sm+`) horizontal strip with overflow fades, active auto-scroll, and bounded wheel scrolling |
 | `app/developer/_components/tool-directory.tsx` | Client-side searchable and category-filterable developer tools grid with runtime badges |
 | `app/developer/_components/seo-content.tsx` | Shared non-visual practical SEO content block for developer tool pages |
 | `app/developer/_components/stepper-input.tsx` | Reusable numeric stepper input used by image editor controls |
@@ -358,7 +358,7 @@ Generated or dependency-managed directories such as `.next/`, `node_modules/`, `
 | `app/api/github/callback/route.ts` | GitHub OAuth callback (validates state, exchanges code for token, sets token cookie, redirects) |
 | `app/api/github/logout/route.ts` | Clears the Gitropolis token cookie |
 
-Storybook stories are colocated with their UI components: `app/_components/Profile.stories.tsx`, `app/_components/ProfileLink.stories.tsx`, `app/developer/_components/nav-bar.stories.tsx`, `app/developer/_components/tool-directory.stories.tsx`, `app/developer/_components/number-input.stories.tsx`, `app/developer/_components/button-click-feedback.stories.tsx`, `app/developer/json-viewer/_components/json-viewer.stories.tsx`, `app/developer/markdown-formatter/_components/markdown-formatter.stories.tsx`, `app/developer/openapi-viewer/_components/endpoint-sidebar.stories.tsx`, `app/developer/openapi-viewer/_components/security-section.stories.tsx`, `app/developer/image-editor/_components/image-editor.stories.tsx`, `app/developer/image-editor/_components/background-remover/index.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/compute-progress.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/download-progress.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/error-state.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/result-view.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/static-color-removal-controls.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/upload-zone.stories.ts`, `app/developer/image-editor/_components/background-remover/checkerboard-pattern.stories.tsx`, `app/developer/image-editor/_components/background-remover/image-comparison-slider.stories.tsx`, `app/developer/image-editor/_components/image-cropper/index.stories.tsx`, `app/developer/image-editor/_components/image-stitch/index.stories.tsx`, `app/developer/image-editor/_components/image-scaler/index.stories.tsx`, `app/developer/image-editor/_components/image-exporter/index.stories.tsx`, `app/gitropolis/_components/contribution-heatmap.stories.tsx`, `app/gitropolis/_components/contribution-city.stories.tsx`, and `app/developer/qr-stream/_components/qr-stream.stories.tsx`.
+Storybook stories are colocated with their UI components: `app/_components/Profile.stories.tsx`, `app/_components/ProfileLink.stories.tsx`, `app/developer/_components/nav-bar.stories.tsx`, `app/developer/_components/tool-directory.stories.tsx`, `app/developer/_components/number-input.stories.tsx`, `app/developer/_components/button-click-feedback.stories.tsx`, `app/developer/json-viewer/_components/json-viewer.stories.tsx`, `app/developer/markdown-formatter/_components/markdown-formatter.stories.tsx`, `app/developer/openapi-viewer/_components/endpoint-sidebar.stories.tsx`, `app/developer/openapi-viewer/_components/security-section.stories.tsx`, `app/developer/image-editor/_components/image-editor.stories.tsx`, `app/developer/image-editor/_components/background-remover/index.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/compute-progress.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/download-progress.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/error-state.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/result-view.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/static-color-removal-controls.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/upload-zone.stories.ts`, `app/developer/image-editor/_components/background-remover/checkerboard-pattern.stories.tsx`, `app/developer/image-editor/_components/background-remover/image-comparison-slider.stories.tsx`, `app/developer/image-editor/_components/image-cropper/index.stories.tsx`, `app/developer/image-editor/_components/image-stitch/index.stories.tsx`, `app/developer/image-editor/_components/image-scaler/index.stories.tsx`, `app/developer/image-editor/_components/image-exporter/index.stories.tsx`, `app/developer/llm-usage/_components/provider-section.stories.tsx`, `app/developer/llm-usage/_components/cost-calculator-dialog.stories.tsx`, `app/developer/og-preview/_components/og-preview.stories.tsx`, `app/developer/black-screen/_components/black-screen-button.stories.tsx`, `app/gitropolis/_components/contribution-heatmap.stories.tsx`, `app/gitropolis/_components/contribution-city.stories.tsx`, and `app/developer/qr-stream/_components/qr-stream.stories.tsx`.
 
 ### `app/` assets
 

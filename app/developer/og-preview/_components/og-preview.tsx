@@ -38,12 +38,51 @@ type Status =
   | { phase: "loaded"; data: OgData }
   | { phase: "error"; message: string }
 
+type UrlFormProps = {
+  url: string
+  onUrlChange: (value: string) => void
+  onSubmit: (event: React.FormEvent) => void
+  className?: string
+}
+
+const UrlForm: FC<UrlFormProps> = ({
+  url,
+  onUrlChange,
+  onSubmit,
+  className,
+}) => (
+  <form
+    onSubmit={onSubmit}
+    className={clsx("flex flex-col sm:flex-row gap-2", className)}
+  >
+    <input
+      type="text"
+      inputMode="url"
+      autoCapitalize="none"
+      autoCorrect="off"
+      spellCheck={false}
+      value={url}
+      onChange={(event) => onUrlChange(event.target.value)}
+      aria-label="Enter URL to preview"
+      placeholder="https://example.com"
+      className="flex-1 min-w-0 px-3 py-2.5 sm:py-2 rounded-md border border-dev-border bg-dev-inset text-dev-text placeholder:text-dev-text-secondary text-base sm:text-sm focus:outline-none focus:border-dev-link"
+    />
+    <button
+      type="submit"
+      className="flex items-center justify-center gap-2 min-h-11 sm:min-h-0 px-4 py-2.5 sm:py-2 rounded-md bg-dev-button hover:bg-dev-button-hover text-dev-text text-sm font-medium transition-colors cursor-pointer shrink-0"
+    >
+      <Search className="size-4" />
+      Preview
+    </button>
+  </form>
+)
+
 const OgPreview: FC<{ landingContent: ReactNode }> = ({ landingContent }) => {
   const [url, setUrl] = useState("")
   const [status, setStatus] = useState<Status>({ phase: "idle" })
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault()
     if (!url.trim()) return
 
     setStatus({ phase: "loading" })
@@ -56,29 +95,18 @@ const OgPreview: FC<{ landingContent: ReactNode }> = ({ landingContent }) => {
   }
 
   return (
-    <div className="flex flex-col h-full bg-dev-canvas text-dev-text">
+    <div className="flex flex-col min-h-full bg-dev-canvas text-dev-text">
       {match(status)
         .with({ phase: "idle" }, () => (
-          <div className="flex-1 flex items-center justify-center p-8">
+          <div className="flex-1 flex items-center justify-center px-4 py-6 sm:p-8">
             <div className="w-full max-w-2xl">
               {landingContent}
-              <form onSubmit={handleSubmit} className="flex gap-2 mt-6">
-                <input
-                  type="text"
-                  value={url}
-                  onChange={(e) => setUrl(e.target.value)}
-                  aria-label="Enter URL to preview"
-                  placeholder="https://example.com"
-                  className="flex-1 px-3 py-2 rounded-md border border-dev-border bg-dev-inset text-dev-text placeholder:text-dev-text-secondary text-sm focus:outline-none focus:border-dev-link"
-                />
-                <button
-                  type="submit"
-                  className="flex items-center gap-2 px-4 py-2 rounded-md bg-dev-button hover:bg-dev-button-hover text-dev-text text-sm font-medium transition-colors cursor-pointer"
-                >
-                  <Search className="size-4" />
-                  Preview
-                </button>
-              </form>
+              <UrlForm
+                url={url}
+                onUrlChange={setUrl}
+                onSubmit={handleSubmit}
+                className="mt-6"
+              />
             </div>
           </div>
         ))
@@ -89,8 +117,8 @@ const OgPreview: FC<{ landingContent: ReactNode }> = ({ landingContent }) => {
           </div>
         ))
         .with({ phase: "error" }, ({ message }) => (
-          <div className="flex-1 flex items-center justify-center p-8">
-            <div className="max-w-md text-center">
+          <div className="flex-1 flex items-center justify-center px-4 py-6 sm:p-8">
+            <div className="w-full max-w-md text-left">
               <div className="flex items-start gap-3 p-4 rounded-md border border-dev-accent-red/30 bg-dev-accent-red/10">
                 <AlertCircle className="size-5 text-dev-accent-red shrink-0 mt-0.5" />
                 <div>
@@ -102,46 +130,24 @@ const OgPreview: FC<{ landingContent: ReactNode }> = ({ landingContent }) => {
                   </p>
                 </div>
               </div>
-              <form onSubmit={handleSubmit} className="flex gap-2 mt-4">
-                <input
-                  type="text"
-                  value={url}
-                  onChange={(e) => setUrl(e.target.value)}
-                  aria-label="Enter URL to preview"
-                  placeholder="https://example.com"
-                  className="flex-1 px-3 py-2 rounded-md border border-dev-border bg-dev-inset text-dev-text placeholder:text-dev-text-secondary text-sm focus:outline-none focus:border-dev-link"
-                />
-                <button
-                  type="submit"
-                  className="flex items-center gap-2 px-4 py-2 rounded-md bg-dev-button hover:bg-dev-button-hover text-dev-text text-sm font-medium transition-colors cursor-pointer"
-                >
-                  <Search className="size-4" />
-                  Preview
-                </button>
-              </form>
+              <UrlForm
+                url={url}
+                onUrlChange={setUrl}
+                onSubmit={handleSubmit}
+                className="mt-4"
+              />
             </div>
           </div>
         ))
         .with({ phase: "loaded" }, ({ data }) => (
           <div className="flex-1 overflow-auto">
-            <div className="mx-auto px-6 py-8 w-full max-w-3xl">
-              <form onSubmit={handleSubmit} className="flex gap-2 mb-6">
-                <input
-                  type="text"
-                  value={url}
-                  onChange={(e) => setUrl(e.target.value)}
-                  aria-label="Enter URL to preview"
-                  placeholder="https://example.com"
-                  className="flex-1 px-3 py-2 rounded-md border border-dev-border bg-dev-inset text-dev-text placeholder:text-dev-text-secondary text-sm focus:outline-none focus:border-dev-link"
-                />
-                <button
-                  type="submit"
-                  className="flex items-center gap-2 px-4 py-2 rounded-md bg-dev-button hover:bg-dev-button-hover text-dev-text text-sm font-medium transition-colors cursor-pointer"
-                >
-                  <Search className="size-4" />
-                  Preview
-                </button>
-              </form>
+            <div className="mx-auto px-4 py-6 sm:px-6 sm:py-8 w-full max-w-3xl">
+              <UrlForm
+                url={url}
+                onUrlChange={setUrl}
+                onSubmit={handleSubmit}
+                className="mb-6"
+              />
               <OgResult data={data} />
             </div>
           </div>
@@ -195,7 +201,7 @@ const OgResult: FC<OgResultProps> = ({ data }) => (
     </div>
 
     <div className="rounded-md border border-dev-border overflow-hidden">
-      <div className="bg-dev-inset p-2">
+      <div className="bg-dev-inset px-3.5 py-2 sm:px-4">
         <p className="text-xs text-dev-text-secondary font-medium uppercase tracking-wide">
           Raw Tags
         </p>
@@ -212,9 +218,11 @@ const OgResult: FC<OgResultProps> = ({ data }) => (
           return (
             <div
               key={key}
-              className="grid grid-cols-[120px_1fr] gap-3 px-4 py-2.5"
+              className="grid grid-cols-1 gap-0.5 sm:grid-cols-[120px_1fr] sm:gap-3 px-3.5 py-2.5 sm:px-4"
             >
-              <span className="text-sm text-dev-text-secondary">{label}</span>
+              <span className="text-xs sm:text-sm font-medium sm:font-normal text-dev-text-secondary">
+                {label}
+              </span>
               <span
                 className={clsx("text-sm text-dev-text break-all", {
                   "text-dev-link": isUrl,

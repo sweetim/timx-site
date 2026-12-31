@@ -300,7 +300,7 @@ const QrStreamDecoder: FC = () => {
   return (
     <div className="flex flex-1 flex-col gap-4 p-4">
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
-        <div className="flex items-center gap-2">
+        <div className="grid grid-cols-2 sm:flex items-center gap-2">
           {(
             [
               { id: "camera", label: "Live Camera", icon: Camera },
@@ -311,7 +311,7 @@ const QrStreamDecoder: FC = () => {
               key={id}
               type="button"
               className={clsx(
-                "inline-flex items-center gap-1.5 rounded p-1.5 px-3 py-1 text-sm transition-colors cursor-pointer",
+                "inline-flex min-h-11 sm:min-h-0 items-center justify-center gap-1.5 rounded px-3 py-2 sm:py-1 text-sm transition-colors cursor-pointer",
                 source === id
                   ? "bg-dev-accent-blue text-white"
                   : "bg-dev-button hover:bg-dev-button-hover text-dev-text",
@@ -329,21 +329,21 @@ const QrStreamDecoder: FC = () => {
         </div>
 
         {source === "camera" && (
-          <div className="rounded-lg border border-dev-border p-4">
+          <div className="rounded-lg border border-dev-border p-3.5 sm:p-4">
             <div className="flex flex-col items-center gap-3">
               <video
                 ref={videoRef}
                 playsInline
                 muted
                 className={clsx(
-                  "max-h-72 w-auto rounded border border-dev-border",
+                  "w-full max-h-[55dvh] sm:max-h-72 object-cover rounded border border-dev-border",
                   !cameraActive && "hidden",
                 )}
               />
               {!cameraActive && (
                 <button
                   type="button"
-                  className="inline-flex items-center gap-1.5 rounded p-1.5 px-3 py-1 text-sm bg-dev-accent-blue text-white transition-colors cursor-pointer"
+                  className="inline-flex w-full sm:w-auto min-h-11 sm:min-h-0 items-center justify-center gap-1.5 rounded px-4 py-2 sm:px-3 sm:py-1 text-sm bg-dev-accent-blue text-white transition-colors cursor-pointer"
                   onClick={() => void startCamera()}
                 >
                   <Camera size={14} />
@@ -353,7 +353,7 @@ const QrStreamDecoder: FC = () => {
               {cameraActive && (
                 <button
                   type="button"
-                  className="inline-flex items-center gap-1.5 rounded p-1.5 px-3 py-1 text-sm bg-dev-button hover:bg-dev-button-hover transition-colors cursor-pointer text-dev-text"
+                  className="inline-flex w-full sm:w-auto min-h-11 sm:min-h-0 items-center justify-center gap-1.5 rounded px-4 py-2 sm:px-3 sm:py-1 text-sm bg-dev-button hover:bg-dev-button-hover transition-colors cursor-pointer text-dev-text"
                   onClick={handleStopCamera}
                 >
                   <CameraOff size={14} />
@@ -370,7 +370,7 @@ const QrStreamDecoder: FC = () => {
         )}
 
         {source === "video" && (
-          <div className="rounded-lg border border-dev-border p-4">
+          <div className="rounded-lg border border-dev-border p-3.5 sm:p-4">
             <div className="flex flex-col items-center gap-3">
               {videoUrl ? (
                 // biome-ignore lint/a11y/useMediaCaption: user-uploaded QR stream video carries no audio
@@ -380,12 +380,12 @@ const QrStreamDecoder: FC = () => {
                   playsInline
                   src={videoUrl}
                   onPlay={handleVideoPlay}
-                  className="max-h-72 w-auto rounded border border-dev-border"
+                  className="w-full max-h-[50dvh] sm:max-h-72 rounded border border-dev-border"
                 />
               ) : (
                 <button
                   type="button"
-                  className="inline-flex items-center gap-1.5 rounded p-1.5 px-3 py-1 text-sm bg-dev-accent-blue text-white transition-colors cursor-pointer"
+                  className="inline-flex w-full sm:w-auto min-h-11 sm:min-h-0 items-center justify-center gap-1.5 rounded px-4 py-2 sm:px-3 sm:py-1 text-sm bg-dev-accent-blue text-white transition-colors cursor-pointer"
                   onClick={() => inputRef.current?.click()}
                 >
                   <Upload size={14} />
@@ -421,7 +421,7 @@ const QrStreamDecoder: FC = () => {
         {match(state)
           .with({ phase: "idle" }, () => null)
           .with({ phase: "receiving" }, (receiving) => (
-            <div className="rounded-lg border border-dev-border p-4">
+            <div className="rounded-lg border border-dev-border p-3.5 sm:p-4">
               <h2 className="mb-3 flex items-center gap-1.5 text-xs uppercase tracking-wider text-dev-text-secondary">
                 <ScanLine className="size-3.5" />
                 Receiving
@@ -432,7 +432,8 @@ const QrStreamDecoder: FC = () => {
               {receiving.total !== null && (
                 <>
                   <p className="mt-1 text-xs text-dev-text-secondary">
-                    {receiving.received}/{receiving.total} frames
+                    {receiving.received}/{receiving.total} frames (
+                    {Math.round((receiving.received / receiving.total) * 100)}%)
                     {receiving.fileSize !== null
                       && ` · ${formatBytes(receiving.fileSize)}`}
                   </p>
@@ -472,10 +473,10 @@ const QrStreamDecoder: FC = () => {
               <p className="mt-1 text-xs text-dev-text-secondary">
                 {formatBytes(complete.fileSize)} · {complete.total} frames
               </p>
-              <div className="mt-3 flex gap-2">
+              <div className="mt-3 flex flex-col sm:flex-row gap-2">
                 <button
                   type="button"
-                  className="inline-flex items-center gap-1.5 rounded p-1.5 px-3 py-1 text-sm bg-dev-accent-blue text-white transition-colors cursor-pointer"
+                  className="inline-flex w-full sm:w-auto min-h-11 sm:min-h-0 items-center justify-center gap-1.5 rounded px-4 py-2 sm:px-3 sm:py-1 text-sm bg-dev-accent-blue text-white transition-colors cursor-pointer"
                   onClick={handleDownload}
                 >
                   <Download size={14} />
@@ -483,7 +484,7 @@ const QrStreamDecoder: FC = () => {
                 </button>
                 <button
                   type="button"
-                  className="inline-flex items-center gap-1.5 rounded p-1.5 px-3 py-1 text-sm bg-dev-button hover:bg-dev-button-hover transition-colors cursor-pointer text-dev-text"
+                  className="inline-flex w-full sm:w-auto min-h-11 sm:min-h-0 items-center justify-center gap-1.5 rounded px-4 py-2 sm:px-3 sm:py-1 text-sm bg-dev-button hover:bg-dev-button-hover transition-colors cursor-pointer text-dev-text"
                   onClick={handleReset}
                 >
                   <RotateCcw size={14} />
@@ -493,7 +494,7 @@ const QrStreamDecoder: FC = () => {
             </div>
           ))
           .with({ phase: "error" }, (errorState) => (
-            <div className="rounded-lg border border-dev-accent-red/40 bg-dev-accent-red/5 p-4">
+            <div className="rounded-lg border border-dev-accent-red/40 bg-dev-accent-red/5 p-3.5 sm:p-4">
               <h2 className="mb-2 flex items-center gap-1.5 text-xs uppercase tracking-wider text-dev-text-secondary">
                 <CircleX className="size-3.5 text-dev-accent-red" />
                 Error
@@ -501,7 +502,7 @@ const QrStreamDecoder: FC = () => {
               <p className="text-sm">{errorState.message}</p>
               <button
                 type="button"
-                className="mt-3 inline-flex items-center gap-1.5 rounded p-1.5 px-3 py-1 text-sm bg-dev-button hover:bg-dev-button-hover transition-colors cursor-pointer text-dev-text"
+                className="mt-3 inline-flex w-full sm:w-auto min-h-11 sm:min-h-0 items-center justify-center gap-1.5 rounded px-4 py-2 sm:px-3 sm:py-1 text-sm bg-dev-button hover:bg-dev-button-hover transition-colors cursor-pointer text-dev-text"
                 onClick={handleReset}
               >
                 <RotateCcw size={14} />

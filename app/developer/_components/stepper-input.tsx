@@ -19,7 +19,7 @@ type StepperInputProps = {
 }
 
 const inputBase =
-  "w-full bg-transparent text-dev-text text-sm outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+  "w-full bg-transparent text-dev-text text-base sm:text-sm outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
 
 export default function StepperInput({
   id,
@@ -48,7 +48,7 @@ export default function StepperInput({
         onClick={onDecrement}
         aria-label="Decrement"
         tabIndex={-1}
-        className="no-bounce flex items-center justify-center w-9 h-9 text-dev-text-secondary hover:text-dev-text hover:bg-dev-button transition-colors cursor-pointer select-none shrink-0"
+        className="no-bounce flex items-center justify-center w-10 h-10 sm:w-9 sm:h-9 text-dev-text-secondary hover:text-dev-text hover:bg-dev-button transition-colors cursor-pointer select-none shrink-0"
       >
         −
       </button>
@@ -70,7 +70,7 @@ export default function StepperInput({
         onClick={onIncrement}
         aria-label="Increment"
         tabIndex={-1}
-        className="no-bounce flex items-center justify-center w-9 h-9 text-dev-text-secondary hover:text-dev-text hover:bg-dev-button transition-colors cursor-pointer select-none shrink-0"
+        className="no-bounce flex items-center justify-center w-10 h-10 sm:w-9 sm:h-9 text-dev-text-secondary hover:text-dev-text hover:bg-dev-button transition-colors cursor-pointer select-none shrink-0"
       >
         +
       </button>

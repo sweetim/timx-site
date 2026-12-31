@@ -1,11 +1,12 @@
 export function LlmUsageInfo() {
   return (
-    <div className="max-w-6xl mx-auto px-6 py-12 w-full">
+    <div className="max-w-6xl mx-auto px-4 py-6 sm:px-6 sm:py-12 w-full">
       <h1 className="text-2xl font-semibold text-dev-text mb-2">
         LLM Pricing Comparison
       </h1>
       <p className="text-dev-text-secondary mb-6">
-        Compare costs across LLM providers. Find the right model for your budget.
+        Compare costs across LLM providers. Find the right model for your
+        budget.
       </p>
 
       <section className="mb-8">
@@ -13,8 +14,8 @@ export function LlmUsageInfo() {
           Why It Matters
         </h2>
         <p className="text-dev-text-secondary mb-3">
-          The same prompt can cost $0.002 on one model and $0.15 on another.
-          One switch can cut your bill by 10x.
+          The same prompt can cost $0.002 on one model and $0.15 on another. One
+          switch can cut your bill by 10x.
         </p>
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="rounded-md border border-dev-border p-4 bg-dev-surface">
@@ -123,8 +124,8 @@ export function LlmUsageInfo() {
           Cost Calculator
         </h2>
         <p className="text-dev-text-secondary">
-          Use the Cost Calculator button to plug in your token counts and compare
-          total cost across every model. Data sourced live from{" "}
+          Use the Cost Calculator button to plug in your token counts and
+          compare total cost across every model. Data sourced live from{" "}
           <a
             href="https://openrouter.ai"
             target="_blank"

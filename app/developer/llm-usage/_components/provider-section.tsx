@@ -95,12 +95,12 @@ export const ProviderSection = memo(function ProviderSection({
       <button
         type="button"
         onClick={onToggle}
-        className="no-bounce w-full flex items-center justify-between px-5 py-4 bg-dev-surface hover:bg-dev-button transition-colors text-left cursor-pointer"
+        className="no-bounce w-full flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between px-4 py-3.5 sm:px-5 sm:py-4 bg-dev-surface hover:bg-dev-button transition-colors text-left cursor-pointer"
       >
         <div className="flex items-center gap-3">
           <ChevronDown
             size={16}
-            className={`text-dev-text-secondary transition-transform ${isExpanded ? "rotate-0" : "-rotate-90"}`}
+            className={`shrink-0 text-dev-text-secondary transition-transform ${isExpanded ? "rotate-0" : "-rotate-90"}`}
           />
           <span className="text-sm font-semibold text-dev-text">
             {group.provider}
@@ -109,96 +109,153 @@ export const ProviderSection = memo(function ProviderSection({
             {group.models.length} models
           </span>
         </div>
-        <span className="text-xs text-dev-text-secondary">
+        <span className="pl-7 sm:pl-0 text-xs text-dev-text-secondary">
           from {cheapestPrompt} / 1M prompt tokens
         </span>
       </button>
       {isExpanded ? (
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-dev-inset">
-              <tr>
-                <SortHeader
-                  label="Model"
-                  sortKeyName="name"
-                  activeSortKey={sortKey}
-                  onSort={onSort}
-                />
-                <SortHeader
-                  label="Prompt / 1M"
-                  sortKeyName="prompt"
-                  activeSortKey={sortKey}
-                  onSort={onSort}
-                />
-                <th className="px-3 py-2 text-left text-xs font-medium text-dev-text-secondary whitespace-nowrap">
-                  Cache Read / 1M
-                </th>
-                <SortHeader
-                  label="Completion / 1M"
-                  sortKeyName="completion"
-                  activeSortKey={sortKey}
-                  onSort={onSort}
-                />
-                <SortHeader
-                  label="Context"
-                  sortKeyName="context_length"
-                  activeSortKey={sortKey}
-                  onSort={onSort}
-                />
-                <th className="px-3 py-2 text-left text-xs font-medium text-dev-text-secondary whitespace-nowrap">
-                  Max Output
-                </th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-dev-text-secondary whitespace-nowrap">
-                  Released
-                </th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-dev-text-secondary whitespace-nowrap">
-                  Modalities
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {sorted.map((model) => (
-                <tr
-                  key={model.id}
-                  className="border-t border-dev-border hover:bg-dev-surface transition-colors"
-                >
-                  <td className="px-3 py-2 text-dev-text font-medium whitespace-nowrap">
-                    {model.name}
-                  </td>
-                  <td className="px-3 py-2 text-dev-text-secondary whitespace-nowrap">
-                    {formatCost(model.pricing.prompt)}
-                  </td>
-                  <td className="px-3 py-2 text-dev-text-secondary whitespace-nowrap">
-                    {formatCost(model.pricing.input_cache_read)}
-                  </td>
-                  <td className="px-3 py-2 text-dev-text-secondary whitespace-nowrap">
-                    {formatCost(model.pricing.completion)}
-                  </td>
-                  <td className="px-3 py-2 text-dev-text-secondary whitespace-nowrap">
-                    {formatTokens(model.context_length)}
-                  </td>
-                  <td className="px-3 py-2 text-dev-text-secondary whitespace-nowrap">
+        <>
+          <div className="md:hidden divide-y divide-dev-border bg-dev-canvas">
+            {sorted.map((model) => (
+              <div
+                key={model.id}
+                className="p-3.5"
+              >
+                <div className="text-sm font-medium text-dev-text break-words">
+                  {model.name}
+                </div>
+                <div className="mt-0.5 text-xs text-dev-text-secondary">
+                  {new Date(model.created * 1000).toLocaleDateString()} (
+                  {formatRelativeTime(model.created)})
+                </div>
+                <div className="mt-2.5 grid grid-cols-3 gap-2 rounded-md border border-dev-border/60 bg-dev-inset p-2">
+                  <div>
+                    <div className="text-[11px] text-dev-text-secondary">
+                      Prompt / 1M
+                    </div>
+                    <div className="mt-0.5 text-xs font-medium text-dev-text">
+                      {formatCost(model.pricing.prompt)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] text-dev-text-secondary">
+                      Completion / 1M
+                    </div>
+                    <div className="mt-0.5 text-xs font-medium text-dev-text">
+                      {formatCost(model.pricing.completion)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] text-dev-text-secondary">
+                      Cache / 1M
+                    </div>
+                    <div className="mt-0.5 text-xs font-medium text-dev-text">
+                      {formatCost(model.pricing.input_cache_read)}
+                    </div>
+                  </div>
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-dev-text-secondary">
+                  <span>Context {formatTokens(model.context_length)}</span>
+                  <span>
+                    Max out{" "}
                     {formatTokens(model.top_provider.max_completion_tokens)}
-                  </td>
-                  <td className="px-3 py-2 text-dev-text-secondary whitespace-nowrap">
-                    <span>
-                      {new Date(model.created * 1000).toLocaleDateString()}
-                    </span>
-                    <span className="ml-1.5 text-dev-text-secondary text-xs">
-                      ({formatRelativeTime(model.created)})
-                    </span>
-                  </td>
-                  <td className="px-3 py-2 text-dev-text-secondary whitespace-nowrap">
+                  </span>
+                  <span>
                     {formatModalities(
                       model.architecture.input_modalities,
                       model.architecture.output_modalities,
                     )}
-                  </td>
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-dev-inset">
+                <tr>
+                  <SortHeader
+                    label="Model"
+                    sortKeyName="name"
+                    activeSortKey={sortKey}
+                    onSort={onSort}
+                  />
+                  <SortHeader
+                    label="Prompt / 1M"
+                    sortKeyName="prompt"
+                    activeSortKey={sortKey}
+                    onSort={onSort}
+                  />
+                  <th className="px-3 py-2 text-left text-xs font-medium text-dev-text-secondary whitespace-nowrap">
+                    Cache Read / 1M
+                  </th>
+                  <SortHeader
+                    label="Completion / 1M"
+                    sortKeyName="completion"
+                    activeSortKey={sortKey}
+                    onSort={onSort}
+                  />
+                  <SortHeader
+                    label="Context"
+                    sortKeyName="context_length"
+                    activeSortKey={sortKey}
+                    onSort={onSort}
+                  />
+                  <th className="px-3 py-2 text-left text-xs font-medium text-dev-text-secondary whitespace-nowrap">
+                    Max Output
+                  </th>
+                  <th className="px-3 py-2 text-left text-xs font-medium text-dev-text-secondary whitespace-nowrap">
+                    Released
+                  </th>
+                  <th className="px-3 py-2 text-left text-xs font-medium text-dev-text-secondary whitespace-nowrap">
+                    Modalities
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {sorted.map((model) => (
+                  <tr
+                    key={model.id}
+                    className="border-t border-dev-border hover:bg-dev-surface transition-colors"
+                  >
+                    <td className="px-3 py-2 text-dev-text font-medium whitespace-nowrap">
+                      {model.name}
+                    </td>
+                    <td className="px-3 py-2 text-dev-text-secondary whitespace-nowrap">
+                      {formatCost(model.pricing.prompt)}
+                    </td>
+                    <td className="px-3 py-2 text-dev-text-secondary whitespace-nowrap">
+                      {formatCost(model.pricing.input_cache_read)}
+                    </td>
+                    <td className="px-3 py-2 text-dev-text-secondary whitespace-nowrap">
+                      {formatCost(model.pricing.completion)}
+                    </td>
+                    <td className="px-3 py-2 text-dev-text-secondary whitespace-nowrap">
+                      {formatTokens(model.context_length)}
+                    </td>
+                    <td className="px-3 py-2 text-dev-text-secondary whitespace-nowrap">
+                      {formatTokens(model.top_provider.max_completion_tokens)}
+                    </td>
+                    <td className="px-3 py-2 text-dev-text-secondary whitespace-nowrap">
+                      <span>
+                        {new Date(model.created * 1000).toLocaleDateString()}
+                      </span>
+                      <span className="ml-1.5 text-dev-text-secondary text-xs">
+                        ({formatRelativeTime(model.created)})
+                      </span>
+                    </td>
+                    <td className="px-3 py-2 text-dev-text-secondary whitespace-nowrap">
+                      {formatModalities(
+                        model.architecture.input_modalities,
+                        model.architecture.output_modalities,
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       ) : null}
     </div>
   )
