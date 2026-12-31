@@ -44,17 +44,17 @@ export default function DeveloperPage() {
           <ToolDirectory />
         </div>
         <footer className="border-t border-dev-border bg-dev-canvas">
-          <div className="max-w-5xl mx-auto px-6 py-4 text-sm text-dev-text-secondary flex flex-wrap items-center justify-between gap-4">
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-sm text-dev-text-secondary flex flex-wrap items-center justify-between gap-4">
             <div className="flex gap-4">
               <Link
                 href="/privacy"
-                className="rounded hover:text-dev-link focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link"
+                className="rounded py-1 hover:text-dev-link focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link"
               >
                 Privacy Policy
               </Link>
               <Link
                 href="/terms"
-                className="rounded hover:text-dev-link focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link"
+                className="rounded py-1 hover:text-dev-link focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link"
               >
                 Terms of Service
               </Link>

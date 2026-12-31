@@ -1,6 +1,9 @@
 import { Info } from "lucide-react"
 import type { Metadata } from "next"
-import { BreadcrumbListJsonLd, WebApplicationJsonLd } from "@/app/_components/json-ld"
+import {
+  BreadcrumbListJsonLd,
+  WebApplicationJsonLd,
+} from "@/app/_components/json-ld"
 import { ToolSeoContent } from "../_components/seo-content"
 import BlackScreenButton from "./_components/black-screen-button"
 import { LandingSection } from "./_components/landing-section"
@@ -26,7 +29,10 @@ export default function BlackScreenPage() {
         items={[
           { name: "Home", url: "https://timx.co" },
           { name: "Developer Tools", url: "https://timx.co/developer" },
-          { name: "Black Screen", url: "https://timx.co/developer/black-screen" },
+          {
+            name: "Black Screen",
+            url: "https://timx.co/developer/black-screen",
+          },
         ]}
       />
       <WebApplicationJsonLd
@@ -41,14 +47,14 @@ export default function BlackScreenPage() {
           "One-click enter and exit",
         ]}
       />
-      <div className="flex flex-col items-center justify-center min-h-full bg-dev-canvas p-8">
+      <div className="flex flex-col items-center justify-center min-h-full bg-dev-canvas p-4 sm:p-8">
         <div className="w-full max-w-2xl">
           <LandingSection />
           <div className="flex flex-col items-center">
             <BlackScreenButton />
             <p className="mt-4 flex items-center gap-1.5 text-xs text-dev-text-secondary">
-              <Info className="size-3" />
-              Press Escape or click to exit when in fullscreen
+              <Info className="size-3 shrink-0" />
+              Tap anywhere or press Escape to exit
             </p>
           </div>
         </div>

@@ -1,6 +1,14 @@
 "use client"
 
-import { Calculator, ChevronsUpDown, Download, Info, X } from "lucide-react"
+import {
+  ArrowDown,
+  ArrowUp,
+  Calculator,
+  ChevronsUpDown,
+  Download,
+  Info,
+  X,
+} from "lucide-react"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { RELEASE_OPTIONS } from "./constants"
 import { CostCalculatorDialog } from "./cost-calculator-dialog"
@@ -102,14 +110,17 @@ export default function LlmUsage({ children }: { children: React.ReactNode }) {
     })
   }, [])
 
-  const toggleSort = useCallback((key: SortKey) => {
-    if (sortKey === key) {
-      setSortDirection((d) => (d === "asc" ? "desc" : "asc"))
-    } else {
-      setSortKey(key)
-      setSortDirection("asc")
-    }
-  }, [sortKey])
+  const toggleSort = useCallback(
+    (key: SortKey) => {
+      if (sortKey === key) {
+        setSortDirection((d) => (d === "asc" ? "desc" : "asc"))
+      } else {
+        setSortKey(key)
+        setSortDirection("asc")
+      }
+    },
+    [sortKey],
+  )
 
   const allExpanded =
     groups.length > 0 && groups.every((g) => expandedProviders.has(g.provider))
@@ -123,17 +134,13 @@ export default function LlmUsage({ children }: { children: React.ReactNode }) {
   }, [groups, allExpanded])
 
   if (loading) {
-    return (
-      <div className="h-full overflow-auto bg-dev-canvas">
-        {children}
-      </div>
-    )
+    return <div className="h-full overflow-auto bg-dev-canvas">{children}</div>
   }
 
   if (error) {
     return (
       <div className="h-full overflow-auto bg-dev-canvas">
-        <div className="max-w-6xl mx-auto px-6 py-12 w-full">
+        <div className="max-w-6xl mx-auto px-4 py-6 sm:px-6 sm:py-12 w-full">
           <p className="text-dev-text-secondary">
             Failed to load models: {error}
           </p>
@@ -144,14 +151,16 @@ export default function LlmUsage({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="h-full overflow-auto bg-dev-canvas">
-      <div className="max-w-6xl mx-auto px-6 py-12 w-full">
-        <div className="flex items-center justify-between mb-2">
+      <div className="max-w-6xl mx-auto px-4 py-6 sm:px-6 sm:py-12 w-full">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-semibold text-dev-text">LLM Pricing</h1>
+            <h1 className="text-2xl font-semibold text-dev-text">
+              LLM Pricing
+            </h1>
             <button
               type="button"
               onClick={() => setInfoOpen(true)}
-              className="text-dev-text-secondary hover:text-dev-text transition-colors cursor-pointer"
+              className="p-1.5 text-dev-text-secondary hover:text-dev-text transition-colors cursor-pointer"
               aria-label="Show pricing info"
             >
               <Info size={18} />
@@ -160,7 +169,7 @@ export default function LlmUsage({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             onClick={() => setCalculatorOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md bg-dev-link text-white hover:bg-dev-link/90 transition-colors cursor-pointer"
+            className="flex min-h-10 sm:min-h-0 items-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-medium rounded-md bg-dev-link text-white hover:bg-dev-link/90 transition-colors cursor-pointer"
           >
             <Calculator size={12} />
             Cost Calculator
@@ -235,48 +244,83 @@ export default function LlmUsage({ children }: { children: React.ReactNode }) {
           placeholder="Search models..."
           aria-label="Search models"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="w-full mb-4 px-4 py-2 rounded-md border border-dev-border bg-dev-inset text-dev-text placeholder:text-dev-text-secondary focus:outline-none focus:border-dev-link"
+          onChange={(event) => setSearch(event.target.value)}
+          className="w-full mb-4 px-4 py-2.5 sm:py-2 text-base sm:text-sm rounded-md border border-dev-border bg-dev-inset text-dev-text placeholder:text-dev-text-secondary focus:outline-none focus:border-dev-link"
         />
-        <div className="flex flex-wrap items-center gap-3 mb-6">
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs text-dev-text-secondary mr-1">
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center mb-5 sm:mb-6">
+          <div className="-mx-4 flex items-center gap-1.5 overflow-x-auto no-scrollbar px-4 sm:mx-0 sm:overflow-visible sm:px-0">
+            <span className="shrink-0 text-xs text-dev-text-secondary mr-1">
               Released:
             </span>
-            {RELEASE_OPTIONS.map((opt) => (
+            {RELEASE_OPTIONS.map((option) => (
               <button
-                key={opt.value}
+                key={option.value}
                 type="button"
-                onClick={() => setReleaseFilter(opt.value)}
-                className={`px-2.5 py-1 text-xs rounded-md border transition-colors cursor-pointer ${
-                  releaseFilter === opt.value
+                onClick={() => setReleaseFilter(option.value)}
+                className={`shrink-0 whitespace-nowrap px-3 py-1.5 sm:px-2.5 sm:py-1 text-xs rounded-md border transition-colors cursor-pointer ${
+                  releaseFilter === option.value
                     ? "border-dev-link text-dev-link bg-dev-link/10"
                     : "border-dev-border text-dev-text-secondary hover:text-dev-text"
                 }`}
               >
-                {opt.label}
+                {option.label}
               </button>
             ))}
           </div>
-          <div className="h-4 w-px bg-dev-border" />
-          <label className="flex items-center gap-1.5 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={freeOnly}
-              onChange={(e) => setFreeOnly(e.target.checked)}
-              className="accent-dev-link"
-            />
-            <span className="text-xs text-dev-text-secondary">Free only</span>
-          </label>
-          <div className="h-4 w-px bg-dev-border" />
-          <button
-            type="button"
-            onClick={toggleAll}
-            className="flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-md border border-dev-border text-dev-text-secondary hover:text-dev-text transition-colors cursor-pointer"
-          >
-            <ChevronsUpDown size={12} />
-            {allExpanded ? "Collapse all" : "Expand all"}
-          </button>
+          <div className="hidden sm:block h-4 w-px bg-dev-border" />
+          <div className="flex flex-wrap items-center justify-between sm:justify-start gap-3">
+            <label className="flex min-h-9 sm:min-h-0 items-center gap-1.5 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={freeOnly}
+                onChange={(event) => setFreeOnly(event.target.checked)}
+                className="accent-dev-link"
+              />
+              <span className="text-xs text-dev-text-secondary">Free only</span>
+            </label>
+            <div className="flex items-center gap-1.5 md:hidden">
+              <select
+                aria-label="Sort models by"
+                value={sortKey}
+                onChange={(event) => {
+                  setSortKey(event.target.value as SortKey)
+                  setSortDirection("asc")
+                }}
+                className="min-h-9 rounded-md border border-dev-border bg-dev-inset px-2.5 py-1 text-xs text-dev-text focus:border-dev-link focus:outline-none"
+              >
+                <option value="created">Newest</option>
+                <option value="prompt">Prompt price</option>
+                <option value="completion">Completion price</option>
+                <option value="context_length">Context</option>
+                <option value="name">Name</option>
+              </select>
+              <button
+                type="button"
+                aria-label="Toggle sort direction"
+                onClick={() =>
+                  setSortDirection((direction) =>
+                    direction === "asc" ? "desc" : "asc",
+                  )
+                }
+                className="inline-flex size-9 items-center justify-center rounded-md border border-dev-border bg-dev-inset text-dev-text-secondary transition-colors hover:text-dev-text cursor-pointer"
+              >
+                {sortDirection === "asc" ? (
+                  <ArrowUp size={14} />
+                ) : (
+                  <ArrowDown size={14} />
+                )}
+              </button>
+            </div>
+            <div className="hidden sm:block h-4 w-px bg-dev-border" />
+            <button
+              type="button"
+              onClick={toggleAll}
+              className="flex min-h-9 sm:min-h-0 items-center gap-1.5 px-3 py-1.5 sm:px-2.5 sm:py-1 text-xs rounded-md border border-dev-border text-dev-text-secondary hover:text-dev-text transition-colors cursor-pointer"
+            >
+              <ChevronsUpDown size={12} />
+              {allExpanded ? "Collapse all" : "Expand all"}
+            </button>
+          </div>
         </div>
         <div className="flex flex-col gap-3">
           {groups.map((group) => (
@@ -303,27 +347,26 @@ export default function LlmUsage({ children }: { children: React.ReactNode }) {
         onClose={() => setCalculatorOpen(false)}
       />
       {infoOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4">
           <div
             className="absolute inset-0 bg-black/60 cursor-default"
             onClick={() => setInfoOpen(false)}
           />
-          <div className="relative bg-dev-surface border border-dev-border rounded-lg w-full max-w-3xl max-h-[85vh] overflow-y-auto shadow-2xl">
-            <div className="sticky top-0 flex items-center justify-between px-5 py-4 border-b border-dev-border bg-dev-surface z-10">
+          <div className="relative bg-dev-surface border border-dev-border rounded-lg w-full max-w-3xl max-h-[90dvh] sm:max-h-[85vh] overflow-y-auto shadow-2xl">
+            <div className="sticky top-0 flex items-center justify-between px-4 py-3 sm:px-5 sm:py-4 border-b border-dev-border bg-dev-surface z-10">
               <h2 className="text-lg font-semibold text-dev-text">
                 LLM Pricing Info
               </h2>
               <button
                 type="button"
+                aria-label="Close pricing info"
                 onClick={() => setInfoOpen(false)}
-                className="text-dev-text-secondary hover:text-dev-text transition-colors cursor-pointer"
+                className="p-1.5 text-dev-text-secondary hover:text-dev-text transition-colors cursor-pointer"
               >
                 <X size={18} />
               </button>
             </div>
-            <div className="px-5 py-6">
-              {children}
-            </div>
+            <div className="px-4 py-5 sm:px-5 sm:py-6">{children}</div>
           </div>
         </div>
       ) : null}

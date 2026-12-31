@@ -62,8 +62,11 @@ export function CostCalculatorDialog({
       .map((model) => {
         const cacheReadPrice = Number.parseFloat(model.pricing.input_cache_read)
         const promptCost = Number.parseFloat(model.pricing.prompt) * prompt
-        const cacheReadCost = Number.isNaN(cacheReadPrice) ? 0 : cacheReadPrice * cacheRead
-        const completionCost = Number.parseFloat(model.pricing.completion) * completion
+        const cacheReadCost = Number.isNaN(cacheReadPrice)
+          ? 0
+          : cacheReadPrice * cacheRead
+        const completionCost =
+          Number.parseFloat(model.pricing.completion) * completion
         const total = promptCost + cacheReadCost + completionCost
         return { model, promptCost, cacheReadCost, completionCost, total }
       })
@@ -113,7 +116,7 @@ export function CostCalculatorDialog({
   if (!open) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4">
       <div
         className="absolute inset-0 bg-black/60 cursor-default"
         onClick={onClose}
@@ -124,9 +127,9 @@ export function CostCalculatorDialog({
         aria-modal="true"
         aria-labelledby="cost-calculator-title"
         tabIndex={-1}
-        className="relative bg-dev-surface border border-dev-border rounded-lg w-full max-w-2xl max-h-[85vh] flex flex-col shadow-2xl"
+        className="relative bg-dev-surface border border-dev-border rounded-lg w-full max-w-2xl max-h-[90dvh] sm:max-h-[85vh] flex flex-col shadow-2xl"
       >
-        <div className="flex items-center justify-between px-5 py-4 border-b border-dev-border">
+        <div className="flex items-center justify-between px-4 py-3 sm:px-5 sm:py-4 border-b border-dev-border">
           <h2
             id="cost-calculator-title"
             className="text-lg font-semibold text-dev-text"
@@ -135,15 +138,16 @@ export function CostCalculatorDialog({
           </h2>
           <button
             type="button"
+            aria-label="Close cost calculator"
             onClick={onClose}
-            className="text-dev-text-secondary hover:text-dev-text transition-colors cursor-pointer"
+            className="p-1.5 text-dev-text-secondary hover:text-dev-text transition-colors cursor-pointer"
           >
             <X size={18} />
           </button>
         </div>
 
-        <div className="overflow-y-auto p-5 flex flex-col gap-5">
-          <div className="grid grid-cols-3 gap-4">
+        <div className="overflow-y-auto p-4 sm:p-5 flex flex-col gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
             <div className="flex flex-col gap-1.5">
               <label
                 htmlFor="prompt-tokens"
@@ -154,7 +158,7 @@ export function CostCalculatorDialog({
               <StepperInput
                 id="prompt-tokens"
                 value={promptTokens}
-                onChange={(e) => setPromptTokens(e.target.value)}
+                onChange={(event) => setPromptTokens(event.target.value)}
                 onIncrement={() =>
                   setPromptTokens(String((Number(promptTokens) || 0) + 1000))
                 }
@@ -178,7 +182,7 @@ export function CostCalculatorDialog({
               <StepperInput
                 id="completion-tokens"
                 value={completionTokens}
-                onChange={(e) => setCompletionTokens(e.target.value)}
+                onChange={(event) => setCompletionTokens(event.target.value)}
                 onIncrement={() =>
                   setCompletionTokens(
                     String((Number(completionTokens) || 0) + 1000),
@@ -204,7 +208,7 @@ export function CostCalculatorDialog({
               <StepperInput
                 id="cache-read-tokens"
                 value={cacheReadTokens}
-                onChange={(e) => setCacheReadTokens(e.target.value)}
+                onChange={(event) => setCacheReadTokens(event.target.value)}
                 onIncrement={() =>
                   setCacheReadTokens(
                     String((Number(cacheReadTokens) || 0) + 1000),
@@ -230,8 +234,8 @@ export function CostCalculatorDialog({
               type="text"
               placeholder="Search models..."
               value={modelSearch}
-              onChange={(e) => setModelSearch(e.target.value)}
-              className="px-3 py-2 rounded-md border border-dev-border bg-dev-inset text-dev-text placeholder:text-dev-text-secondary focus:outline-none focus:border-dev-link text-sm"
+              onChange={(event) => setModelSearch(event.target.value)}
+              className="px-3 py-2.5 sm:py-2 rounded-md border border-dev-border bg-dev-inset text-dev-text placeholder:text-dev-text-secondary focus:outline-none focus:border-dev-link text-base sm:text-sm"
             />
             <div className="max-h-48 overflow-y-auto rounded-md border border-dev-border bg-dev-inset">
               {filteredModels.length === 0 ? (
@@ -242,18 +246,20 @@ export function CostCalculatorDialog({
               {filteredModels.map((model) => (
                 <label
                   key={model.id}
-                  className="flex items-center gap-2 px-3 py-1.5 hover:bg-dev-button cursor-pointer"
+                  className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 px-3 py-2.5 sm:py-1.5 hover:bg-dev-button cursor-pointer"
                 >
-                  <input
-                    type="checkbox"
-                    checked={selectedIds.has(model.id)}
-                    onChange={() => toggleModel(model.id)}
-                    className="accent-dev-link"
-                  />
-                  <span className="text-xs text-dev-text truncate">
-                    {model.name}
+                  <span className="flex items-center gap-2 min-w-0">
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.has(model.id)}
+                      onChange={() => toggleModel(model.id)}
+                      className="accent-dev-link shrink-0"
+                    />
+                    <span className="text-xs text-dev-text truncate">
+                      {model.name}
+                    </span>
                   </span>
-                  <span className="ml-auto text-xs text-dev-text-secondary whitespace-nowrap">
+                  <span className="pl-6 sm:pl-0 sm:ml-auto text-xs text-dev-text-secondary whitespace-nowrap">
                     {formatCost(model.pricing.prompt)} in /{" "}
                     {formatCost(model.pricing.completion)} out
                   </span>
@@ -276,7 +282,45 @@ export function CostCalculatorDialog({
               <span className="text-xs font-medium text-dev-text-secondary">
                 Estimated cost comparison
               </span>
-              <div className="overflow-x-auto rounded-md border border-dev-border">
+              <div className="sm:hidden flex flex-col gap-2">
+                {sortedResults.map((result, index) => {
+                  const {
+                    model,
+                    promptCost,
+                    cacheReadCost,
+                    completionCost,
+                    total,
+                  } = result
+                  return (
+                    <div
+                      key={model.id}
+                      className={`rounded-md border border-dev-border p-3 ${index === 0 ? "bg-dev-accent-green/10" : "bg-dev-inset"}`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="text-sm font-medium text-dev-text break-words">
+                          {index === 0 ? (
+                            <span className="text-dev-accent-green mr-1">
+                              ★
+                            </span>
+                          ) : null}
+                          {model.name}
+                        </span>
+                        <span className="shrink-0 text-sm font-semibold text-dev-text">
+                          ${total.toFixed(4)}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs text-dev-text-secondary">
+                        Prompt ${promptCost.toFixed(4)} · Cache{" "}
+                        {cacheReadCost > 0
+                          ? `$${cacheReadCost.toFixed(4)}`
+                          : "—"}{" "}
+                        · Completion ${completionCost.toFixed(4)}
+                      </p>
+                    </div>
+                  )
+                })}
+              </div>
+              <div className="hidden sm:block overflow-x-auto rounded-md border border-dev-border">
                 <table className="w-full text-sm">
                   <thead className="bg-dev-inset">
                     <tr>
@@ -298,15 +342,21 @@ export function CostCalculatorDialog({
                     </tr>
                   </thead>
                   <tbody>
-                    {sortedResults.map((result, i) => {
-                      const { model, promptCost, cacheReadCost, completionCost, total } = result
+                    {sortedResults.map((result, index) => {
+                      const {
+                        model,
+                        promptCost,
+                        cacheReadCost,
+                        completionCost,
+                        total,
+                      } = result
                       return (
                         <tr
                           key={model.id}
-                          className={`border-t border-dev-border ${i === 0 ? "bg-dev-accent-green/10" : "hover:bg-dev-surface"}`}
+                          className={`border-t border-dev-border ${index === 0 ? "bg-dev-accent-green/10" : "hover:bg-dev-surface"}`}
                         >
                           <td className="px-3 py-2 text-dev-text font-medium whitespace-nowrap">
-                            {i === 0 ? (
+                            {index === 0 ? (
                               <span className="text-dev-accent-green mr-1">
                                 ★
                               </span>
