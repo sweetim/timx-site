@@ -1,8 +1,9 @@
+import { useId } from "react"
 import { CHECKERBOARD_SIZE } from "./constants"
 
-const ID = "checkerboard-pattern"
-
 function CheckerboardPattern() {
+  const patternId = useId()
+
   return (
     <svg
       aria-hidden="true"
@@ -11,7 +12,7 @@ function CheckerboardPattern() {
     >
       <defs>
         <pattern
-          id={ID}
+          id={patternId}
           width={CHECKERBOARD_SIZE}
           height={CHECKERBOARD_SIZE}
           patternUnits="userSpaceOnUse"
@@ -38,7 +39,7 @@ function CheckerboardPattern() {
       <rect
         width="100%"
         height="100%"
-        fill={`url(#${ID})`}
+        fill={`url(#${patternId})`}
       />
     </svg>
   )

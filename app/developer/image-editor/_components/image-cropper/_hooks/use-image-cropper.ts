@@ -35,16 +35,7 @@ function resolveRatio(
   return ASPECT_RATIOS.find((r) => r.preset === preset)?.ratio ?? null
 }
 
-type UseImageCropperOptions = {
-  isActive?: boolean
-  onResult?: (blob: Blob) => void
-  onSourceImage?: (blob: Blob, name: string) => void
-}
-
-function useImageCropper({
-  onResult,
-  onSourceImage,
-}: UseImageCropperOptions = {}) {
+function useImageCropper() {
   const [status, setStatus] = useState<Status>({ phase: "idle" })
   const [crop, setCrop] = useState({ x: 0, y: 0, width: 0, height: 0 })
   const [displayDimensions, setDisplayDimensions] = useState({
@@ -56,6 +47,8 @@ function useImageCropper({
   const [aspectPreset, setAspectPreset] =
     useState<AspectRatioPreset>(DEFAULT_ASPECT_RATIO)
   const [customRatio, setCustomRatio] = useState(1)
+  const [customNumerator, setCustomNumerator] = useState("1")
+  const [customDenominator, setCustomDenominator] = useState("1")
   const [cropShape, setCropShapeState] = useState<CropShape>(DEFAULT_CROP_SHAPE)
   const [isDragOver, setIsDragOver] = useState(false)
 
@@ -65,8 +58,6 @@ function useImageCropper({
   const cropShapeRef = useRef(cropShape)
   const displayDimensionsRef = useRef(displayDimensions)
   const imageRef = useRef<HTMLImageElement | null>(null)
-  const resultBlobRef = useRef<Blob | null>(null)
-  const onSourceImageRef = useRef(onSourceImage)
   const statusRef = useRef<Status>(status)
   const dragCleanupRef = useRef<(() => void) | null>(null)
 
@@ -80,21 +71,23 @@ function useImageCropper({
     displayDimensionsRef.current = displayDimensions
   }, [displayDimensions])
   useEffect(() => {
-    onSourceImageRef.current = onSourceImage
-  }, [onSourceImage])
-  useEffect(() => {
     statusRef.current = status
   }, [status])
   useEffect(() => {
     return () => {
       dragCleanupRef.current?.()
       dragCleanupRef.current = null
+      const currentStatus = statusRef.current
+      if (currentStatus.phase === "editing") {
+        URL.revokeObjectURL(currentStatus.imageUrl)
+      } else if (currentStatus.phase === "cropped") {
+        URL.revokeObjectURL(currentStatus.originalUrl)
+        URL.revokeObjectURL(currentStatus.croppedUrl)
+      }
     }
   }, [])
 
-  const loadImage = useCallback((file: File, notifySource = true) => {
-    if (notifySource) onSourceImageRef.current?.(file, file.name)
-
+  const loadImage = useCallback((file: File) => {
     const url = URL.createObjectURL(file)
     const img = new Image()
     img.onload = () => {
@@ -124,7 +117,7 @@ function useImageCropper({
       const ratio =
         cropShapeRef.current === "circle"
           ? 1
-          : resolveRatio(DEFAULT_ASPECT_RATIO, customRatio)
+          : resolveRatio(DEFAULT_ASPECT_RATIO, 1)
       setDisplayDimensions({
         width: displayWidth,
         height: displayHeight,
@@ -216,6 +209,40 @@ function useImageCropper({
     [displayDimensions, aspectPreset],
   )
 
+  const handleCustomNumeratorChange = useCallback(
+    (value: string) => {
+      setCustomNumerator(value)
+      const numerator = parseFloat(value)
+      const denominator = parseFloat(customDenominator)
+      if (
+        Number.isFinite(numerator)
+        && Number.isFinite(denominator)
+        && numerator > 0
+        && denominator > 0
+      ) {
+        handleCustomRatioChange(numerator / denominator)
+      }
+    },
+    [customDenominator, handleCustomRatioChange],
+  )
+
+  const handleCustomDenominatorChange = useCallback(
+    (value: string) => {
+      setCustomDenominator(value)
+      const numerator = parseFloat(customNumerator)
+      const denominator = parseFloat(value)
+      if (
+        Number.isFinite(numerator)
+        && Number.isFinite(denominator)
+        && numerator > 0
+        && denominator > 0
+      ) {
+        handleCustomRatioChange(numerator / denominator)
+      }
+    },
+    [customNumerator, handleCustomRatioChange],
+  )
+
   const handleDimensionChange = useCallback(
     (dimension: "width" | "height", value: string) => {
       const parsed = parseInt(value, 10)
@@ -225,6 +252,8 @@ function useImageCropper({
       const { scale } = displayDimensions
       const maxX = displayDimensions.width
       const maxY = displayDimensions.height
+      const effectiveMinWidth = Math.min(MIN_CROP, maxX)
+      const effectiveMinHeight = Math.min(MIN_CROP, maxY)
       let newDisplayW: number
       let newDisplayH: number
       if (dimension === "width") {
@@ -234,8 +263,8 @@ function useImageCropper({
         newDisplayH = parsed * scale
         newDisplayW = ratio !== null ? newDisplayH * ratio : crop.width
       }
-      newDisplayW = Math.max(20, Math.min(newDisplayW, maxX))
-      newDisplayH = Math.max(20, Math.min(newDisplayH, maxY))
+      newDisplayW = Math.max(effectiveMinWidth, Math.min(newDisplayW, maxX))
+      newDisplayH = Math.max(effectiveMinHeight, Math.min(newDisplayH, maxY))
       const cx = crop.x + crop.width / 2
       const cy = crop.y + crop.height / 2
       const newCrop =
@@ -366,15 +395,19 @@ function useImageCropper({
     canvas.toBlob((blob) => {
       if (!blob) return
       if (status.phase === "cropped") URL.revokeObjectURL(status.croppedUrl)
-      resultBlobRef.current = blob
       const croppedUrl = URL.createObjectURL(blob)
-      setStatus({ phase: "cropped", originalUrl, croppedUrl })
-      onResult?.(blob)
+      setStatus({
+        phase: "cropped",
+        originalUrl,
+        croppedUrl,
+        croppedBlob: blob,
+      })
     }, "image/png")
-  }, [status, crop, displayDimensions, onResult, cropShape])
+  }, [status, crop, displayDimensions, cropShape])
 
   const resetLocal = useCallback(() => {
-    match(status)
+    const currentStatus = statusRef.current
+    match(currentStatus)
       .with({ phase: "idle" }, () => {})
       .with({ phase: "editing" }, ({ imageUrl }) =>
         URL.revokeObjectURL(imageUrl),
@@ -387,45 +420,57 @@ function useImageCropper({
     setStatus({ phase: "idle" })
     setCrop({ x: 0, y: 0, width: 0, height: 0 })
     imageRef.current = null
-    resultBlobRef.current = null
-  }, [status])
-
-  const handleDrop = useCallback(
-    (e: React.DragEvent) => {
-      e.preventDefault()
-      setIsDragOver(false)
-      const file = e.dataTransfer.files[0]
-      if (file?.type.startsWith("image/")) loadImage(file)
-    },
-    [loadImage],
-  )
+  }, [])
 
   const handleCropShapeChange = useCallback(
     (shape: CropShape) => {
       setCropShapeState(shape)
-      if (shape !== "circle") return
+      if (shape === "circle") {
+        setCrop((prev) => {
+          const cx = prev.x + prev.width / 2
+          const cy = prev.y + prev.height / 2
+          const side = Math.min(prev.width, prev.height)
+          return clampCrop(
+            {
+              x: cx - side / 2,
+              y: cy - side / 2,
+              width: side,
+              height: side,
+            },
+            displayDimensions.width,
+            displayDimensions.height,
+            1,
+          )
+        })
+        return
+      }
+
+      const ratio = resolveRatio(aspectPreset, customRatio)
+      if (ratio === null) return
       setCrop((prev) => {
         const cx = prev.x + prev.width / 2
         const cy = prev.y + prev.height / 2
-        const maxHalf = Math.min(
+        const maxWidth = displayDimensions.width
+        const maxHeight = displayDimensions.height
+        const targetWidth =
+          prev.width / prev.height > ratio ? prev.height * ratio : prev.width
+        const targetHeight = targetWidth / ratio
+        return clampCropKeepCenter(
+          {
+            x: cx - targetWidth / 2,
+            y: cy - targetHeight / 2,
+            width: targetWidth,
+            height: targetHeight,
+          },
           cx,
           cy,
-          displayDimensions.width - cx,
-          displayDimensions.height - cy,
+          maxWidth,
+          maxHeight,
+          ratio,
         )
-        const side = Math.max(
-          MIN_CROP,
-          Math.min(Math.min(prev.width, prev.height), maxHalf * 2),
-        )
-        return {
-          x: cx - side / 2,
-          y: cy - side / 2,
-          width: side,
-          height: side,
-        }
       })
     },
-    [displayDimensions],
+    [displayDimensions, aspectPreset, customRatio],
   )
 
   return {
@@ -435,11 +480,12 @@ function useImageCropper({
     anchorMode,
     aspectPreset,
     customRatio,
+    customNumerator,
+    customDenominator,
     cropShape,
     isDragOver,
     wrapperRef,
     fileInputRef,
-    resultBlobRef,
     setCrop,
     setAnchorMode,
     setAspectPreset,
@@ -447,11 +493,11 @@ function useImageCropper({
     setIsDragOver,
     loadImage,
     handleAspectRatioChange,
-    handleCustomRatioChange,
+    handleCustomNumeratorChange,
+    handleCustomDenominatorChange,
     handleDimensionChange,
     handleDragStart,
     handleCrop,
-    handleDrop,
     resetLocal,
   }
 }

@@ -2,6 +2,16 @@ import type { ImageItem } from "../types"
 
 export const MAX_CANVAS_DIMENSION = 16384
 
+function createImageItemId(file: File, index: number): string {
+  if (
+    typeof crypto !== "undefined"
+    && typeof crypto.randomUUID === "function"
+  ) {
+    return crypto.randomUUID()
+  }
+  return `${file.name}-${file.lastModified}-${index}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+}
+
 export function loadImageFile(
   file: File,
   index: number,
@@ -12,7 +22,7 @@ export function loadImageFile(
 
     image.onload = () => {
       resolve({
-        id: `${file.name}-${file.lastModified}-${index}-${Date.now()}`,
+        id: createImageItemId(file, index),
         file,
         originalUrl: url,
         element: image,
@@ -93,6 +103,9 @@ export function stitchImages({
       context.fillStyle = backgroundColor
       context.fillRect(0, 0, canvas.width, canvas.height)
     }
+
+    context.imageSmoothingEnabled = true
+    context.imageSmoothingQuality = "high"
 
     for (let index = 0; index < images.length; index++) {
       const item = images[index]

@@ -1,7 +1,15 @@
 "use client"
 
 import clsx from "clsx"
-import { Download, Lock, MoveHorizontal, MoveVertical, Scaling, Trash2, Unlock } from "lucide-react"
+import {
+  Download,
+  Lock,
+  MoveHorizontal,
+  MoveVertical,
+  Scaling,
+  Trash2,
+  Unlock,
+} from "lucide-react"
 import { memo, useCallback, useEffect, useRef, useState } from "react"
 import { match } from "ts-pattern"
 import StepperInput from "../../../_components/stepper-input"
@@ -27,11 +35,8 @@ function ImageScaler({
   workspaceResetKey = 0,
   activeSourceId: activeSourceIdProp,
   onActiveSourceChange,
-  onResult,
-  onSourceImage,
   onClearWorkspace,
   onCopyToClipboard,
-  hasClipboard = false,
   droppedFiles,
   droppedFilesKey,
   canvasDropProps,
@@ -43,10 +48,14 @@ function ImageScaler({
   const droppedFileRef = useRef<File | null>(null)
   const loadedSourceIdRef = useRef<string | null>(null)
   const sourceImagesRef = useRef(sourceImages)
-  useEffect(() => { sourceImagesRef.current = sourceImages }, [sourceImages])
+  useEffect(() => {
+    sourceImagesRef.current = sourceImages
+  }, [sourceImages])
   const activeSourceId = activeSourceIdProp ?? null
   const [downloadFormat, setDownloadFormat] = useState<DownloadFormat>("png")
-  const { sourceFileInputRef, handleSourceFileInput } = useSourceFileInput({ onAddSourceImages })
+  const { sourceFileInputRef, handleSourceFileInput } = useSourceFileInput({
+    onAddSourceImages,
+  })
 
   const {
     status,
@@ -55,8 +64,8 @@ function ImageScaler({
     targetHeight,
     lockAspectRatio,
     isDragOver,
+    scaleError,
     fileInputRef,
-    resultBlobRef,
     setLockAspectRatio,
     setIsDragOver,
     loadImage,
@@ -64,23 +73,31 @@ function ImageScaler({
     handleWidthChange,
     handleHeightChange,
     handleScale,
-    handleDrop,
     resetLocal,
-  } = useImageScaler({ onResult, onSourceImage })
+  } = useImageScaler()
 
   const handleFiles = useCallback(
     async (files: File[]) => {
       const imageFiles = files.filter((file) => file.type.startsWith("image/"))
       if (imageFiles.length === 0) return
 
-      const addedSources = (await onAddSourceImages?.(imageFiles)) ?? []
-      const firstSource = addedSources.find((source) => source.blob === imageFiles[0]) ?? addedSources[0]
+      if (!onAddSourceImages) {
+        loadImage(imageFiles[0])
+        return
+      }
+
+      const addedSources = await onAddSourceImages(imageFiles)
+      const firstSource =
+        addedSources.find((source) => source.blob === imageFiles[0])
+        ?? addedSources[0]
 
       if (firstSource) {
         loadedSourceIdRef.current = firstSource.id
         onActiveSourceChange?.(firstSource.id)
-        const file = new File([firstSource.blob], firstSource.name, { type: firstSource.blob.type || "image/png" })
-        loadImage(file, false)
+        const file = new File([firstSource.blob], firstSource.name, {
+          type: firstSource.blob.type || "image/png",
+        })
+        loadImage(file)
       }
     },
     [onAddSourceImages, loadImage, onActiveSourceChange],
@@ -97,16 +114,28 @@ function ImageScaler({
   })
 
   useEffect(() => {
-    if (!droppedFileRef.current || !isActive) return
-    const match = sourceImagesRef.current.find((img) => img.blob === droppedFileRef.current)
-    if (match) {
-      loadedSourceIdRef.current = match.id
-      onActiveSourceChange?.(match.id)
+    const droppedFile = droppedFileRef.current
+    if (!droppedFile || !isActive) return
+    const matchedSource = sourceImages.find(
+      (img) =>
+        img.blob === droppedFile
+        || (img.name === droppedFile.name
+          && img.blob.size === droppedFile.size
+          && img.blob.type === droppedFile.type),
+    )
+    if (matchedSource) {
+      loadedSourceIdRef.current = matchedSource.id
+      onActiveSourceChange?.(matchedSource.id)
       droppedFileRef.current = null
     }
-  }, [isActive, onActiveSourceChange])
+  }, [isActive, sourceImages, onActiveSourceChange])
 
-  useClipboardPaste({ isActive, onFiles: (files) => { void handleFiles(files) } })
+  useClipboardPaste({
+    isActive,
+    onFiles: (files) => {
+      void handleFiles(files)
+    },
+  })
 
   useWorkspaceReset({
     workspaceResetKey,
@@ -120,13 +149,31 @@ function ImageScaler({
 
   useEffect(() => {
     if (!isActive || !activeSourceId) return
-    if (loadedSourceIdRef.current === activeSourceId && status.phase !== "idle") return
-    const source = sourceImagesRef.current.find((img) => img.id === activeSourceId)
+    if (
+      loadedSourceIdRef.current === activeSourceId
+      && status.phase !== "idle"
+    ) {
+      return
+    }
+    const source = sourceImagesRef.current.find(
+      (img) => img.id === activeSourceId,
+    )
     if (!source) return
-    const file = new File([source.blob], source.name, { type: source.blob.type || "image/png" })
+    const file = new File([source.blob], source.name, {
+      type: source.blob.type || "image/png",
+    })
     loadedSourceIdRef.current = source.id
-    loadImage(file, false)
+    loadImage(file)
   }, [isActive, activeSourceId, status.phase, loadImage])
+
+  useEffect(() => {
+    if (!isPanel) return
+    if (activeSourceId !== null) return
+    if (droppedFileRef.current !== null) return
+    if (loadedSourceIdRef.current === null) return
+    loadedSourceIdRef.current = null
+    resetLocal()
+  }, [isPanel, activeSourceId, resetLocal])
 
   const handleSelectSource = (id: string) => {
     droppedFileRef.current = null
@@ -143,28 +190,49 @@ function ImageScaler({
 
   const handleDownload = useCallback(async () => {
     if (status.phase !== "scaled") return
-    try { await downloadBlob(status.scaledUrl, "scaled-image", downloadFormat) } catch {}
+    try {
+      await downloadBlob(status.scaledUrl, "scaled-image", downloadFormat)
+    } catch {}
   }, [status, downloadFormat])
 
   const handleAddToSource = useCallback(async () => {
-    const blob = resultBlobRef.current
-    if (!blob || status.phase !== "scaled") return
-    const file = new File([blob], "scaled-image.png", { type: blob.type || "image/png" })
+    if (status.phase !== "scaled") return
+    const blob = status.scaledBlob
+    const file = new File([blob], "scaled-image.png", {
+      type: blob.type || "image/png",
+    })
     await onAddSourceImages?.([file])
   }, [status, onAddSourceImages])
 
-  const handleUploadClick = useCallback(() => { fileInputRef.current?.click() }, [])
+  const handleUploadClick = useCallback(() => {
+    fileInputRef.current?.click()
+  }, [])
 
-  const handleUploadDragOver = useCallback((e: React.DragEvent) => { e.preventDefault(); setIsDragOver(true) }, [])
-  const handleUploadDragLeave = useCallback(() => { setIsDragOver(false) }, [])
+  const handleUploadDragOver = useCallback((e: React.DragEvent) => {
+    e.preventDefault()
+    setIsDragOver(true)
+  }, [])
+  const handleUploadDragLeave = useCallback(() => {
+    setIsDragOver(false)
+  }, [])
+
+  const handleUploadDrop = useCallback(
+    (e: React.DragEvent) => {
+      e.preventDefault()
+      e.stopPropagation()
+      setIsDragOver(false)
+      void handleFiles(Array.from(e.dataTransfer.files))
+    },
+    [setIsDragOver, handleFiles],
+  )
 
   const handleFileInputChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0]
-      if (file) loadImage(file)
+      const files = e.target.files ? Array.from(e.target.files) : []
+      void handleFiles(files)
       e.target.value = ""
     },
-    [loadImage],
+    [handleFiles],
   )
 
   if (isPanel) {
@@ -180,62 +248,77 @@ function ImageScaler({
                     <UploadZone
                       isDragOver={isDragOver}
                       onClick={handleUploadClick}
-                      onDrop={handleDrop}
+                      onDrop={handleUploadDrop}
                       onDragOver={handleUploadDragOver}
                       onDragLeave={handleUploadDragLeave}
                     />
                   </div>
                 </div>
               ))
-              .with({ phase: "editing" }, ({ imageUrl, imageWidth, imageHeight }) => (
-                <div className="rounded-lg border border-dev-border bg-dev-canvas/95 p-3 shadow-2xl shadow-black/30">
-                  <p className="mb-2 text-xs text-dev-text-secondary text-center">
-                    Original: {imageWidth} × {imageHeight}px
-                  </p>
-                  <div className="overflow-hidden rounded bg-dev-inset">
-                    {/* biome-ignore lint/performance/noImgElement: blob URL */}
-                    <img
-                      src={imageUrl}
-                      alt="Source"
-                      className="mx-auto block max-h-[28rem] max-w-full object-contain"
-                      draggable={false}
-                    />
-                  </div>
-                </div>
-              ))
-              .with({ phase: "scaled" }, ({ originalUrl, scaledUrl }) => (
-                <>
+              .with(
+                { phase: "editing" },
+                ({ imageUrl, imageWidth, imageHeight }) => (
                   <div className="rounded-lg border border-dev-border bg-dev-canvas/95 p-3 shadow-2xl shadow-black/30">
+                    <p className="mb-2 text-xs text-dev-text-secondary text-center">
+                      Original: {imageWidth} × {imageHeight}px
+                    </p>
                     <div className="overflow-hidden rounded bg-dev-inset">
                       {/* biome-ignore lint/performance/noImgElement: blob URL */}
                       <img
-                        src={originalUrl}
+                        src={imageUrl}
                         alt="Source"
-                        className="mx-auto block max-h-[20rem] max-w-full object-contain"
+                        className="mx-auto block max-h-112 max-w-full object-contain"
                         draggable={false}
                       />
                     </div>
                   </div>
-                  <div className="w-full rounded-lg border border-dev-border bg-dev-canvas/95 shadow-xl shadow-black/20">
-                    <div className="flex items-center justify-between gap-3 border-b border-dev-border px-4 py-2">
-                      <div>
-                        <h2 className="text-sm font-semibold text-dev-text">Export Preview</h2>
-                        <p className="text-xs text-dev-text-secondary">
-                          {targetWidth} × {targetHeight}px ({percentage}%)
-                        </p>
+                ),
+              )
+              .with(
+                { phase: "scaled" },
+                ({
+                  originalUrl,
+                  scaledUrl,
+                  width: scaledWidth,
+                  height: scaledHeight,
+                  percentage: scaledPercentage,
+                }) => (
+                  <>
+                    <div className="rounded-lg border border-dev-border bg-dev-canvas/95 p-3 shadow-2xl shadow-black/30">
+                      <div className="overflow-hidden rounded bg-dev-inset">
+                        {/* biome-ignore lint/performance/noImgElement: blob URL */}
+                        <img
+                          src={originalUrl}
+                          alt="Source"
+                          className="mx-auto block max-h-80 max-w-full object-contain"
+                          draggable={false}
+                        />
                       </div>
                     </div>
-                    <div className="min-h-52 overflow-auto p-5">
-                      {/* biome-ignore lint/performance/noImgElement: blob URL */}
-                      <img
-                        src={scaledUrl}
-                        alt="Scaled result"
-                        className="mx-auto block max-h-[28rem] max-w-full rounded border border-dev-border"
-                      />
+                    <div className="w-full rounded-lg border border-dev-border bg-dev-canvas/95 shadow-xl shadow-black/20">
+                      <div className="flex items-center justify-between gap-3 border-b border-dev-border px-4 py-2">
+                        <div>
+                          <h2 className="text-sm font-semibold text-dev-text">
+                            Export Preview
+                          </h2>
+                          <p className="text-xs text-dev-text-secondary">
+                            {scaledWidth} × {scaledHeight}px ({scaledPercentage}
+                            %)
+                          </p>
+                        </div>
+                      </div>
+                      <div className="min-h-52 overflow-auto p-5">
+                        {/* biome-ignore lint/performance/noImgElement: blob URL */}
+                        <img
+                          src={scaledUrl}
+                          alt="Scaled result"
+                          className="mx-auto block max-h-112 max-w-full rounded border border-dev-border"
+                        />
+                      </div>
                     </div>
-                  </div>
-                </>
-              ))
+                  </>
+                ),
+              )
               .exhaustive()}
           </div>
         }
@@ -268,25 +351,43 @@ function ImageScaler({
                 onWidthChange={handleWidthChange}
                 onHeightChange={handleHeightChange}
                 onToggleLock={() => setLockAspectRatio((prev) => !prev)}
-                onScale={handleScale}
               />
+            ) : null}
+
+            {scaleError ? (
+              <div className="mt-3 rounded-md border border-dev-border bg-dev-surface p-3">
+                <p className="text-xs text-dev-accent-red">{scaleError}</p>
+              </div>
             ) : null}
 
             <SidebarActions
               primaryAction={
                 status.phase === "editing" || status.phase === "scaled"
-                  ? { label: "Scale Image", icon: <Scaling className="size-4" />, onClick: handleScale }
+                  ? {
+                      label: "Scale Image",
+                      icon: <Scaling className="size-4" />,
+                      onClick: handleScale,
+                    }
                   : undefined
               }
               download={
                 status.phase === "scaled"
-                  ? { url: status.scaledUrl, baseName: "scaled-image", format: downloadFormat, onFormatChange: setDownloadFormat }
+                  ? {
+                      url: status.scaledUrl,
+                      baseName: "scaled-image",
+                      format: downloadFormat,
+                      onFormatChange: setDownloadFormat,
+                    }
                   : undefined
               }
               showAddToSource={status.phase === "scaled"}
               onAddToSource={handleAddToSource}
-              showCopy={status.phase === "scaled" && hasClipboard}
-              onCopyToClipboard={onCopyToClipboard}
+              showCopy={status.phase === "scaled" && Boolean(onCopyToClipboard)}
+              onCopyToClipboard={() => {
+                if (status.phase === "scaled") {
+                  void onCopyToClipboard?.(status.scaledBlob)
+                }
+              }}
               showClear={status.phase !== "idle"}
               onClear={handleClear}
             />
@@ -294,8 +395,21 @@ function ImageScaler({
         }
         hiddenInputs={
           <>
-            <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleFileInputChange} />
-            <input ref={sourceFileInputRef} type="file" accept="image/*" multiple className="hidden" onChange={handleSourceFileInput} />
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handleFileInputChange}
+            />
+            <input
+              ref={sourceFileInputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              className="hidden"
+              onChange={handleSourceFileInput}
+            />
           </>
         }
       />
@@ -306,9 +420,12 @@ function ImageScaler({
     <div className="flex flex-col h-full bg-dev-canvas">
       <div className="flex-1 overflow-auto">
         <div className="max-w-4xl mx-auto px-6 py-8">
-          <h1 className="text-2xl font-semibold text-dev-text mb-1">Image Scaler</h1>
+          <h1 className="text-2xl font-semibold text-dev-text mb-1">
+            Image Scaler
+          </h1>
           <p className="text-sm text-dev-text-secondary mb-6">
-            Upload an image, set a scale percentage or target dimensions, then export. Everything runs locally in your browser.
+            Upload an image, set a scale percentage or target dimensions, then
+            export. Everything runs locally in your browser.
           </p>
 
           {match(status)
@@ -316,94 +433,149 @@ function ImageScaler({
               <UploadZone
                 isDragOver={isDragOver}
                 onClick={handleUploadClick}
-                onDrop={handleDrop}
+                onDrop={handleUploadDrop}
                 onDragOver={handleUploadDragOver}
                 onDragLeave={handleUploadDragLeave}
               />
             ))
-            .with({ phase: "editing" }, ({ imageUrl, imageWidth, imageHeight }) => (
-              <div className="flex flex-col gap-4">
-                <ScaleControls
-                  percentage={percentage}
-                  targetWidth={targetWidth}
-                  targetHeight={targetHeight}
-                  lockAspectRatio={lockAspectRatio}
-                  onPercentageChange={handlePercentageChange}
-                  onWidthChange={handleWidthChange}
-                  onHeightChange={handleHeightChange}
-                  onToggleLock={() => setLockAspectRatio((prev) => !prev)}
-                  onScale={handleScale}
-                  variant="page"
-                />
-                <p className="text-xs text-dev-text-secondary">
-                  Original: {imageWidth} × {imageHeight}px
-                </p>
-                <div className="bg-dev-inset rounded-md overflow-hidden">
-                  {/* biome-ignore lint/performance/noImgElement: blob URL */}
-                  <img src={imageUrl} alt="Source" className="block max-w-full" draggable={false} />
-                </div>
-                <div className="flex gap-2">
-                  <button type="button" onClick={handleScale} className="flex items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium bg-dev-accent-blue text-white hover:bg-dev-accent-blue/90 transition-colors cursor-pointer">
-                    <Scaling className="w-4 h-4" />
-                    Scale
-                  </button>
-                  <button type="button" onClick={handleClear} className="flex items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium bg-dev-button text-dev-text hover:bg-dev-button-hover transition-colors cursor-pointer">
-                    <Trash2 className="w-4 h-4" />
-                    Clear
-                  </button>
-                </div>
-              </div>
-            ))
-            .with({ phase: "scaled" }, ({ originalUrl, scaledUrl }) => (
-              <div className="flex flex-col gap-4">
-                <ScaleControls
-                  percentage={percentage}
-                  targetWidth={targetWidth}
-                  targetHeight={targetHeight}
-                  lockAspectRatio={lockAspectRatio}
-                  onPercentageChange={handlePercentageChange}
-                  onWidthChange={handleWidthChange}
-                  onHeightChange={handleHeightChange}
-                  onToggleLock={() => setLockAspectRatio((prev) => !prev)}
-                  onScale={handleScale}
-                  variant="page"
-                />
-                <div className="bg-dev-inset rounded-md overflow-hidden">
-                  {/* biome-ignore lint/performance/noImgElement: blob URL */}
-                  <img src={originalUrl} alt="Source" className="block max-w-full" draggable={false} />
-                </div>
-                <div className="flex gap-2">
-                  <button type="button" onClick={handleScale} className="flex items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium bg-dev-accent-blue text-white hover:bg-dev-accent-blue/90 transition-colors cursor-pointer">
-                    <Scaling className="w-4 h-4" />
-                    Re-scale
-                  </button>
-                  <button type="button" onClick={handleClear} className="flex items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium bg-dev-button text-dev-text hover:bg-dev-button-hover transition-colors cursor-pointer">
-                    <Trash2 className="w-4 h-4" />
-                    Clear
-                  </button>
-                </div>
-                <div>
-                  <div className="flex items-center justify-between mb-3 gap-3 flex-wrap">
-                    <h3 className="text-sm font-medium text-dev-text">
-                      Export Preview ({targetWidth} × {targetHeight}px)
-                    </h3>
-                    <button type="button" onClick={handleDownload} className="flex items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium bg-dev-accent-green text-white hover:bg-dev-accent-green/90 transition-colors cursor-pointer">
-                      <Download className="w-4 h-4" />
-                      Download
+            .with(
+              { phase: "editing" },
+              ({ imageUrl, imageWidth, imageHeight }) => (
+                <div className="flex flex-col gap-4">
+                  <ScaleControls
+                    percentage={percentage}
+                    targetWidth={targetWidth}
+                    targetHeight={targetHeight}
+                    lockAspectRatio={lockAspectRatio}
+                    onPercentageChange={handlePercentageChange}
+                    onWidthChange={handleWidthChange}
+                    onHeightChange={handleHeightChange}
+                    onToggleLock={() => setLockAspectRatio((prev) => !prev)}
+                    variant="page"
+                  />
+                  <p className="text-xs text-dev-text-secondary">
+                    Original: {imageWidth} × {imageHeight}px
+                  </p>
+                  {scaleError ? (
+                    <p className="text-xs text-dev-accent-red">{scaleError}</p>
+                  ) : null}
+                  <div className="bg-dev-inset rounded-md overflow-hidden">
+                    {/* biome-ignore lint/performance/noImgElement: blob URL */}
+                    <img
+                      src={imageUrl}
+                      alt="Source"
+                      className="block max-w-full"
+                      draggable={false}
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={handleScale}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium bg-dev-accent-blue text-white hover:bg-dev-accent-blue/90 transition-colors cursor-pointer"
+                    >
+                      <Scaling className="w-4 h-4" />
+                      Scale
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleClear}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium bg-dev-button text-dev-text hover:bg-dev-button-hover transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      Clear
                     </button>
                   </div>
-                  <div className="bg-dev-inset rounded-md p-4 overflow-auto border border-dev-border">
+                </div>
+              ),
+            )
+            .with(
+              { phase: "scaled" },
+              ({
+                originalUrl,
+                scaledUrl,
+                width: scaledWidth,
+                height: scaledHeight,
+              }) => (
+                <div className="flex flex-col gap-4">
+                  <ScaleControls
+                    percentage={percentage}
+                    targetWidth={targetWidth}
+                    targetHeight={targetHeight}
+                    lockAspectRatio={lockAspectRatio}
+                    onPercentageChange={handlePercentageChange}
+                    onWidthChange={handleWidthChange}
+                    onHeightChange={handleHeightChange}
+                    onToggleLock={() => setLockAspectRatio((prev) => !prev)}
+                    variant="page"
+                  />
+                  {scaleError ? (
+                    <p className="text-xs text-dev-accent-red">{scaleError}</p>
+                  ) : null}
+                  <div className="bg-dev-inset rounded-md overflow-hidden">
                     {/* biome-ignore lint/performance/noImgElement: blob URL */}
-                    <img src={scaledUrl} alt="Scaled result" className="block max-w-full rounded" />
+                    <img
+                      src={originalUrl}
+                      alt="Source"
+                      className="block max-w-full"
+                      draggable={false}
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={handleScale}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium bg-dev-accent-blue text-white hover:bg-dev-accent-blue/90 transition-colors cursor-pointer"
+                    >
+                      <Scaling className="w-4 h-4" />
+                      Re-scale
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleClear}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium bg-dev-button text-dev-text hover:bg-dev-button-hover transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      Clear
+                    </button>
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between mb-3 gap-3 flex-wrap">
+                      <h3 className="text-sm font-medium text-dev-text">
+                        Export Preview ({scaledWidth} × {scaledHeight}px)
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={handleDownload}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium bg-dev-accent-green text-white hover:bg-dev-accent-green/90 transition-colors cursor-pointer"
+                      >
+                        <Download className="w-4 h-4" />
+                        Download
+                      </button>
+                    </div>
+                    <div className="bg-dev-inset rounded-md p-4 overflow-auto border border-dev-border">
+                      {/* biome-ignore lint/performance/noImgElement: blob URL */}
+                      <img
+                        src={scaledUrl}
+                        alt="Scaled result"
+                        className="block max-w-full rounded"
+                      />
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))
+              ),
+            )
             .exhaustive()}
         </div>
       </div>
 
-      <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleFileInputChange} />
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={handleFileInputChange}
+      />
     </div>
   )
 }
@@ -417,7 +589,6 @@ type ScaleControlsProps = {
   onWidthChange: (value: number) => void
   onHeightChange: (value: number) => void
   onToggleLock: () => void
-  onScale: () => void
   variant?: "panel" | "page"
 }
 
@@ -432,11 +603,21 @@ function ScaleControls({
   onToggleLock,
   variant = "panel",
 }: ScaleControlsProps) {
+  const [draftPercentage, setDraftPercentage] = useState<string | null>(null)
   const [draftWidth, setDraftWidth] = useState<string | null>(null)
   const [draftHeight, setDraftHeight] = useState<string | null>(null)
 
+  const displayPercentage = draftPercentage ?? String(percentage)
   const displayWidth = draftWidth ?? String(targetWidth)
   const displayHeight = draftHeight ?? String(targetHeight)
+
+  const commitPercentage = useCallback(() => {
+    if (draftPercentage !== null) {
+      const parsed = parseInt(draftPercentage, 10)
+      if (!Number.isNaN(parsed) && parsed > 0) onPercentageChange(parsed)
+      setDraftPercentage(null)
+    }
+  }, [draftPercentage, onPercentageChange])
 
   const commitWidth = useCallback(() => {
     if (draftWidth !== null) {
@@ -462,13 +643,23 @@ function ScaleControls({
         <div className="flex items-center gap-1">
           <span className="text-xs text-dev-text-secondary">Scale</span>
           <StepperInput
-            value={percentage}
-            onChange={(e) => {
-              const parsed = parseInt(e.target.value, 10)
-              if (!Number.isNaN(parsed)) onPercentageChange(parsed)
+            value={displayPercentage}
+            onChange={(e) => setDraftPercentage(e.target.value)}
+            onBlur={commitPercentage}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                commitPercentage()
+                event.currentTarget.blur()
+              }
             }}
-            onIncrement={() => onPercentageChange(percentage + 10)}
-            onDecrement={() => onPercentageChange(Math.max(1, percentage - 10))}
+            onIncrement={() => {
+              setDraftPercentage(null)
+              onPercentageChange(percentage + 10)
+            }}
+            onDecrement={() => {
+              setDraftPercentage(null)
+              onPercentageChange(Math.max(1, percentage - 10))
+            }}
             min={1}
             max={500}
             step={10}
@@ -481,8 +672,20 @@ function ScaleControls({
             value={displayWidth}
             onChange={(e) => setDraftWidth(e.target.value)}
             onBlur={commitWidth}
-            onIncrement={() => onWidthChange(targetWidth + 10)}
-            onDecrement={() => onWidthChange(Math.max(1, targetWidth - 10))}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                commitWidth()
+                event.currentTarget.blur()
+              }
+            }}
+            onIncrement={() => {
+              setDraftWidth(null)
+              onWidthChange(targetWidth + 10)
+            }}
+            onDecrement={() => {
+              setDraftWidth(null)
+              onWidthChange(Math.max(1, targetWidth - 10))
+            }}
             min={1}
             className="w-28"
           />
@@ -491,8 +694,20 @@ function ScaleControls({
             value={displayHeight}
             onChange={(e) => setDraftHeight(e.target.value)}
             onBlur={commitHeight}
-            onIncrement={() => onHeightChange(targetHeight + 10)}
-            onDecrement={() => onHeightChange(Math.max(1, targetHeight - 10))}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                commitHeight()
+                event.currentTarget.blur()
+              }
+            }}
+            onIncrement={() => {
+              setDraftHeight(null)
+              onHeightChange(targetHeight + 10)
+            }}
+            onDecrement={() => {
+              setDraftHeight(null)
+              onHeightChange(Math.max(1, targetHeight - 10))
+            }}
             min={1}
             className="w-28"
           />
@@ -504,7 +719,9 @@ function ScaleControls({
           title={lockAspectRatio ? "Unlock aspect ratio" : "Lock aspect ratio"}
           className={clsx(
             "p-1.5 rounded transition-colors cursor-pointer",
-            lockAspectRatio ? "bg-dev-accent-blue text-white" : "bg-dev-button text-dev-text hover:bg-dev-button-hover",
+            lockAspectRatio
+              ? "bg-dev-accent-blue text-white"
+              : "bg-dev-button text-dev-text hover:bg-dev-button-hover",
           )}
         >
           <LockIcon className="size-4" />
@@ -521,13 +738,23 @@ function ScaleControls({
         </p>
         <div className="mt-3">
           <StepperInput
-            value={percentage}
-            onChange={(e) => {
-              const parsed = parseInt(e.target.value, 10)
-              if (!Number.isNaN(parsed)) onPercentageChange(parsed)
+            value={displayPercentage}
+            onChange={(e) => setDraftPercentage(e.target.value)}
+            onBlur={commitPercentage}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                commitPercentage()
+                event.currentTarget.blur()
+              }
             }}
-            onIncrement={() => onPercentageChange(percentage + 10)}
-            onDecrement={() => onPercentageChange(Math.max(1, percentage - 10))}
+            onIncrement={() => {
+              setDraftPercentage(null)
+              onPercentageChange(percentage + 10)
+            }}
+            onDecrement={() => {
+              setDraftPercentage(null)
+              onPercentageChange(Math.max(1, percentage - 10))
+            }}
             min={1}
             max={500}
             step={10}
@@ -538,7 +765,10 @@ function ScaleControls({
           min={1}
           max={500}
           value={percentage}
-          onChange={(e) => onPercentageChange(parseInt(e.target.value, 10))}
+          onChange={(e) => {
+            setDraftPercentage(null)
+            onPercentageChange(parseInt(e.target.value, 10))
+          }}
           className="mt-2 w-full accent-dev-accent-blue"
         />
       </div>
@@ -551,10 +781,14 @@ function ScaleControls({
           <button
             type="button"
             onClick={onToggleLock}
-            title={lockAspectRatio ? "Unlock aspect ratio" : "Lock aspect ratio"}
+            title={
+              lockAspectRatio ? "Unlock aspect ratio" : "Lock aspect ratio"
+            }
             className={clsx(
               "p-1 rounded transition-colors cursor-pointer",
-              lockAspectRatio ? "bg-dev-accent-blue text-white" : "bg-dev-button text-dev-text hover:bg-dev-button-hover",
+              lockAspectRatio
+                ? "bg-dev-accent-blue text-white"
+                : "bg-dev-button text-dev-text hover:bg-dev-button-hover",
             )}
           >
             <LockIcon className="size-3.5" />
@@ -562,7 +796,10 @@ function ScaleControls({
         </div>
         <div className="mt-3 grid grid-cols-2 gap-2">
           <div>
-            <label htmlFor="scale-width" className="text-xs text-dev-text-secondary flex items-center gap-1">
+            <label
+              htmlFor="scale-width"
+              className="text-xs text-dev-text-secondary flex items-center gap-1"
+            >
               <MoveHorizontal className="size-3" /> Width
             </label>
             <StepperInput
@@ -570,14 +807,29 @@ function ScaleControls({
               value={displayWidth}
               onChange={(e) => setDraftWidth(e.target.value)}
               onBlur={commitWidth}
-              onIncrement={() => onWidthChange(targetWidth + 10)}
-              onDecrement={() => onWidthChange(Math.max(1, targetWidth - 10))}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  commitWidth()
+                  event.currentTarget.blur()
+                }
+              }}
+              onIncrement={() => {
+                setDraftWidth(null)
+                onWidthChange(targetWidth + 10)
+              }}
+              onDecrement={() => {
+                setDraftWidth(null)
+                onWidthChange(Math.max(1, targetWidth - 10))
+              }}
               min={1}
               className="mt-1 w-full"
             />
           </div>
           <div>
-            <label htmlFor="scale-height" className="text-xs text-dev-text-secondary flex items-center gap-1">
+            <label
+              htmlFor="scale-height"
+              className="text-xs text-dev-text-secondary flex items-center gap-1"
+            >
               <MoveVertical className="size-3" /> Height
             </label>
             <StepperInput
@@ -585,8 +837,20 @@ function ScaleControls({
               value={displayHeight}
               onChange={(e) => setDraftHeight(e.target.value)}
               onBlur={commitHeight}
-              onIncrement={() => onHeightChange(targetHeight + 10)}
-              onDecrement={() => onHeightChange(Math.max(1, targetHeight - 10))}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  commitHeight()
+                  event.currentTarget.blur()
+                }
+              }}
+              onIncrement={() => {
+                setDraftHeight(null)
+                onHeightChange(targetHeight + 10)
+              }}
+              onDecrement={() => {
+                setDraftHeight(null)
+                onHeightChange(Math.max(1, targetHeight - 10))
+              }}
               min={1}
               className="mt-1 w-full"
             />

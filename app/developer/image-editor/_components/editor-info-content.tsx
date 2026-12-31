@@ -27,7 +27,7 @@ export default function EditorInfoContent() {
           <li>
             <strong className="text-dev-text">Stitcher</strong> — Stack multiple
             screenshots into aligned frames with consistent sizing and
-            configurable spacing. Export as a single PNG.
+            configurable spacing. Export as PNG, JPEG, WebP, or ICO.
           </li>
           <li>
             <strong className="text-dev-text">Scale</strong> — Resize images by

@@ -23,7 +23,12 @@ export type Status =
       imageWidth: number
       imageHeight: number
     }
-  | { phase: "cropped"; originalUrl: string; croppedUrl: string }
+  | {
+      phase: "cropped"
+      originalUrl: string
+      croppedUrl: string
+      croppedBlob: Blob
+    }
 
 export type AnchorMode = "center" | "edge"
 

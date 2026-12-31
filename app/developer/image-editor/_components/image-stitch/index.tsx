@@ -28,11 +28,8 @@ function ScreenshotStitcher({
   variant = "page",
   isActive = true,
   workspaceResetKey = 0,
-  onResult,
-  onSourceImage,
   onClearWorkspace,
   onCopyToClipboard,
-  hasClipboard = false,
   droppedFiles,
   droppedFilesKey,
   canvasDropProps,
@@ -42,6 +39,11 @@ function ScreenshotStitcher({
 }: EditorToolProps) {
   const isPanel = variant === "panel"
   const [downloadFormat, setDownloadFormat] = useState<DownloadFormat>("png")
+  const [draftFrameWidth, setDraftFrameWidth] = useState<string | null>(null)
+  const [draftFrameHeight, setDraftFrameHeight] = useState<string | null>(null)
+  const [draftImageSpacing, setDraftImageSpacing] = useState<string | null>(
+    null,
+  )
   const sourceFileInputRef = useRef<HTMLInputElement>(null)
   const {
     images,
@@ -69,8 +71,6 @@ function ScreenshotStitcher({
     resetLocal,
   } = useScreenshotStitcher({
     isActive,
-    onResult,
-    onSourceImage,
     onAddSourceImages,
   })
 
@@ -137,10 +137,38 @@ function ScreenshotStitcher({
   const handleUploadDrop = useCallback(
     (event: React.DragEvent) => {
       event.preventDefault()
+      event.stopPropagation()
       setIsDragOver(false)
       void addFiles(event.dataTransfer.files)
     },
     [addFiles, setIsDragOver],
+  )
+
+  const commitFrameWidth = useCallback(() => {
+    if (draftFrameWidth === null) return
+    const parsed = parseInt(draftFrameWidth, 10)
+    if (Number.isFinite(parsed)) setFrameWidth(Math.max(1, parsed))
+    setDraftFrameWidth(null)
+  }, [draftFrameWidth, setFrameWidth])
+
+  const commitFrameHeight = useCallback(() => {
+    if (draftFrameHeight === null) return
+    const parsed = parseInt(draftFrameHeight, 10)
+    if (Number.isFinite(parsed)) setFrameHeight(Math.max(1, parsed))
+    setDraftFrameHeight(null)
+  }, [draftFrameHeight, setFrameHeight])
+
+  const commitImageSpacing = useCallback(() => {
+    if (draftImageSpacing === null) return
+    const parsed = parseInt(draftImageSpacing, 10)
+    if (Number.isFinite(parsed)) setImageSpacing(Math.max(0, parsed))
+    setDraftImageSpacing(null)
+  }, [draftImageSpacing, setImageSpacing])
+
+  const previewBaseWidth = direction === "horizontal" ? 120 : 160
+  const previewGap = Math.min(
+    48,
+    Math.round((imageSpacing / Math.max(1, frameWidth)) * previewBaseWidth),
   )
 
   const handleDownload = useCallback(
@@ -222,8 +250,10 @@ function ScreenshotStitcher({
                         : "flex-col items-center",
                     )}
                     style={{
-                      ...(transparentBackground ? CHECKERBOARD_STYLE : {}),
-                      gap: imageSpacing,
+                      ...(transparentBackground
+                        ? CHECKERBOARD_STYLE
+                        : { backgroundColor }),
+                      gap: previewGap,
                     }}
                   >
                     {images.map((item, index) => (
@@ -297,13 +327,13 @@ function ScreenshotStitcher({
                       <img
                         src={stitched.url}
                         alt="Stitched screenshots"
-                        className="block max-h-[28rem] max-w-full"
+                        className="block max-h-112 max-w-full"
                       />
                     </div>
                   ) : (
                     <div className="flex min-h-42 items-center justify-center rounded border border-dashed border-dev-border bg-dev-inset/80 text-sm text-dev-text-secondary">
-                      Configure the frames, then stitch to preview the final
-                      PNG.
+                      Configure the frames, then stitch to preview the stitched
+                      image.
                     </div>
                   )}
                 </div>
@@ -390,8 +420,10 @@ function ScreenshotStitcher({
               }
               showAddToSource={!!stitched}
               onAddToSource={handleAddToSource}
-              showCopy={stitched != null && hasClipboard}
-              onCopyToClipboard={onCopyToClipboard}
+              showCopy={Boolean(stitched && onCopyToClipboard)}
+              onCopyToClipboard={() => {
+                if (stitched) void onCopyToClipboard?.(stitched.blob)
+              }}
               showClear={images.length > 0}
               onClear={handleClear}
             />
@@ -481,14 +513,23 @@ function ScreenshotStitcher({
                   <label htmlFor="stitch-frame-w">Frame W</label>
                   <StepperInput
                     id="stitch-frame-w"
-                    value={frameWidth}
-                    onChange={(event) =>
-                      setFrameWidth(Math.max(1, Number(event.target.value)))
-                    }
-                    onIncrement={() => setFrameWidth(frameWidth + 1)}
-                    onDecrement={() =>
+                    value={draftFrameWidth ?? String(frameWidth)}
+                    onChange={(event) => setDraftFrameWidth(event.target.value)}
+                    onBlur={commitFrameWidth}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        commitFrameWidth()
+                        event.currentTarget.blur()
+                      }
+                    }}
+                    onIncrement={() => {
+                      setDraftFrameWidth(null)
+                      setFrameWidth(frameWidth + 1)
+                    }}
+                    onDecrement={() => {
+                      setDraftFrameWidth(null)
                       setFrameWidth(Math.max(1, frameWidth - 1))
-                    }
+                    }}
                     min={1}
                     className="w-28"
                   />
@@ -499,16 +540,55 @@ function ScreenshotStitcher({
                   <label htmlFor="stitch-frame-h">Frame H</label>
                   <StepperInput
                     id="stitch-frame-h"
-                    value={frameHeight}
+                    value={draftFrameHeight ?? String(frameHeight)}
                     onChange={(event) =>
-                      setFrameHeight(Math.max(1, Number(event.target.value)))
+                      setDraftFrameHeight(event.target.value)
                     }
-                    onIncrement={() => setFrameHeight(frameHeight + 1)}
-                    onDecrement={() =>
+                    onBlur={commitFrameHeight}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        commitFrameHeight()
+                        event.currentTarget.blur()
+                      }
+                    }}
+                    onIncrement={() => {
+                      setDraftFrameHeight(null)
+                      setFrameHeight(frameHeight + 1)
+                    }}
+                    onDecrement={() => {
+                      setDraftFrameHeight(null)
                       setFrameHeight(Math.max(1, frameHeight - 1))
-                    }
+                    }}
                     min={1}
                     className="w-28"
+                  />
+                  px
+                </div>
+                <div className="flex items-center gap-2 text-xs text-dev-text-secondary">
+                  <label htmlFor="stitch-spacing">Spacing</label>
+                  <StepperInput
+                    id="stitch-spacing"
+                    value={draftImageSpacing ?? String(imageSpacing)}
+                    onChange={(event) =>
+                      setDraftImageSpacing(event.target.value)
+                    }
+                    onBlur={commitImageSpacing}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        commitImageSpacing()
+                        event.currentTarget.blur()
+                      }
+                    }}
+                    onIncrement={() => {
+                      setDraftImageSpacing(null)
+                      setImageSpacing(imageSpacing + 1)
+                    }}
+                    onDecrement={() => {
+                      setDraftImageSpacing(null)
+                      setImageSpacing(Math.max(0, imageSpacing - 1))
+                    }}
+                    min={0}
+                    className="w-24"
                   />
                   px
                 </div>
@@ -688,6 +768,33 @@ function DocumentSettings({
   onImageSpacingChange,
   onMatchLargest,
 }: DocumentSettingsProps) {
+  const [draftFrameWidth, setDraftFrameWidth] = useState<string | null>(null)
+  const [draftFrameHeight, setDraftFrameHeight] = useState<string | null>(null)
+  const [draftImageSpacing, setDraftImageSpacing] = useState<string | null>(
+    null,
+  )
+
+  const commitFrameWidth = useCallback(() => {
+    if (draftFrameWidth === null) return
+    const parsed = parseInt(draftFrameWidth, 10)
+    if (Number.isFinite(parsed)) onFrameWidthChange(Math.max(1, parsed))
+    setDraftFrameWidth(null)
+  }, [draftFrameWidth, onFrameWidthChange])
+
+  const commitFrameHeight = useCallback(() => {
+    if (draftFrameHeight === null) return
+    const parsed = parseInt(draftFrameHeight, 10)
+    if (Number.isFinite(parsed)) onFrameHeightChange(Math.max(1, parsed))
+    setDraftFrameHeight(null)
+  }, [draftFrameHeight, onFrameHeightChange])
+
+  const commitImageSpacing = useCallback(() => {
+    if (draftImageSpacing === null) return
+    const parsed = parseInt(draftImageSpacing, 10)
+    if (Number.isFinite(parsed)) onImageSpacingChange(Math.max(0, parsed))
+    setDraftImageSpacing(null)
+  }, [draftImageSpacing, onImageSpacingChange])
+
   return (
     <div className="mt-4 rounded-md border border-dev-border bg-dev-surface p-3">
       <p className="text-xs font-medium uppercase tracking-wide text-dev-text-secondary">
@@ -698,12 +805,23 @@ function DocumentSettings({
           <label htmlFor="doc-frame-w">Frame W</label>
           <StepperInput
             id="doc-frame-w"
-            value={frameWidth}
-            onChange={(event) =>
-              onFrameWidthChange(Math.max(1, Number(event.target.value)))
-            }
-            onIncrement={() => onFrameWidthChange(frameWidth + 1)}
-            onDecrement={() => onFrameWidthChange(Math.max(1, frameWidth - 1))}
+            value={draftFrameWidth ?? String(frameWidth)}
+            onChange={(event) => setDraftFrameWidth(event.target.value)}
+            onBlur={commitFrameWidth}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                commitFrameWidth()
+                event.currentTarget.blur()
+              }
+            }}
+            onIncrement={() => {
+              setDraftFrameWidth(null)
+              onFrameWidthChange(frameWidth + 1)
+            }}
+            onDecrement={() => {
+              setDraftFrameWidth(null)
+              onFrameWidthChange(Math.max(1, frameWidth - 1))
+            }}
             min={1}
           />
         </div>
@@ -711,14 +829,23 @@ function DocumentSettings({
           <label htmlFor="doc-frame-h">Frame H</label>
           <StepperInput
             id="doc-frame-h"
-            value={frameHeight}
-            onChange={(event) =>
-              onFrameHeightChange(Math.max(1, Number(event.target.value)))
-            }
-            onIncrement={() => onFrameHeightChange(frameHeight + 1)}
-            onDecrement={() =>
+            value={draftFrameHeight ?? String(frameHeight)}
+            onChange={(event) => setDraftFrameHeight(event.target.value)}
+            onBlur={commitFrameHeight}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                commitFrameHeight()
+                event.currentTarget.blur()
+              }
+            }}
+            onIncrement={() => {
+              setDraftFrameHeight(null)
+              onFrameHeightChange(frameHeight + 1)
+            }}
+            onDecrement={() => {
+              setDraftFrameHeight(null)
               onFrameHeightChange(Math.max(1, frameHeight - 1))
-            }
+            }}
             min={1}
           />
         </div>
@@ -740,14 +867,23 @@ function DocumentSettings({
         <div className="flex items-center gap-2">
           <StepperInput
             id="doc-spacing"
-            value={imageSpacing}
-            onChange={(event) =>
-              onImageSpacingChange(Math.max(0, Number(event.target.value)))
-            }
-            onIncrement={() => onImageSpacingChange(imageSpacing + 1)}
-            onDecrement={() =>
+            value={draftImageSpacing ?? String(imageSpacing)}
+            onChange={(event) => setDraftImageSpacing(event.target.value)}
+            onBlur={commitImageSpacing}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                commitImageSpacing()
+                event.currentTarget.blur()
+              }
+            }}
+            onIncrement={() => {
+              setDraftImageSpacing(null)
+              onImageSpacingChange(imageSpacing + 1)
+            }}
+            onDecrement={() => {
+              setDraftImageSpacing(null)
               onImageSpacingChange(Math.max(0, imageSpacing - 1))
-            }
+            }}
             min={0}
             className="flex-1"
           />

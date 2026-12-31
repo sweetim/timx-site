@@ -41,14 +41,6 @@ export type BackgroundRemovalResult = {
   url: string
 }
 
-export type SharedEditorImage = {
-  blob: Blob
-  key: number
-  name: string
-  originTool: EditorTool
-  url: string
-}
-
 type ToolItem = {
   id: EditorTool
   name: string
@@ -99,19 +91,14 @@ const TOOLS: ToolItem[] = [
     id: "export",
     name: "Export",
     shortName: "Export",
-    description: "Convert an image to PNG, JPEG, or WebP with quality control.",
+    description:
+      "Convert an image to PNG, JPEG, WebP, or ICO with quality control.",
     icon: FileOutput,
   },
 ]
 
 export type ImageEditorProps = {
   infoContent: React.ReactNode
-}
-
-const BLOB_TYPE_EXTENSIONS: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/webp": "webp",
-  "image/x-icon": "ico",
 }
 
 function convertBlobToPng(blob: Blob): Promise<Blob> {
@@ -145,8 +132,6 @@ function convertBlobToPng(blob: Blob): Promise<Blob> {
 function ImageEditor({ infoContent }: ImageEditorProps) {
   const [activeTool, setActiveTool] = useState<EditorTool>("background")
   const [showInfo, setShowInfo] = useState(false)
-  const [clipboard, setClipboard] = useState<Blob | null>(null)
-  const [sharedImage, setSharedImage] = useState<SharedEditorImage | null>(null)
   const [sourceImages, setSourceImages] = useState<SourceImage[]>([])
   const [backgroundRemovalResults, setBackgroundRemovalResults] = useState<
     Record<string, BackgroundRemovalResult>
@@ -156,16 +141,10 @@ function ImageEditor({ infoContent }: ImageEditorProps) {
   const [isCanvasDragOver, setIsCanvasDragOver] = useState(false)
   const [droppedFiles, setDroppedFiles] = useState<File[]>([])
   const [droppedFilesKey, setDroppedFilesKey] = useState(0)
-  const sharedImageRef = useRef<SharedEditorImage | null>(null)
-  const sharedImageCounterRef = useRef(0)
   const sourceImagesRef = useRef<SourceImage[]>([])
   const backgroundRemovalResultsRef = useRef<
     Record<string, BackgroundRemovalResult>
   >({})
-
-  useEffect(() => {
-    sharedImageRef.current = sharedImage
-  }, [sharedImage])
 
   useEffect(() => {
     sourceImagesRef.current = sourceImages
@@ -173,8 +152,6 @@ function ImageEditor({ infoContent }: ImageEditorProps) {
 
   useEffect(() => {
     return () => {
-      if (sharedImageRef.current)
-        URL.revokeObjectURL(sharedImageRef.current.url)
       for (const img of sourceImagesRef.current) URL.revokeObjectURL(img.url)
       for (const result of Object.values(backgroundRemovalResultsRef.current)) {
         URL.revokeObjectURL(result.url)
@@ -256,11 +233,6 @@ function ImageEditor({ infoContent }: ImageEditorProps) {
     setSourceImages(nextSourceImages)
 
     if (nextSourceImages.length === 0) {
-      setSharedImage((previousImage) => {
-        if (previousImage) URL.revokeObjectURL(previousImage.url)
-        sharedImageRef.current = null
-        return null
-      })
       setBackgroundRemovalResults((previousResults) => {
         for (const result of Object.values(previousResults)) {
           URL.revokeObjectURL(result.url)
@@ -289,6 +261,9 @@ function ImageEditor({ infoContent }: ImageEditorProps) {
 
   const rememberBackgroundRemovalResult = useCallback(
     (sourceId: string, blob: Blob) => {
+      if (!sourceImagesRef.current.some((image) => image.id === sourceId)) {
+        return
+      }
       const nextResult = {
         blob,
         url: URL.createObjectURL(blob),
@@ -309,48 +284,20 @@ function ImageEditor({ infoContent }: ImageEditorProps) {
     [],
   )
 
-  const rememberSharedImage = useCallback(
-    (blob: Blob, name: string, originTool: EditorTool) => {
-      sharedImageCounterRef.current += 1
-      const nextImage = {
-        blob,
-        key: sharedImageCounterRef.current,
-        name,
-        originTool,
-        url: URL.createObjectURL(blob),
-      }
+  const clearBackgroundRemovalResult = useCallback((sourceId: string) => {
+    setBackgroundRemovalResults((previousResults) => {
+      const previousResult = previousResults[sourceId]
+      if (!previousResult) return previousResults
 
-      setSharedImage((previousImage) => {
-        if (previousImage) URL.revokeObjectURL(previousImage.url)
-        sharedImageRef.current = nextImage
-        return nextImage
-      })
-    },
-    [],
-  )
-
-  const handleSourceImage = useCallback(
-    (originTool: EditorTool, blob: Blob, name: string) => {
-      rememberSharedImage(blob, name, originTool)
-    },
-    [rememberSharedImage],
-  )
-
-  const handleResult = useCallback(
-    (originTool: EditorTool, blob: Blob) => {
-      setClipboard(blob)
-      const extension = BLOB_TYPE_EXTENSIONS[blob.type] ?? "png"
-      rememberSharedImage(blob, `${originTool}-result.${extension}`, originTool)
-    },
-    [rememberSharedImage],
-  )
+      URL.revokeObjectURL(previousResult.url)
+      const nextResults = { ...previousResults }
+      delete nextResults[sourceId]
+      backgroundRemovalResultsRef.current = nextResults
+      return nextResults
+    })
+  }, [])
 
   const handleClearWorkspace = useCallback(() => {
-    setSharedImage((previousImage) => {
-      if (previousImage) URL.revokeObjectURL(previousImage.url)
-      sharedImageRef.current = null
-      return null
-    })
     setSourceImages((prev) => {
       for (const img of prev) URL.revokeObjectURL(img.url)
       sourceImagesRef.current = []
@@ -367,18 +314,15 @@ function ImageEditor({ infoContent }: ImageEditorProps) {
     setWorkspaceResetKey((key) => key + 1)
   }, [])
 
-  const handleCopyToClipboard = useCallback(async () => {
-    if (!clipboard) return
+  const handleCopyToClipboard = useCallback(async (blob: Blob) => {
     try {
       const pngBlob =
-        clipboard.type === "image/png"
-          ? clipboard
-          : await convertBlobToPng(clipboard)
+        blob.type === "image/png" ? blob : await convertBlobToPng(blob)
       await navigator.clipboard.write([
         new ClipboardItem({ "image/png": pngBlob }),
       ])
     } catch {}
-  }, [clipboard])
+  }, [])
 
   const handleToolSwitch = useCallback((id: EditorTool) => {
     setDroppedFiles([])
@@ -430,21 +374,6 @@ function ImageEditor({ infoContent }: ImageEditorProps) {
     ],
   )
 
-  const toolHandlers = useMemo(() => {
-    const buildHandlers = (tool: EditorTool) => ({
-      onSourceImage: (blob: Blob, name: string) =>
-        handleSourceImage(tool, blob, name),
-      onResult: (blob: Blob) => handleResult(tool, blob),
-    })
-    return {
-      background: buildHandlers("background"),
-      crop: buildHandlers("crop"),
-      stitch: buildHandlers("stitch"),
-      scale: buildHandlers("scale"),
-      export: buildHandlers("export"),
-    }
-  }, [handleSourceImage, handleResult])
-
   return (
     <div className="h-full min-h-full bg-dev-canvas text-dev-text lg:grid lg:grid-cols-[4.5rem_minmax(0,1fr)]">
       <aside className="flex lg:flex-col items-center gap-2 border-b lg:border-b-0 lg:border-r border-dev-border bg-dev-inset px-3 py-2 lg:px-2 lg:py-4">
@@ -485,7 +414,7 @@ function ImageEditor({ infoContent }: ImageEditorProps) {
         </button>
       </aside>
 
-      <main className="min-h-0 bg-dev-canvas lg:flex lg:flex-col relative">
+      <div className="min-h-0 bg-dev-canvas lg:flex lg:flex-col relative">
         {showInfo ? (
           <div className="absolute inset-0 z-50 flex flex-col bg-dev-canvas">
             <div className="flex justify-end p-4 shrink-0">
@@ -506,15 +435,11 @@ function ImageEditor({ infoContent }: ImageEditorProps) {
             <BackgroundRemover
               variant="panel"
               isActive={activeTool === "background"}
-              initialImage={sharedImage}
               activeSourceId={activeSourceId}
               onActiveSourceChange={setActiveSourceId}
               workspaceResetKey={workspaceResetKey}
-              onSourceImage={toolHandlers.background.onSourceImage}
               onClearWorkspace={handleClearWorkspace}
-              onResult={toolHandlers.background.onResult}
               onCopyToClipboard={handleCopyToClipboard}
-              hasClipboard={clipboard != null}
               droppedFiles={droppedFiles}
               droppedFilesKey={droppedFilesKey}
               canvasDropProps={canvasDropProps}
@@ -523,21 +448,18 @@ function ImageEditor({ infoContent }: ImageEditorProps) {
               onAddSourceImages={addFilesToSourceImages}
               backgroundRemovalResults={backgroundRemovalResults}
               onBackgroundRemovalResult={rememberBackgroundRemovalResult}
+              onClearBackgroundRemovalResult={clearBackgroundRemovalResult}
             />
           </div>
           <div className={activeTool === "crop" ? "h-full" : "hidden"}>
             <ImageCropper
               variant="panel"
               isActive={activeTool === "crop"}
-              initialImage={sharedImage}
               activeSourceId={activeSourceId}
               onActiveSourceChange={setActiveSourceId}
               workspaceResetKey={workspaceResetKey}
-              onSourceImage={toolHandlers.crop.onSourceImage}
               onClearWorkspace={handleClearWorkspace}
-              onResult={toolHandlers.crop.onResult}
               onCopyToClipboard={handleCopyToClipboard}
-              hasClipboard={clipboard != null}
               droppedFiles={droppedFiles}
               droppedFilesKey={droppedFilesKey}
               canvasDropProps={canvasDropProps}
@@ -550,13 +472,9 @@ function ImageEditor({ infoContent }: ImageEditorProps) {
             <ScreenshotStitcher
               variant="panel"
               isActive={activeTool === "stitch"}
-              initialImage={sharedImage}
               workspaceResetKey={workspaceResetKey}
-              onSourceImage={toolHandlers.stitch.onSourceImage}
               onClearWorkspace={handleClearWorkspace}
-              onResult={toolHandlers.stitch.onResult}
               onCopyToClipboard={handleCopyToClipboard}
-              hasClipboard={clipboard != null}
               droppedFiles={droppedFiles}
               droppedFilesKey={droppedFilesKey}
               canvasDropProps={canvasDropProps}
@@ -569,15 +487,11 @@ function ImageEditor({ infoContent }: ImageEditorProps) {
             <ImageScaler
               variant="panel"
               isActive={activeTool === "scale"}
-              initialImage={sharedImage}
               activeSourceId={activeSourceId}
               onActiveSourceChange={setActiveSourceId}
               workspaceResetKey={workspaceResetKey}
-              onSourceImage={toolHandlers.scale.onSourceImage}
               onClearWorkspace={handleClearWorkspace}
-              onResult={toolHandlers.scale.onResult}
               onCopyToClipboard={handleCopyToClipboard}
-              hasClipboard={clipboard != null}
               droppedFiles={droppedFiles}
               droppedFilesKey={droppedFilesKey}
               canvasDropProps={canvasDropProps}
@@ -590,15 +504,11 @@ function ImageEditor({ infoContent }: ImageEditorProps) {
             <ImageExporter
               variant="panel"
               isActive={activeTool === "export"}
-              initialImage={sharedImage}
               activeSourceId={activeSourceId}
               onActiveSourceChange={setActiveSourceId}
               workspaceResetKey={workspaceResetKey}
-              onSourceImage={toolHandlers.export.onSourceImage}
               onClearWorkspace={handleClearWorkspace}
-              onResult={toolHandlers.export.onResult}
               onCopyToClipboard={handleCopyToClipboard}
-              hasClipboard={clipboard != null}
               droppedFiles={droppedFiles}
               droppedFilesKey={droppedFilesKey}
               canvasDropProps={canvasDropProps}
@@ -608,7 +518,7 @@ function ImageEditor({ infoContent }: ImageEditorProps) {
             />
           </div>
         </div>
-      </main>
+      </div>
     </div>
   )
 }

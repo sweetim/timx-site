@@ -2,37 +2,57 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 
+const MAX_CANVAS_DIMENSION = 16384
+
 type Status =
   | { phase: "idle" }
-  | { phase: "editing"; imageUrl: string; imageWidth: number; imageHeight: number }
-  | { phase: "scaled"; originalUrl: string; scaledUrl: string }
+  | {
+      phase: "editing"
+      imageUrl: string
+      imageWidth: number
+      imageHeight: number
+    }
+  | {
+      phase: "scaled"
+      originalUrl: string
+      scaledUrl: string
+      scaledBlob: Blob
+      width: number
+      height: number
+      percentage: number
+    }
 
-type UseImageScalerOptions = {
-  onResult?: (blob: Blob) => void
-  onSourceImage?: (blob: Blob, name: string) => void
-}
-
-function useImageScaler({ onResult, onSourceImage }: UseImageScalerOptions = {}) {
+function useImageScaler() {
   const [status, setStatus] = useState<Status>({ phase: "idle" })
   const [percentage, setPercentage] = useState(100)
   const [targetWidth, setTargetWidth] = useState(0)
   const [targetHeight, setTargetHeight] = useState(0)
   const [lockAspectRatio, setLockAspectRatio] = useState(true)
   const [isDragOver, setIsDragOver] = useState(false)
+  const [scaleError, setScaleError] = useState<string | null>(null)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const imageRef = useRef<HTMLImageElement | null>(null)
-  const resultBlobRef = useRef<Blob | null>(null)
-  const onSourceImageRef = useRef(onSourceImage)
   const statusRef = useRef<Status>(status)
   const naturalDimensionsRef = useRef({ width: 0, height: 0 })
 
-  useEffect(() => { onSourceImageRef.current = onSourceImage }, [onSourceImage])
-  useEffect(() => { statusRef.current = status }, [status])
+  useEffect(() => {
+    statusRef.current = status
+  }, [status])
 
-  const loadImage = useCallback((file: File, notifySource = true) => {
-    if (notifySource) onSourceImageRef.current?.(file, file.name)
+  useEffect(() => {
+    return () => {
+      const currentStatus = statusRef.current
+      if (currentStatus.phase === "editing") {
+        URL.revokeObjectURL(currentStatus.imageUrl)
+      } else if (currentStatus.phase === "scaled") {
+        URL.revokeObjectURL(currentStatus.originalUrl)
+        URL.revokeObjectURL(currentStatus.scaledUrl)
+      }
+    }
+  }, [])
 
+  const loadImage = useCallback((file: File) => {
     const url = URL.createObjectURL(file)
     const img = new Image()
     img.onload = () => {
@@ -43,10 +63,14 @@ function useImageScaler({ onResult, onSourceImage }: UseImageScalerOptions = {})
         URL.revokeObjectURL(prev.scaledUrl)
       }
       imageRef.current = img
-      naturalDimensionsRef.current = { width: img.naturalWidth, height: img.naturalHeight }
+      naturalDimensionsRef.current = {
+        width: img.naturalWidth,
+        height: img.naturalHeight,
+      }
       setPercentage(100)
       setTargetWidth(img.naturalWidth)
       setTargetHeight(img.naturalHeight)
+      setScaleError(null)
       setStatus({
         phase: "editing",
         imageUrl: url,
@@ -63,58 +87,103 @@ function useImageScaler({ onResult, onSourceImage }: UseImageScalerOptions = {})
   const handlePercentageChange = useCallback((value: number) => {
     const clamped = Math.max(1, Math.min(500, value))
     setPercentage(clamped)
-    if (lockAspectRatio) {
+    setScaleError(null)
+    const { width, height } = naturalDimensionsRef.current
+    if (width > 0 && height > 0) {
+      setTargetWidth(Math.max(1, Math.round((width * clamped) / 100)))
+      setTargetHeight(Math.max(1, Math.round((height * clamped) / 100)))
+    }
+  }, [])
+
+  const handleWidthChange = useCallback(
+    (value: number) => {
+      const clamped = Math.max(1, Math.min(MAX_CANVAS_DIMENSION, value))
+      setTargetWidth(clamped)
+      setScaleError(null)
       const { width, height } = naturalDimensionsRef.current
-      setTargetWidth(Math.round(width * clamped / 100))
-      setTargetHeight(Math.round(height * clamped / 100))
-    }
-  }, [lockAspectRatio])
+      if (lockAspectRatio && width > 0) {
+        setTargetHeight(Math.max(1, Math.round((clamped * height) / width)))
+        setPercentage(Math.round((clamped / width) * 100))
+      }
+    },
+    [lockAspectRatio],
+  )
 
-  const handleWidthChange = useCallback((value: number) => {
-    const clamped = Math.max(1, Math.min(10000, value))
-    setTargetWidth(clamped)
-    const { width, height } = naturalDimensionsRef.current
-    if (lockAspectRatio && width > 0) {
-      setTargetHeight(Math.round(clamped * height / width))
-      setPercentage(Math.round(clamped / width * 100))
-    }
-  }, [lockAspectRatio])
-
-  const handleHeightChange = useCallback((value: number) => {
-    const clamped = Math.max(1, Math.min(10000, value))
-    setTargetHeight(clamped)
-    const { width, height } = naturalDimensionsRef.current
-    if (lockAspectRatio && height > 0) {
-      setTargetWidth(Math.round(clamped * width / height))
-      setPercentage(Math.round(clamped / height * 100))
-    }
-  }, [lockAspectRatio])
+  const handleHeightChange = useCallback(
+    (value: number) => {
+      const clamped = Math.max(1, Math.min(MAX_CANVAS_DIMENSION, value))
+      setTargetHeight(clamped)
+      setScaleError(null)
+      const { width, height } = naturalDimensionsRef.current
+      if (lockAspectRatio && height > 0) {
+        setTargetWidth(Math.max(1, Math.round((clamped * width) / height)))
+        setPercentage(Math.round((clamped / height) * 100))
+      }
+    },
+    [lockAspectRatio],
+  )
 
   const handleScale = useCallback(() => {
-    if (statusRef.current.phase !== "editing" && statusRef.current.phase !== "scaled") return
+    if (
+      statusRef.current.phase !== "editing"
+      && statusRef.current.phase !== "scaled"
+    ) {
+      return
+    }
     const img = imageRef.current
     if (!img) return
 
+    if (targetWidth < 1 || targetHeight < 1) {
+      setScaleError("Target dimensions must be at least 1×1px.")
+      return
+    }
+
+    if (
+      targetWidth > MAX_CANVAS_DIMENSION
+      || targetHeight > MAX_CANVAS_DIMENSION
+    ) {
+      setScaleError(
+        `The output would be ${targetWidth}×${targetHeight}px, which exceeds the ${MAX_CANVAS_DIMENSION}px canvas limit.`,
+      )
+      return
+    }
+
     const prev = statusRef.current
-    const originalUrl = prev.phase === "scaled" ? prev.originalUrl : prev.imageUrl
+    const originalUrl =
+      prev.phase === "scaled" ? prev.originalUrl : prev.imageUrl
 
     const canvas = document.createElement("canvas")
     canvas.width = targetWidth
     canvas.height = targetHeight
     const ctx = canvas.getContext("2d")
-    if (!ctx) return
+    if (!ctx) {
+      setScaleError("Canvas context unavailable.")
+      return
+    }
+    setScaleError(null)
     ctx.imageSmoothingEnabled = true
     ctx.imageSmoothingQuality = "high"
     ctx.drawImage(img, 0, 0, targetWidth, targetHeight)
     canvas.toBlob((blob) => {
-      if (!blob) return
+      if (!blob) {
+        setScaleError(
+          "Failed to generate the scaled image. Try a smaller size.",
+        )
+        return
+      }
       if (prev.phase === "scaled") URL.revokeObjectURL(prev.scaledUrl)
-      resultBlobRef.current = blob
       const scaledUrl = URL.createObjectURL(blob)
-      setStatus({ phase: "scaled", originalUrl, scaledUrl })
-      onResult?.(blob)
+      setStatus({
+        phase: "scaled",
+        originalUrl,
+        scaledUrl,
+        scaledBlob: blob,
+        width: targetWidth,
+        height: targetHeight,
+        percentage,
+      })
     }, "image/png")
-  }, [targetWidth, targetHeight, onResult])
+  }, [targetWidth, targetHeight, percentage])
 
   const resetLocal = useCallback(() => {
     const prev = statusRef.current
@@ -127,17 +196,10 @@ function useImageScaler({ onResult, onSourceImage }: UseImageScalerOptions = {})
     setPercentage(100)
     setTargetWidth(0)
     setTargetHeight(0)
+    setScaleError(null)
     imageRef.current = null
-    resultBlobRef.current = null
     naturalDimensionsRef.current = { width: 0, height: 0 }
   }, [])
-
-  const handleDrop = useCallback((e: React.DragEvent) => {
-    e.preventDefault()
-    setIsDragOver(false)
-    const file = e.dataTransfer.files[0]
-    if (file?.type.startsWith("image/")) loadImage(file)
-  }, [loadImage])
 
   return {
     status,
@@ -146,8 +208,8 @@ function useImageScaler({ onResult, onSourceImage }: UseImageScalerOptions = {})
     targetHeight,
     lockAspectRatio,
     isDragOver,
+    scaleError,
     fileInputRef,
-    resultBlobRef,
     setLockAspectRatio,
     setIsDragOver,
     loadImage,
@@ -155,10 +217,10 @@ function useImageScaler({ onResult, onSourceImage }: UseImageScalerOptions = {})
     handleWidthChange,
     handleHeightChange,
     handleScale,
-    handleDrop,
     resetLocal,
   }
 }
 
 export default useImageScaler
 export type { Status }
+export { MAX_CANVAS_DIMENSION }

@@ -35,6 +35,7 @@ function ImageComparisonSlider({
 
     const handleTouchMove = (e: TouchEvent) => {
       if (!isDragging.current) return
+      e.preventDefault()
       updatePosition(e.touches[0].clientX)
     }
 

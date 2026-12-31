@@ -32,11 +32,8 @@ function ImageCropper({
   workspaceResetKey = 0,
   activeSourceId: activeSourceIdProp,
   onActiveSourceChange,
-  onResult,
-  onSourceImage,
   onClearWorkspace,
   onCopyToClipboard,
-  hasClipboard = false,
   droppedFiles,
   droppedFilesKey,
   canvasDropProps,
@@ -48,7 +45,9 @@ function ImageCropper({
   const droppedFileRef = useRef<File | null>(null)
   const loadedSourceIdRef = useRef<string | null>(null)
   const sourceImagesRef = useRef(sourceImages)
-  useEffect(() => { sourceImagesRef.current = sourceImages }, [sourceImages])
+  useEffect(() => {
+    sourceImagesRef.current = sourceImages
+  }, [sourceImages])
   const activeSourceId = activeSourceIdProp ?? null
   const [downloadFormat, setDownloadFormat] = useState<DownloadFormat>("png")
   const { sourceFileInputRef, handleSourceFileInput } = useSourceFileInput({
@@ -62,31 +61,37 @@ function ImageCropper({
     anchorMode,
     aspectPreset,
     customRatio,
+    customNumerator,
+    customDenominator,
     cropShape,
     isDragOver,
     wrapperRef,
     fileInputRef,
-    resultBlobRef,
     setCrop,
     setAnchorMode,
     setCropShape,
     setIsDragOver,
     loadImage,
     handleAspectRatioChange,
-    handleCustomRatioChange,
+    handleCustomNumeratorChange,
+    handleCustomDenominatorChange,
     handleDimensionChange,
     handleDragStart,
     handleCrop,
-    handleDrop,
     resetLocal,
-  } = useImageCropper({ isActive, onResult, onSourceImage })
+  } = useImageCropper()
 
   const handleFiles = useCallback(
     async (files: File[]) => {
       const imageFiles = files.filter((file) => file.type.startsWith("image/"))
       if (imageFiles.length === 0) return
 
-      const addedSources = (await onAddSourceImages?.(imageFiles)) ?? []
+      if (!onAddSourceImages) {
+        loadImage(imageFiles[0])
+        return
+      }
+
+      const addedSources = await onAddSourceImages(imageFiles)
       const firstSource =
         addedSources.find((source) => source.blob === imageFiles[0])
         ?? addedSources[0]
@@ -97,7 +102,7 @@ function ImageCropper({
         const file = new File([firstSource.blob], firstSource.name, {
           type: firstSource.blob.type || "image/png",
         })
-        loadImage(file, false)
+        loadImage(file)
       }
     },
     [onAddSourceImages, loadImage, onActiveSourceChange],
@@ -114,16 +119,21 @@ function ImageCropper({
   })
 
   useEffect(() => {
-    if (!droppedFileRef.current || !isActive) return
-    const match = sourceImagesRef.current.find(
-      (img) => img.blob === droppedFileRef.current,
+    const droppedFile = droppedFileRef.current
+    if (!droppedFile || !isActive) return
+    const matchedSource = sourceImages.find(
+      (img) =>
+        img.blob === droppedFile
+        || (img.name === droppedFile.name
+          && img.blob.size === droppedFile.size
+          && img.blob.type === droppedFile.type),
     )
-    if (match) {
-      loadedSourceIdRef.current = match.id
-      onActiveSourceChange?.(match.id)
+    if (matchedSource) {
+      loadedSourceIdRef.current = matchedSource.id
+      onActiveSourceChange?.(matchedSource.id)
       droppedFileRef.current = null
     }
-  }, [isActive, onActiveSourceChange])
+  }, [isActive, sourceImages, onActiveSourceChange])
 
   useClipboardPaste({
     isActive,
@@ -158,8 +168,17 @@ function ImageCropper({
       type: source.blob.type || "image/png",
     })
     loadedSourceIdRef.current = source.id
-    loadImage(file, false)
+    loadImage(file)
   }, [isActive, activeSourceId, status.phase, loadImage])
+
+  useEffect(() => {
+    if (!isPanel) return
+    if (activeSourceId !== null) return
+    if (droppedFileRef.current !== null) return
+    if (loadedSourceIdRef.current === null) return
+    loadedSourceIdRef.current = null
+    resetLocal()
+  }, [isPanel, activeSourceId, resetLocal])
 
   const handleSelectSource = (id: string) => {
     droppedFileRef.current = null
@@ -182,8 +201,8 @@ function ImageCropper({
   }, [status, downloadFormat])
 
   const handleAddToSource = useCallback(async () => {
-    const blob = resultBlobRef.current
-    if (!blob || status.phase !== "cropped") return
+    if (status.phase !== "cropped") return
+    const blob = status.croppedBlob
     const file = new File([blob], "cropped-image.png", {
       type: blob.type || "image/png",
     })
@@ -236,13 +255,23 @@ function ImageCropper({
     setIsDragOver(false)
   }, [])
 
+  const handleUploadDrop = useCallback(
+    (e: React.DragEvent) => {
+      e.preventDefault()
+      e.stopPropagation()
+      setIsDragOver(false)
+      void handleFiles(Array.from(e.dataTransfer.files))
+    },
+    [setIsDragOver, handleFiles],
+  )
+
   const handleFileInputChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0]
-      if (file) loadImage(file)
+      const files = e.target.files ? Array.from(e.target.files) : []
+      void handleFiles(files)
       e.target.value = ""
     },
-    [loadImage],
+    [handleFiles],
   )
 
   if (isPanel) {
@@ -261,7 +290,7 @@ function ImageCropper({
                     <UploadZone
                       isDragOver={isDragOver}
                       onClick={handleUploadClick}
-                      onDrop={handleDrop}
+                      onDrop={handleUploadDrop}
                       onDragOver={handleUploadDragOver}
                       onDragLeave={handleUploadDragLeave}
                     />
@@ -321,6 +350,7 @@ function ImageCropper({
                       <CropOverlay
                         crop={crop}
                         anchorMode={anchorMode}
+                        cropShape={cropShape}
                         onDragStart={handleDragStart}
                       />
                     </div>
@@ -341,7 +371,7 @@ function ImageCropper({
                       <img
                         src={croppedUrl}
                         alt="Cropped result"
-                        className="mx-auto block max-h-[28rem] max-w-full rounded border border-dev-border"
+                        className="mx-auto block max-h-112 max-w-full rounded border border-dev-border"
                       />
                     </div>
                   </div>
@@ -355,7 +385,7 @@ function ImageCropper({
             <div>
               <h2 className="text-base font-semibold text-dev-text">Crop</h2>
               <p className="mt-1 text-xs leading-relaxed text-dev-text-secondary">
-                Select an area from the canvas, then export the crop as PNG.
+                Select an area from the canvas, then crop and export.
               </p>
             </div>
 
@@ -379,9 +409,11 @@ function ImageCropper({
                 {cropShape !== "circle" && (
                   <AspectRatioToolbar
                     aspectPreset={aspectPreset}
-                    customRatio={customRatio}
+                    numerator={customNumerator}
+                    denominator={customDenominator}
                     onChange={handleAspectRatioChange}
-                    onCustomRatioChange={handleCustomRatioChange}
+                    onNumeratorChange={handleCustomNumeratorChange}
+                    onDenominatorChange={handleCustomDenominatorChange}
                     variant="panel"
                   />
                 )}
@@ -422,8 +454,14 @@ function ImageCropper({
               }
               showAddToSource={status.phase === "cropped"}
               onAddToSource={handleAddToSource}
-              showCopy={status.phase === "cropped" && hasClipboard}
-              onCopyToClipboard={onCopyToClipboard}
+              showCopy={
+                status.phase === "cropped" && Boolean(onCopyToClipboard)
+              }
+              onCopyToClipboard={() => {
+                if (status.phase === "cropped") {
+                  void onCopyToClipboard?.(status.croppedBlob)
+                }
+              }}
               showClear={status.phase !== "idle"}
               onClear={handleClear}
             />
@@ -472,7 +510,7 @@ function ImageCropper({
               <UploadZone
                 isDragOver={isDragOver}
                 onClick={handleUploadClick}
-                onDrop={handleDrop}
+                onDrop={handleUploadDrop}
                 onDragOver={handleUploadDragOver}
                 onDragLeave={handleUploadDragLeave}
               />
@@ -488,9 +526,11 @@ function ImageCropper({
                   {cropShape !== "circle" && (
                     <AspectRatioToolbar
                       aspectPreset={aspectPreset}
-                      customRatio={customRatio}
+                      numerator={customNumerator}
+                      denominator={customDenominator}
                       onChange={handleAspectRatioChange}
-                      onCustomRatioChange={handleCustomRatioChange}
+                      onNumeratorChange={handleCustomNumeratorChange}
+                      onDenominatorChange={handleCustomDenominatorChange}
                       variant="page"
                     />
                   )}
@@ -528,6 +568,7 @@ function ImageCropper({
                   <CropOverlay
                     crop={crop}
                     anchorMode={anchorMode}
+                    cropShape={cropShape}
                     onDragStart={handleDragStart}
                   />
                 </div>
@@ -549,9 +590,11 @@ function ImageCropper({
                   {cropShape !== "circle" && (
                     <AspectRatioToolbar
                       aspectPreset={aspectPreset}
-                      customRatio={customRatio}
+                      numerator={customNumerator}
+                      denominator={customDenominator}
                       onChange={handleAspectRatioChange}
-                      onCustomRatioChange={handleCustomRatioChange}
+                      onNumeratorChange={handleCustomNumeratorChange}
+                      onDenominatorChange={handleCustomDenominatorChange}
                       variant="page"
                     />
                   )}
@@ -589,6 +632,7 @@ function ImageCropper({
                   <CropOverlay
                     crop={crop}
                     anchorMode={anchorMode}
+                    cropShape={cropShape}
                     onDragStart={handleDragStart}
                   />
                 </div>
@@ -700,51 +744,23 @@ function CropShapeToolbar({
 
 type AspectRatioToolbarProps = {
   aspectPreset: AspectRatioPreset
-  customRatio: number
+  numerator: string
+  denominator: string
   onChange: (preset: AspectRatioPreset) => void
-  onCustomRatioChange: (ratio: number) => void
+  onNumeratorChange: (value: string) => void
+  onDenominatorChange: (value: string) => void
   variant: "panel" | "page"
 }
 
 function AspectRatioToolbar({
   aspectPreset,
-  customRatio,
+  numerator,
+  denominator,
   onChange,
-  onCustomRatioChange,
+  onNumeratorChange,
+  onDenominatorChange,
   variant,
 }: AspectRatioToolbarProps) {
-  const [numerator, setNumerator] = useState(
-    String(Math.round(customRatio * 100)),
-  )
-  const [denominator, setDenominator] = useState("100")
-
-  const applyCustomRatio = useCallback(
-    (num: string, den: string) => {
-      const n = parseFloat(num)
-      const d = parseFloat(den)
-      if (Number.isFinite(n) && Number.isFinite(d) && n > 0 && d > 0) {
-        onCustomRatioChange(n / d)
-      }
-    },
-    [onCustomRatioChange],
-  )
-
-  const handleNumeratorChange = useCallback(
-    (value: string) => {
-      setNumerator(value)
-      applyCustomRatio(value, denominator)
-    },
-    [applyCustomRatio, denominator],
-  )
-
-  const handleDenominatorChange = useCallback(
-    (value: string) => {
-      setDenominator(value)
-      applyCustomRatio(numerator, value)
-    },
-    [applyCustomRatio, numerator],
-  )
-
   if (variant === "page") {
     return (
       <div className="flex items-center gap-1">
@@ -771,7 +787,7 @@ function AspectRatioToolbar({
               type="number"
               min="1"
               value={numerator}
-              onChange={(e) => handleNumeratorChange(e.target.value)}
+              onChange={(e) => onNumeratorChange(e.target.value)}
               className="w-14 rounded border border-dev-border bg-dev-inset px-1.5 py-1 text-xs text-dev-text text-center"
             />
             <span className="text-xs text-dev-text-secondary">:</span>
@@ -779,7 +795,7 @@ function AspectRatioToolbar({
               type="number"
               min="1"
               value={denominator}
-              onChange={(e) => handleDenominatorChange(e.target.value)}
+              onChange={(e) => onDenominatorChange(e.target.value)}
               className="w-14 rounded border border-dev-border bg-dev-inset px-1.5 py-1 text-xs text-dev-text text-center"
             />
           </div>
@@ -818,7 +834,7 @@ function AspectRatioToolbar({
             type="number"
             min="1"
             value={numerator}
-            onChange={(e) => handleNumeratorChange(e.target.value)}
+            onChange={(e) => onNumeratorChange(e.target.value)}
             className="w-full rounded border border-dev-border bg-dev-inset px-2 py-1.5 text-xs text-dev-text text-center"
           />
           <span className="text-xs text-dev-text-secondary">:</span>
@@ -826,7 +842,7 @@ function AspectRatioToolbar({
             type="number"
             min="1"
             value={denominator}
-            onChange={(e) => handleDenominatorChange(e.target.value)}
+            onChange={(e) => onDenominatorChange(e.target.value)}
             className="w-full rounded border border-dev-border bg-dev-inset px-2 py-1.5 text-xs text-dev-text text-center"
           />
         </div>
@@ -961,6 +977,12 @@ function OutputSizeInputs({
           value={displayWidth}
           onChange={(e) => setDraftWidth(e.target.value)}
           onBlur={commitWidth}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              commitWidth()
+              event.currentTarget.blur()
+            }
+          }}
           onIncrement={() => {
             setDraftWidth(null)
             onDimensionChange("width", String(width + 1))
@@ -977,6 +999,12 @@ function OutputSizeInputs({
           value={displayHeight}
           onChange={(e) => setDraftHeight(e.target.value)}
           onBlur={commitHeight}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              commitHeight()
+              event.currentTarget.blur()
+            }
+          }}
           onIncrement={() => {
             setDraftHeight(null)
             onDimensionChange("height", String(height + 1))
@@ -1011,6 +1039,12 @@ function OutputSizeInputs({
             value={displayWidth}
             onChange={(e) => setDraftWidth(e.target.value)}
             onBlur={commitWidth}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                commitWidth()
+                event.currentTarget.blur()
+              }
+            }}
             onIncrement={() => {
               setDraftWidth(null)
               onDimensionChange("width", String(width + 1))
@@ -1035,6 +1069,12 @@ function OutputSizeInputs({
             value={displayHeight}
             onChange={(e) => setDraftHeight(e.target.value)}
             onBlur={commitHeight}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                commitHeight()
+                event.currentTarget.blur()
+              }
+            }}
             onIncrement={() => {
               setDraftHeight(null)
               onDimensionChange("height", String(height + 1))
