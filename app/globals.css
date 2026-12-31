@@ -137,8 +137,10 @@ button:not(.no-bounce) {
     transition-duration: 150ms;
 }
 
-button:not(.no-bounce):hover {
-    scale: 1.03;
+@media (hover: hover) {
+    button:not(.no-bounce):hover {
+        scale: 1.03;
+    }
 }
 
 button:not(.no-bounce):active {

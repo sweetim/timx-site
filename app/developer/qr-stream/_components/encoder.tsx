@@ -163,12 +163,12 @@ const QrStreamEncoder: FC = () => {
 
   if (state.phase === "idle") {
     return (
-      <div className="flex flex-1 items-center justify-center p-8">
+      <div className="flex flex-1 items-center justify-center p-4 sm:p-8">
         <div className="w-full max-w-xl">
           <button
             type="button"
             className={clsx(
-              "w-full flex flex-col items-center gap-3 rounded-lg border-2 border-dashed p-12 transition-colors cursor-pointer",
+              "w-full flex flex-col items-center gap-3 rounded-lg border-2 border-dashed p-8 sm:p-12 transition-colors cursor-pointer",
               isDragOver
                 ? "border-dev-accent-blue bg-dev-accent-blue/10"
                 : "border-dev-border hover:border-dev-text-secondary",
@@ -188,7 +188,10 @@ const QrStreamEncoder: FC = () => {
           >
             <Upload className="size-10 text-dev-text-secondary" />
             <span className="text-sm font-medium">
-              Drop a file here or click to browse
+              <span className="sm:hidden">Tap to select a file</span>
+              <span className="hidden sm:inline">
+                Drop a file here or click to browse
+              </span>
             </span>
             <span className="text-xs text-dev-text-secondary">
               The file is split into QR code frames played as a stream. Large
@@ -222,19 +225,19 @@ const QrStreamEncoder: FC = () => {
   return (
     <div className="flex flex-1 flex-col gap-4 p-4 lg:flex-row">
       <div className="flex flex-col items-center justify-center gap-4 lg:flex-1">
-        <div className="rounded-lg border border-dev-border bg-white p-3">
+        <div className="w-full max-w-96 sm:max-w-lg rounded-lg border border-dev-border bg-white p-2.5 sm:p-3">
           <canvas
             ref={canvasRef}
             width={QR_CANVAS_SIZE}
             height={QR_CANVAS_SIZE}
-            className="block size-full max-w-full"
+            className="block aspect-square w-full h-auto"
           />
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-center gap-2">
           <button
             type="button"
-            className="inline-flex items-center gap-1.5 rounded p-1.5 sm:px-3 sm:py-1 text-sm bg-dev-button hover:bg-dev-button-hover transition-colors cursor-pointer text-dev-text"
-            onClick={() => setFrameIndex((i) => Math.max(0, i - 1))}
+            className="inline-flex min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 items-center justify-center gap-1.5 rounded px-3 py-2 sm:py-1 text-sm bg-dev-button hover:bg-dev-button-hover transition-colors cursor-pointer text-dev-text"
+            onClick={() => setFrameIndex((index) => Math.max(0, index - 1))}
             disabled={frameIndex === 0}
             aria-label="Previous frame"
           >
@@ -242,18 +245,18 @@ const QrStreamEncoder: FC = () => {
           </button>
           <button
             type="button"
-            className="inline-flex items-center gap-1.5 rounded p-1.5 sm:px-3 sm:py-1 text-sm bg-dev-button hover:bg-dev-button-hover transition-colors cursor-pointer text-dev-text"
-            onClick={() => setPlaying((p) => !p)}
+            className="inline-flex min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 items-center justify-center gap-1.5 rounded px-3 py-2 sm:py-1 text-sm bg-dev-button hover:bg-dev-button-hover transition-colors cursor-pointer text-dev-text"
+            onClick={() => setPlaying((isPlaying) => !isPlaying)}
           >
             {playing ? <Pause size={14} /> : <Play size={14} />}
-            <span className="hidden sm:inline">
-              {playing ? "Pause" : "Play"}
-            </span>
+            <span>{playing ? "Pause" : "Play"}</span>
           </button>
           <button
             type="button"
-            className="inline-flex items-center gap-1.5 rounded p-1.5 sm:px-3 sm:py-1 text-sm bg-dev-button hover:bg-dev-button-hover transition-colors cursor-pointer text-dev-text"
-            onClick={() => setFrameIndex((i) => Math.min(total - 1, i + 1))}
+            className="inline-flex min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 items-center justify-center gap-1.5 rounded px-3 py-2 sm:py-1 text-sm bg-dev-button hover:bg-dev-button-hover transition-colors cursor-pointer text-dev-text"
+            onClick={() =>
+              setFrameIndex((index) => Math.min(total - 1, index + 1))
+            }
             disabled={frameIndex === total - 1}
             aria-label="Next frame"
           >
@@ -262,16 +265,16 @@ const QrStreamEncoder: FC = () => {
           <button
             type="button"
             className={clsx(
-              "inline-flex items-center gap-1.5 rounded p-1.5 sm:px-3 sm:py-1 text-sm transition-colors cursor-pointer",
+              "inline-flex min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 items-center justify-center gap-1.5 rounded px-3 py-2 sm:py-1 text-sm transition-colors cursor-pointer",
               loop
                 ? "bg-dev-accent-blue text-white"
                 : "bg-dev-button hover:bg-dev-button-hover text-dev-text",
             )}
-            onClick={() => setLoop((v) => !v)}
+            onClick={() => setLoop((value) => !value)}
             aria-pressed={loop}
           >
             <Repeat size={14} />
-            <span className="hidden sm:inline">Loop</span>
+            <span>Loop</span>
           </button>
         </div>
         <p className="text-xs text-dev-text-secondary">
@@ -299,7 +302,7 @@ const QrStreamEncoder: FC = () => {
           )}
           <button
             type="button"
-            className="mt-3 inline-flex items-center gap-1.5 rounded p-1.5 px-3 py-1 text-sm bg-dev-button hover:bg-dev-button-hover transition-colors cursor-pointer text-dev-text"
+            className="mt-3 inline-flex w-full sm:w-auto min-h-11 sm:min-h-0 items-center justify-center gap-1.5 rounded px-3 py-2 sm:py-1 text-sm bg-dev-button hover:bg-dev-button-hover transition-colors cursor-pointer text-dev-text"
             onClick={handleReset}
           >
             <Square size={14} />
@@ -336,7 +339,7 @@ const QrStreamEncoder: FC = () => {
             <>
               <button
                 type="button"
-                className="inline-flex items-center gap-1.5 rounded p-1.5 px-3 py-1 text-sm bg-dev-button hover:bg-dev-button-hover transition-colors cursor-pointer text-dev-text disabled:opacity-50 disabled:cursor-not-allowed"
+                className="inline-flex w-full sm:w-auto min-h-11 sm:min-h-0 items-center justify-center gap-1.5 rounded px-3 py-2 sm:py-1 text-sm bg-dev-button hover:bg-dev-button-hover transition-colors cursor-pointer text-dev-text disabled:opacity-50 disabled:cursor-not-allowed"
                 onClick={() => void handleExportWebm()}
                 disabled={exporting}
               >

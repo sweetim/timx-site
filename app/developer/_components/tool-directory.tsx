@@ -134,10 +134,10 @@ const ToolDirectory = ({
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-6 py-10 sm:py-12 w-full">
+    <div className="max-w-5xl mx-auto px-4 py-6 sm:px-6 sm:py-12 w-full">
       <Link
         href="/"
-        className="mb-4 inline-flex items-center gap-1.5 rounded text-sm text-dev-text-secondary transition-colors hover:text-dev-link focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link"
+        className="mb-3 sm:mb-4 inline-flex min-h-9 sm:min-h-0 items-center gap-1.5 rounded text-sm text-dev-text-secondary transition-colors hover:text-dev-link focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link"
       >
         <ArrowLeft
           className="size-3.5 shrink-0"
@@ -146,12 +146,12 @@ const ToolDirectory = ({
         Back to home
       </Link>
 
-      <header className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <header className="mb-5 sm:mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-3xl font-semibold text-dev-text">
+          <h1 className="text-2xl sm:text-3xl font-semibold text-dev-text">
             Developer Tools
           </h1>
-          <p className="mt-1.5 text-sm text-dev-text-secondary">
+          <p className="mt-1 sm:mt-1.5 text-sm text-dev-text-secondary">
             Practical utilities for everyday development tasks. Most tools run
             100% locally in your browser.
           </p>
@@ -160,7 +160,7 @@ const ToolDirectory = ({
           href="https://github.com/sweetim/timx-site/tree/main/app/developer"
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 self-start sm:self-auto shrink-0 rounded-lg border border-dev-border bg-dev-surface px-3 py-1.5 text-xs font-medium text-dev-text-secondary transition-colors hover:border-dev-border-muted hover:text-dev-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link"
+          className="inline-flex items-center gap-1.5 self-start sm:self-auto shrink-0 rounded-lg border border-dev-border bg-dev-surface px-3 py-2 sm:py-1.5 text-xs font-medium text-dev-text-secondary transition-colors hover:border-dev-border-muted hover:text-dev-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link"
         >
           <SiGithub
             size={14}
@@ -174,7 +174,7 @@ const ToolDirectory = ({
         </a>
       </header>
 
-      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="mb-5 sm:mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative w-full sm:max-w-xs">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-dev-text-secondary"
@@ -195,14 +195,14 @@ const ToolDirectory = ({
             }}
             aria-label="Search developer tools"
             placeholder="Search tools..."
-            className="w-full rounded-lg border border-dev-border bg-dev-inset py-2 pl-9 pr-9 text-sm text-dev-text placeholder:text-dev-text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link"
+            className="w-full rounded-lg border border-dev-border bg-dev-inset py-2.5 sm:py-2 pl-9 pr-10 sm:pr-9 text-base sm:text-sm text-dev-text placeholder:text-dev-text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link"
           />
           {searchQuery ? (
             <button
               type="button"
               onClick={() => setSearchQuery("")}
               aria-label="Clear search"
-              className="no-bounce absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-dev-text-secondary transition-colors hover:text-dev-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link"
+              className="no-bounce absolute right-1.5 sm:right-2 top-1/2 -translate-y-1/2 rounded p-2 sm:p-1 text-dev-text-secondary transition-colors hover:text-dev-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link"
             >
               <X
                 className="size-3.5"
@@ -210,7 +210,7 @@ const ToolDirectory = ({
               />
             </button>
           ) : (
-            <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-dev-border bg-dev-surface px-1.5 py-0.5 font-mono text-xs text-dev-text-secondary">
+            <kbd className="pointer-events-none hidden sm:inline-block absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-dev-border bg-dev-surface px-1.5 py-0.5 font-mono text-xs text-dev-text-secondary">
               /
             </kbd>
           )}
@@ -218,7 +218,7 @@ const ToolDirectory = ({
 
         <fieldset
           aria-label="Filter tools by category"
-          className="m-0 flex flex-wrap items-center gap-2 border-0 p-0"
+          className="m-0 -mx-4 flex flex-nowrap items-center gap-2 overflow-x-auto no-scrollbar border-0 px-4 pb-0.5 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0"
         >
           {categoryFilters.map((category) => {
             const isSelected = selectedCategory === category
@@ -229,7 +229,7 @@ const ToolDirectory = ({
                 aria-pressed={isSelected}
                 onClick={() => setSelectedCategory(category)}
                 className={clsx(
-                  "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link",
+                  "shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 sm:px-3 sm:py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link",
                   isSelected
                     ? "border-dev-link bg-dev-link/15 text-dev-text"
                     : "border-dev-border bg-dev-surface text-dev-text-secondary hover:border-dev-border-muted hover:text-dev-text",
@@ -261,19 +261,19 @@ const ToolDirectory = ({
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
           {filteredTools.map((tool) => {
             const Icon = tool.icon
             return (
               <Link
                 key={tool.slug}
                 href={`/developer/${tool.slug}`}
-                className="group flex flex-col rounded-xl border border-dev-border bg-dev-surface p-5 transition-all duration-150 hover:-translate-y-0.5 hover:border-dev-link/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link"
+                className="group grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3.5 gap-y-0.5 rounded-xl border border-dev-border bg-dev-surface p-3.5 transition-all duration-150 active:bg-dev-button/40 sm:flex sm:flex-col sm:gap-0 sm:p-5 sm:hover:-translate-y-0.5 hover:border-dev-link/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link"
               >
-                <div className="mb-4 flex items-start justify-between gap-3">
+                <div className="contents sm:mb-4 sm:flex sm:w-full sm:items-start sm:justify-between sm:gap-3">
                   <span
                     className={clsx(
-                      "flex size-9 shrink-0 items-center justify-center rounded-lg border bg-dev-inset",
+                      "col-start-1 row-span-2 mt-0.5 sm:mt-0 flex size-10 sm:size-9 shrink-0 items-center justify-center rounded-lg border bg-dev-inset",
                       getCategoryIconBadgeClasses(tool.category),
                     )}
                   >
@@ -282,7 +282,7 @@ const ToolDirectory = ({
                       aria-hidden="true"
                     />
                   </span>
-                  <div className="flex items-center gap-2">
+                  <div className="col-start-3 row-start-1 flex items-center gap-1.5 sm:gap-2">
                     {renderRuntimeBadge(tool.runtime)}
                     <ArrowUpRight
                       className="size-4 shrink-0 text-dev-text-secondary transition-all duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-dev-link"
@@ -290,10 +290,10 @@ const ToolDirectory = ({
                     />
                   </div>
                 </div>
-                <h2 className="text-base font-semibold text-dev-text transition-colors group-hover:text-dev-link">
+                <h2 className="col-start-2 row-start-1 text-sm sm:text-base font-semibold text-dev-text transition-colors group-hover:text-dev-link">
                   {tool.name}
                 </h2>
-                <p className="mt-1.5 text-sm leading-relaxed text-dev-text-secondary">
+                <p className="col-start-2 col-span-2 row-start-2 mt-0.5 sm:mt-1.5 text-xs sm:text-sm leading-relaxed text-dev-text-secondary line-clamp-2 sm:line-clamp-none">
                   {tool.description}
                 </p>
               </Link>
