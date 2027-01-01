@@ -1,23 +1,33 @@
 import * as THREE from "three"
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js"
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js"
 import { match } from "ts-pattern"
 import { TownAudioController } from "../_lib/town-audio"
+import { DECK_TOP_Y, STORY_HEIGHT } from "../_lib/town-grammar"
 import {
+  buildPackedTownMeshes,
   buildRowboatGeometry,
-  buildTownMeshes,
-  disposeTownMeshBundle,
-  type MaterialBucketName,
-  type TownMeshBundle,
+  createInstancePrototypeRegistry,
+  disposeInstancePrototypeRegistry,
+  type InstancePrototypeRegistry,
+  unpackBucketGeometry,
 } from "../_lib/town-mesh"
+import type {
+  ExactOutletAnchor,
+  MaterialBucketName,
+  PackedTownBuildResult,
+} from "../_lib/town-packed-types"
 import {
-  buildCoastlineSignedDistanceField,
   type CoastlineSignedDistanceField,
+  computeCoastlineSignedDistanceFieldData,
   createArchitecturalPanelBumpTexture,
+  createCoastlineSignedDistanceFieldTexture,
   createLimestoneBumpTexture,
   createRoofTileBumpTexture,
   createStuccoBumpTexture,
 } from "../_lib/town-textures"
 import type {
+  Point2D,
   TimeOfDayPreset,
   TownBuildingStyle,
   TownCell,
@@ -490,6 +500,400 @@ void main() {
 }
 `
 
+type SpatialPickingCell = {
+  cellIndex: number
+  topY: number
+  centerX: number
+  centerZ: number
+  corners: [Point2D, Point2D, Point2D, Point2D]
+  edgeNormalsX: [number, number, number, number]
+  edgeNormalsZ: [number, number, number, number]
+}
+
+type SpatialPickingGrid = {
+  minX: number
+  maxX: number
+  minZ: number
+  maxZ: number
+  cellSize: number
+  columns: number
+  rows: number
+  maxTopY: number
+  buckets: number[][]
+  cells: SpatialPickingCell[]
+  visitedStamps: Uint32Array
+  stamp: number
+}
+
+function buildSpatialPickingGrid(model: TownModel): SpatialPickingGrid | null {
+  let minX = Infinity
+  let maxX = -Infinity
+  let minZ = Infinity
+  let maxZ = -Infinity
+  let maxTopY = 0
+  const solidCells: SpatialPickingCell[] = []
+
+  for (const cell of model.cells) {
+    if (cell.kind === "water") continue
+    const topY =
+      cell.kind === "building"
+        ? DECK_TOP_Y + cell.storyCount * STORY_HEIGHT + 0.5
+        : DECK_TOP_Y + 0.1
+    if (topY > maxTopY) maxTopY = topY
+    const corners = cell.quad.corners
+    const centerX = cell.quad.center.x
+    const centerZ = cell.quad.center.z
+    const edgeNormalsX: [number, number, number, number] = [0, 0, 0, 0]
+    const edgeNormalsZ: [number, number, number, number] = [0, 0, 0, 0]
+
+    for (let edgeIndex = 0; edgeIndex < 4; edgeIndex++) {
+      const start = corners[edgeIndex]
+      const end = corners[(edgeIndex + 1) % 4]
+      if (start.x < minX) minX = start.x
+      if (start.x > maxX) maxX = start.x
+      if (start.z < minZ) minZ = start.z
+      if (start.z > maxZ) maxZ = start.z
+
+      let normalX = -(end.z - start.z)
+      let normalZ = end.x - start.x
+      const inwardDot =
+        (centerX - start.x) * normalX + (centerZ - start.z) * normalZ
+      if (inwardDot < 0) {
+        normalX = -normalX
+        normalZ = -normalZ
+      }
+      edgeNormalsX[edgeIndex] = normalX
+      edgeNormalsZ[edgeIndex] = normalZ
+    }
+
+    solidCells.push({
+      cellIndex: cell.cellIndex,
+      topY,
+      centerX,
+      centerZ,
+      corners,
+      edgeNormalsX,
+      edgeNormalsZ,
+    })
+  }
+
+  if (solidCells.length === 0) return null
+
+  minX -= 0.1
+  maxX += 0.1
+  minZ -= 0.1
+  maxZ += 0.1
+  const span = Math.max(maxX - minX, maxZ - minZ, 1)
+  const cellSize = Math.max(2.5, span / 128)
+  const columns = Math.max(1, Math.ceil((maxX - minX) / cellSize))
+  const rows = Math.max(1, Math.ceil((maxZ - minZ) / cellSize))
+  const buckets: number[][] = Array.from({ length: columns * rows }, () => [])
+
+  for (let entryIndex = 0; entryIndex < solidCells.length; entryIndex++) {
+    const corners = solidCells[entryIndex].corners
+    let cellMinX = corners[0].x
+    let cellMaxX = corners[0].x
+    let cellMinZ = corners[0].z
+    let cellMaxZ = corners[0].z
+    for (let cornerIndex = 1; cornerIndex < 4; cornerIndex++) {
+      const corner = corners[cornerIndex]
+      if (corner.x < cellMinX) cellMinX = corner.x
+      if (corner.x > cellMaxX) cellMaxX = corner.x
+      if (corner.z < cellMinZ) cellMinZ = corner.z
+      if (corner.z > cellMaxZ) cellMaxZ = corner.z
+    }
+    const startColumn = Math.max(
+      0,
+      Math.min(columns - 1, Math.floor((cellMinX - minX) / cellSize)),
+    )
+    const endColumn = Math.max(
+      0,
+      Math.min(columns - 1, Math.floor((cellMaxX - minX) / cellSize)),
+    )
+    const startRow = Math.max(
+      0,
+      Math.min(rows - 1, Math.floor((cellMinZ - minZ) / cellSize)),
+    )
+    const endRow = Math.max(
+      0,
+      Math.min(rows - 1, Math.floor((cellMaxZ - minZ) / cellSize)),
+    )
+    for (let row = startRow; row <= endRow; row++) {
+      const rowOffset = row * columns
+      for (let column = startColumn; column <= endColumn; column++) {
+        buckets[rowOffset + column].push(entryIndex)
+      }
+    }
+  }
+
+  return {
+    minX,
+    maxX,
+    minZ,
+    maxZ,
+    cellSize,
+    columns,
+    rows,
+    maxTopY,
+    buckets,
+    cells: solidCells,
+    visitedStamps: new Uint32Array(solidCells.length),
+    stamp: 0,
+  }
+}
+
+function intersectRayQuadPrism(
+  originX: number,
+  originY: number,
+  originZ: number,
+  directionX: number,
+  directionY: number,
+  directionZ: number,
+  cell: SpatialPickingCell,
+): number {
+  let tMin = 0
+  let tMax = Infinity
+
+  if (Math.abs(directionY) < 1e-9) {
+    if (originY < 0 || originY > cell.topY) return -1
+  } else {
+    const invY = 1 / directionY
+    let t0 = (0 - originY) * invY
+    let t1 = (cell.topY - originY) * invY
+    if (t0 > t1) {
+      const swap = t0
+      t0 = t1
+      t1 = swap
+    }
+    if (t0 > tMin) tMin = t0
+    if (t1 < tMax) tMax = t1
+    if (tMin > tMax) return -1
+  }
+
+  for (let edgeIndex = 0; edgeIndex < 4; edgeIndex++) {
+    const start = cell.corners[edgeIndex]
+    const normalX = cell.edgeNormalsX[edgeIndex]
+    const normalZ = cell.edgeNormalsZ[edgeIndex]
+    const numerator =
+      (originX - start.x) * normalX + (originZ - start.z) * normalZ
+    const denominator = directionX * normalX + directionZ * normalZ
+
+    if (Math.abs(denominator) < 1e-9) {
+      if (numerator < 0) return -1
+    } else {
+      const tEdge = -numerator / denominator
+      if (denominator > 0) {
+        if (tEdge > tMin) tMin = tEdge
+      } else {
+        if (tEdge < tMax) tMax = tEdge
+      }
+      if (tMin > tMax) return -1
+    }
+  }
+
+  return tMax >= 0 ? Math.max(0, tMin) : -1
+}
+
+function pickCellFromSpatialGrid(
+  grid: SpatialPickingGrid,
+  origin: THREE.Vector3,
+  direction: THREE.Vector3,
+): number {
+  let slabMin = 0
+  let slabMax = Infinity
+  if (Math.abs(direction.y) < 1e-9) {
+    if (origin.y < 0 || origin.y > grid.maxTopY) return -1
+  } else {
+    const invY = 1 / direction.y
+    let t0 = (0 - origin.y) * invY
+    let t1 = (grid.maxTopY - origin.y) * invY
+    if (t0 > t1) {
+      const swap = t0
+      t0 = t1
+      t1 = swap
+    }
+    slabMin = Math.max(0, t0)
+    slabMax = t1
+    if (slabMin > slabMax) return -1
+  }
+
+  if (Math.abs(direction.x) < 1e-9) {
+    if (origin.x < grid.minX || origin.x > grid.maxX) return -1
+  } else {
+    const invX = 1 / direction.x
+    let t0 = (grid.minX - origin.x) * invX
+    let t1 = (grid.maxX - origin.x) * invX
+    if (t0 > t1) {
+      const swap = t0
+      t0 = t1
+      t1 = swap
+    }
+    slabMin = Math.max(slabMin, t0)
+    slabMax = Math.min(slabMax, t1)
+    if (slabMin > slabMax) return -1
+  }
+
+  if (Math.abs(direction.z) < 1e-9) {
+    if (origin.z < grid.minZ || origin.z > grid.maxZ) return -1
+  } else {
+    const invZ = 1 / direction.z
+    let t0 = (grid.minZ - origin.z) * invZ
+    let t1 = (grid.maxZ - origin.z) * invZ
+    if (t0 > t1) {
+      const swap = t0
+      t0 = t1
+      t1 = swap
+    }
+    slabMin = Math.max(slabMin, t0)
+    slabMax = Math.min(slabMax, t1)
+    if (slabMin > slabMax) return -1
+  }
+
+  grid.stamp += 1
+  if (grid.stamp === 0xffffffff) {
+    grid.visitedStamps.fill(0)
+    grid.stamp = 1
+  }
+  const stamp = grid.stamp
+
+  const startX = origin.x + direction.x * slabMin
+  const startZ = origin.z + direction.z * slabMin
+  const endX = origin.x + direction.x * slabMax
+  const endZ = origin.z + direction.z * slabMax
+
+  let column = Math.floor((startX - grid.minX) / grid.cellSize)
+  let row = Math.floor((startZ - grid.minZ) / grid.cellSize)
+  const endColumn = Math.floor((endX - grid.minX) / grid.cellSize)
+  const endRow = Math.floor((endZ - grid.minZ) / grid.cellSize)
+
+  const stepX = direction.x > 0 ? 1 : direction.x < 0 ? -1 : 0
+  const stepZ = direction.z > 0 ? 1 : direction.z < 0 ? -1 : 0
+  const tDeltaX =
+    stepX !== 0 ? Math.abs(grid.cellSize / direction.x) : Infinity
+  const tDeltaZ =
+    stepZ !== 0 ? Math.abs(grid.cellSize / direction.z) : Infinity
+
+  let tMaxX = Infinity
+  if (stepX > 0) {
+    const nextBoundaryX = grid.minX + (column + 1) * grid.cellSize
+    tMaxX = slabMin + (nextBoundaryX - startX) / direction.x
+  } else if (stepX < 0) {
+    const nextBoundaryX = grid.minX + column * grid.cellSize
+    tMaxX = slabMin + (nextBoundaryX - startX) / direction.x
+  }
+
+  let tMaxZ = Infinity
+  if (stepZ > 0) {
+    const nextBoundaryZ = grid.minZ + (row + 1) * grid.cellSize
+    tMaxZ = slabMin + (nextBoundaryZ - startZ) / direction.z
+  } else if (stepZ < 0) {
+    const nextBoundaryZ = grid.minZ + row * grid.cellSize
+    tMaxZ = slabMin + (nextBoundaryZ - startZ) / direction.z
+  }
+
+  // Clamp starting coordinates inside the grid if the ray hits from outside
+  let bestT = Infinity
+  let bestCellIndex = -1
+  const maxSteps = grid.columns + grid.rows + 6
+
+  for (let step = 0; step < maxSteps; step++) {
+    if (
+      column >= 0
+      && column < grid.columns
+      && row >= 0
+      && row < grid.rows
+    ) {
+      const bucket = grid.buckets[row * grid.columns + column]
+      for (let i = 0; i < bucket.length; i++) {
+        const entryIndex = bucket[i]
+        if (grid.visitedStamps[entryIndex] === stamp) continue
+        grid.visitedStamps[entryIndex] = stamp
+        const cell = grid.cells[entryIndex]
+        const hitT = intersectRayQuadPrism(
+          origin.x,
+          origin.y,
+          origin.z,
+          direction.x,
+          direction.y,
+          direction.z,
+          cell,
+        )
+        if (hitT >= 0 && hitT < bestT) {
+          bestT = hitT
+          bestCellIndex = cell.cellIndex
+        }
+      }
+    }
+
+    if (column === endColumn && row === endRow) break
+    const currentExitT = Math.min(tMaxX, tMaxZ)
+    if (currentExitT > bestT || currentExitT > slabMax) break
+
+    if (tMaxX < tMaxZ) {
+      column += stepX
+      tMaxX += tDeltaX
+    } else {
+      row += stepZ
+      tMaxZ += tDeltaZ
+    }
+  }
+
+  return bestCellIndex
+}
+
+function mergeNormalizedParts(
+  parts: THREE.BufferGeometry[],
+): THREE.BufferGeometry {
+  const normalized = parts.map((part) => {
+    const nonIndexed = part.index ? part.toNonIndexed() : part.clone()
+    if (!nonIndexed.getAttribute("normal")) {
+      nonIndexed.computeVertexNormals()
+    }
+    part.dispose()
+    return nonIndexed
+  })
+  const merged = mergeGeometries(normalized, false)
+  for (const part of normalized) {
+    part.dispose()
+  }
+  if (!merged) {
+    throw new Error("Could not merge weathervane geometries")
+  }
+  merged.computeBoundingSphere()
+  return merged
+}
+
+function createWeathervaneGeometries(isNeoHarbor: boolean): {
+  primary: THREE.BufferGeometry
+  accent: THREE.BufferGeometry | null
+} {
+  if (isNeoHarbor) {
+    const mast = new THREE.CylinderGeometry(0.016, 0.02, 0.24, 6)
+    mast.translate(0, 0.1, 0)
+    const scannerBar = new THREE.BoxGeometry(0.46, 0.04, 0.05)
+    scannerBar.translate(0, 0.22, 0)
+
+    const tipLeft = new THREE.BoxGeometry(0.06, 0.05, 0.06)
+    tipLeft.translate(-0.23, 0.22, 0)
+    const tipRight = new THREE.BoxGeometry(0.06, 0.05, 0.06)
+    tipRight.translate(0.23, 0.22, 0)
+
+    return {
+      primary: mergeNormalizedParts([mast, scannerBar]),
+      accent: mergeNormalizedParts([tipLeft, tipRight]),
+    }
+  }
+
+  const mast = new THREE.CylinderGeometry(0.014, 0.014, 0.36, 5)
+  mast.translate(0, 0.14, 0)
+  const flag = new THREE.BoxGeometry(0.32, 0.12, 0.02)
+  flag.translate(0.14, 0.24, 0)
+  return {
+    primary: mergeNormalizedParts([mast, flag]),
+    accent: null,
+  }
+}
+
 function attachTownVertexAnimation(
   material: THREE.MeshStandardMaterial | THREE.MeshDepthMaterial,
   sharedUniforms: SharedTownUniforms,
@@ -528,8 +932,12 @@ ${
       `#include <common>\n${vertexHeader}`,
     )
 
-    const vertexBody = /* glsl */ `
-#include <begin_vertex>
+    const projectBody = /* glsl */ `
+vec4 townWorldPos = vec4( transformed, 1.0 );
+#ifdef USE_INSTANCING
+  townWorldPos = instanceMatrix * townWorldPos;
+#endif
+vec3 townAnimated = townWorldPos.xyz;
 float townHoverActive = (aCellIndex >= 0.0 && abs(aCellIndex - uHoverCellIndex) < 0.25) ? 1.0 : 0.0;
 ${
   options.isWindowMaterial
@@ -537,10 +945,10 @@ ${
     : ""
 }
 
-vec3 townOffset = transformed - aPivot;
+vec3 townOffset = townAnimated - aPivot;
 float townLocalTime = uBuildTime - aRevealDelay;
 if (townLocalTime <= 0.0) {
-  transformed = aPivot + vec3(0.0, -24.0, 0.0);
+  townAnimated = aPivot + vec3(0.0, -24.0, 0.0);
 } else {
   float clampedTime = min(townLocalTime, 3.0);
   float springWave = 1.0 - exp(-7.2 * clampedTime) * cos(12.5 * clampedTime);
@@ -564,19 +972,31 @@ if (townLocalTime <= 0.0) {
     townOffset.z *= 1.018;
   }
 
-  transformed = aPivot + townOffset;
+  townAnimated = aPivot + townOffset;
   if (aSwayWeight > 0.001) {
     float breeze = sin(uTime * 1.9 + aPivot.x * 0.65 + aPivot.z * 0.55);
     float gust = sin(uTime * 0.8 + aPivot.x * 0.22);
-    transformed.x += (breeze * 0.75 + gust * 0.25) * aSwayWeight;
-    transformed.z += breeze * 0.45 * aSwayWeight;
+    townAnimated.x += (breeze * 0.75 + gust * 0.25) * aSwayWeight;
+    townAnimated.z += breeze * 0.45 * aSwayWeight;
   }
 }
+
+vec4 mvPosition = modelViewMatrix * vec4( townAnimated, 1.0 );
+gl_Position = projectionMatrix * mvPosition;
 `
     shader.vertexShader = shader.vertexShader.replace(
-      "#include <begin_vertex>",
-      vertexBody,
+      "#include <project_vertex>",
+      projectBody,
     )
+
+    if (!options.isDepthMaterial) {
+      shader.vertexShader = shader.vertexShader.replace(
+        "#include <worldpos_vertex>",
+        `#if defined( USE_ENVMAP ) || defined( DISTANCE ) || defined ( USE_SHADOWMAP ) || defined ( USE_TRANSMISSION ) || NUM_SPOT_LIGHT_COORDS > 0
+  vec4 worldPosition = modelMatrix * vec4( townAnimated, 1.0 );
+#endif`,
+      )
+    }
 
     if (options.isWindowMaterial && !options.isDepthMaterial) {
       shader.fragmentShader = shader.fragmentShader.replace(
@@ -638,10 +1058,10 @@ if (vIsLamp >= 1.8) {
   }
   material.customProgramCacheKey = () =>
     options.isDepthMaterial
-      ? "town-depth-popin-v1"
+      ? "town-depth-popin-v2"
       : options.isWindowMaterial
         ? "town-window-popin-glow-v2"
-        : "town-standard-popin-v1"
+        : "town-standard-popin-v2"
 }
 
 export class TownSceneController {
@@ -683,9 +1103,11 @@ export class TownSceneController {
 
   private townGroup = new THREE.Group()
   private ambientGroup = new THREE.Group()
-  private currentBundle: TownMeshBundle | null = null
+  private instancePrototypes: InstancePrototypeRegistry
+  private activeTownGeometries: THREE.BufferGeometry[] = []
+  private currentChimneyOutlets: ExactOutletAnchor[] = []
   private currentModel: TownModel | null = null
-  private pickingMesh: THREE.Mesh | null = null
+  private pickingGrid: SpatialPickingGrid | null = null
   private sdfData: CoastlineSignedDistanceField | null = null
 
   private skyMaterial: THREE.ShaderMaterial
@@ -711,11 +1133,16 @@ export class TownSceneController {
     phase: number
     revealDelay: number
   }[] = []
-  private weathervaneMeshes: {
-    group: THREE.Group
+  private weathervaneAnchors: {
+    x: number
+    y: number
+    z: number
     phase: number
     revealDelay: number
   }[] = []
+  private weathervanePrimaryMesh: THREE.InstancedMesh | null = null
+  private weathervaneAccentMesh: THREE.InstancedMesh | null = null
+  private weathervaneMaterials: THREE.Material[] = []
   private smokeMesh: THREE.InstancedMesh | null = null
   private smokeAlphaAttribute: THREE.InstancedBufferAttribute | null = null
   private smokeMaterial: THREE.ShaderMaterial | null = null
@@ -749,6 +1176,9 @@ export class TownSceneController {
   private raycaster = new THREE.Raycaster()
   private pointerNormalized = new THREE.Vector2()
   private pointerDownPoint = { x: 0, y: 0 }
+  private isPointerDown = false
+  private isPointerDragging = false
+  private lastHoveredCellIndex = -1
   private animationFrameId: number | null = null
   private lastTimestamp = 0
   private disableInitialPopIn: boolean
@@ -975,6 +1405,8 @@ export class TownSceneController {
     this.waterMesh.position.y = 0
     this.scene.add(this.waterMesh)
 
+    this.instancePrototypes = createInstancePrototypeRegistry()
+
     this.scene.add(this.townGroup)
     this.scene.add(this.ambientGroup)
 
@@ -995,6 +1427,14 @@ export class TownSceneController {
     this.renderer.domElement.addEventListener(
       "pointerleave",
       this.handlePointerLeave,
+    )
+    this.renderer.domElement.addEventListener(
+      "webglcontextlost",
+      this.handleContextLost,
+    )
+    this.renderer.domElement.addEventListener(
+      "webglcontextrestored",
+      this.handleContextRestored,
     )
 
     this.resizeObserver = new ResizeObserver(this.handleResize)
@@ -1392,20 +1832,16 @@ export class TownSceneController {
     }
   }
 
-  setTownModel(model: TownModel, options?: { preserveCamera?: boolean }) {
-    this.currentModel = model
-    this.activeBuildingStyle = model.buildingStyle
-    this.sharedUniforms.uStyleMode.value =
-      STYLE_MODE_VALUES[model.buildingStyle]
-    this.applyStyleMaterials(model.buildingStyle)
-
-    // Clean up previous town geometry & SDF
-    if (this.currentBundle) {
-      disposeTownMeshBundle(this.currentBundle)
-      this.currentBundle = null
+  private clearActiveTownMeshes() {
+    for (const geometry of this.activeTownGeometries) {
+      geometry.dispose()
     }
+    this.activeTownGeometries = []
     this.townGroup.clear()
-    this.pickingMesh = null
+    this.pickingGrid = null
+    this.currentChimneyOutlets = []
+    this.lastHoveredCellIndex = -1
+    this.sharedUniforms.uHoverCellIndex.value = -1
 
     if (this.sdfData) {
       this.sdfData.texture.dispose()
@@ -1422,31 +1858,72 @@ export class TownSceneController {
     }
     this.boatGroups = []
 
-    for (const entry of this.weathervaneMeshes) {
-      entry.group.traverse((child) => {
-        if (child instanceof THREE.Mesh) {
-          child.geometry.dispose()
-        }
-      })
-      this.ambientGroup.remove(entry.group)
+    if (this.weathervanePrimaryMesh) {
+      this.weathervanePrimaryMesh.geometry.dispose()
+      this.ambientGroup.remove(this.weathervanePrimaryMesh)
+      this.weathervanePrimaryMesh = null
     }
-    this.weathervaneMeshes = []
+    if (this.weathervaneAccentMesh) {
+      this.weathervaneAccentMesh.geometry.dispose()
+      this.ambientGroup.remove(this.weathervaneAccentMesh)
+      this.weathervaneAccentMesh = null
+    }
+    for (const material of this.weathervaneMaterials) {
+      material.dispose()
+    }
+    this.weathervaneMaterials = []
+    this.weathervaneAnchors = []
 
     if (this.smokeMesh) {
       this.smokeMesh.geometry.dispose()
-      if (this.smokeMesh.material instanceof THREE.Material) {
-        this.smokeMesh.material.dispose()
-      }
       this.ambientGroup.remove(this.smokeMesh)
       this.smokeMesh = null
     }
+    if (this.smokeMaterial) {
+      this.smokeMaterial.dispose()
+      this.smokeMaterial = null
+    }
+    this.smokeAlphaAttribute = null
+  }
 
-    // Build fresh Townscaper meshes
-    const bundle = buildTownMeshes(model)
-    this.currentBundle = bundle
+  setTownModel(model: TownModel, options?: { preserveCamera?: boolean }) {
+    const packedMeshes = buildPackedTownMeshes(model)
+    const sdfResolution = model.boundsRadius > 22 ? 512 : 256
+    const coastlineSignedDistanceField =
+      computeCoastlineSignedDistanceFieldData(model, sdfResolution)
+    this.setPackedTownData(
+      {
+        model,
+        buckets: packedMeshes.buckets,
+        instanceBatches: packedMeshes.instanceBatches,
+        exactChimneyOutlets: packedMeshes.exactChimneyOutlets,
+        exactWeathervaneAnchors: packedMeshes.exactWeathervaneAnchors,
+        coastlineSignedDistanceField,
+      },
+      options,
+    )
+  }
+
+  setPackedTownData(
+    packed: PackedTownBuildResult,
+    options?: { preserveCamera?: boolean },
+  ) {
+    const { model } = packed
+    this.currentModel = model
+    this.activeBuildingStyle = model.buildingStyle
+    this.sharedUniforms.uStyleMode.value =
+      STYLE_MODE_VALUES[model.buildingStyle]
+    this.applyStyleMaterials(model.buildingStyle)
+
+    this.clearActiveTownMeshes()
     this.revealedCells = new Uint8Array(model.cells.length)
+    this.currentChimneyOutlets = packed.exactChimneyOutlets
+    this.pickingGrid = buildSpatialPickingGrid(model)
 
-    for (const [bucketName, geometry] of Object.entries(bundle.buckets)) {
+    for (const [bucketName, bucketData] of Object.entries(packed.buckets)) {
+      if (bucketData.indices.length === 0) continue
+      const geometry = unpackBucketGeometry(bucketData)
+      this.activeTownGeometries.push(geometry)
       const material = this.materials[bucketName as MaterialBucketName]
       const mesh = new THREE.Mesh(geometry, material)
       mesh.castShadow = bucketName !== "window"
@@ -1455,16 +1932,56 @@ export class TownSceneController {
       this.townGroup.add(mesh)
     }
 
-    // Invisible picking mesh for snappy hover & click inspection
-    this.pickingMesh = new THREE.Mesh(
-      bundle.pickingGeometry,
-      new THREE.MeshBasicMaterial({ visible: false }),
-    )
-    this.townGroup.add(this.pickingMesh)
+    for (const batch of packed.instanceBatches) {
+      if (batch.count === 0) continue
+      const prototype = this.instancePrototypes[batch.prototypeIdentifier]
+      const geometry = prototype.geometry.clone()
+      geometry.setAttribute(
+        "aCellIndex",
+        new THREE.InstancedBufferAttribute(batch.cellIndices, 1),
+      )
+      geometry.setAttribute(
+        "aRevealDelay",
+        new THREE.InstancedBufferAttribute(batch.revealDelays, 1),
+      )
+      geometry.setAttribute(
+        "aPivot",
+        new THREE.InstancedBufferAttribute(batch.pivots, 3),
+      )
+      geometry.setAttribute(
+        "aWindowSeed",
+        new THREE.InstancedBufferAttribute(batch.windowSeeds, 1),
+      )
+      this.activeTownGeometries.push(geometry)
 
-    // Coastline SDF for pulsing shoreline foam shader (higher resolution for larger archipelagos)
-    const sdfResolution = model.boundsRadius > 22 ? 512 : 256
-    this.sdfData = buildCoastlineSignedDistanceField(model, sdfResolution)
+      const mesh = new THREE.InstancedMesh(
+        geometry,
+        this.materials[prototype.bucket],
+        batch.count,
+      )
+      mesh.instanceMatrix = new THREE.InstancedBufferAttribute(
+        batch.matrices,
+        16,
+      )
+      if (batch.colors) {
+        mesh.instanceColor = new THREE.InstancedBufferAttribute(
+          batch.colors,
+          3,
+        )
+      }
+      mesh.castShadow = prototype.castShadow
+      mesh.receiveShadow = true
+      mesh.frustumCulled = false
+      if (prototype.castShadow) {
+        mesh.customDepthMaterial = this.sharedDepthMaterial
+      }
+      this.townGroup.add(mesh)
+    }
+
+    // Coastline SDF texture for pulsing shoreline foam shader
+    this.sdfData = createCoastlineSignedDistanceFieldTexture(
+      packed.coastlineSignedDistanceField,
+    )
     this.waterMaterial.uniforms.uCoastSignedDistanceField.value =
       this.sdfData.texture
     this.waterMaterial.uniforms.uWorldHalfExtent.value =
@@ -1496,70 +2013,56 @@ export class TownSceneController {
       })
     }
 
-    // Rotating weathervanes atop bell spires / radar scanner bars atop signal spires
-    const isNeoHarbor = model.buildingStyle === "neo-harbor"
-    const vaneMaterial = new THREE.MeshStandardMaterial({
-      color: isNeoHarbor ? "#273244" : "#dfb868",
-      roughness: isNeoHarbor ? 0.36 : 0.4,
-      metalness: isNeoHarbor ? 0.72 : 0.65,
-    })
-    const radarTipMaterial = isNeoHarbor
-      ? new THREE.MeshStandardMaterial({
+    // Instanced rotating weathervanes atop bell spires / radar scanner bars atop signal spires
+    const anchorCount = packed.exactWeathervaneAnchors.length
+    if (anchorCount > 0) {
+      const isNeoHarbor = model.buildingStyle === "neo-harbor"
+      const vaneMaterial = new THREE.MeshStandardMaterial({
+        color: isNeoHarbor ? "#273244" : "#dfb868",
+        roughness: isNeoHarbor ? 0.36 : 0.4,
+        metalness: isNeoHarbor ? 0.72 : 0.65,
+      })
+      this.weathervaneMaterials.push(vaneMaterial)
+      const geometries = createWeathervaneGeometries(isNeoHarbor)
+      this.weathervanePrimaryMesh = new THREE.InstancedMesh(
+        geometries.primary,
+        vaneMaterial,
+        anchorCount,
+      )
+      this.weathervanePrimaryMesh.frustumCulled = false
+      this.ambientGroup.add(this.weathervanePrimaryMesh)
+
+      if (geometries.accent) {
+        const radarTipMaterial = new THREE.MeshStandardMaterial({
           color: "#22e6ff",
           emissive: "#22e6ff",
           emissiveIntensity: 1.4,
           roughness: 0.2,
           metalness: 0.1,
         })
-      : null
-    for (const anchor of bundle.exactWeathervaneAnchors) {
-      const vaneGroup = new THREE.Group()
-      if (isNeoHarbor && radarTipMaterial) {
-        const mast = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.016, 0.02, 0.24, 6),
-          vaneMaterial,
-        )
-        mast.position.y = 0.1
-        const scannerBar = new THREE.Mesh(
-          new THREE.BoxGeometry(0.46, 0.04, 0.05),
-          vaneMaterial,
-        )
-        scannerBar.position.y = 0.22
-        const tipLeft = new THREE.Mesh(
-          new THREE.BoxGeometry(0.06, 0.05, 0.06),
+        this.weathervaneMaterials.push(radarTipMaterial)
+        this.weathervaneAccentMesh = new THREE.InstancedMesh(
+          geometries.accent,
           radarTipMaterial,
+          anchorCount,
         )
-        tipLeft.position.set(-0.23, 0.22, 0)
-        const tipRight = new THREE.Mesh(
-          new THREE.BoxGeometry(0.06, 0.05, 0.06),
-          radarTipMaterial,
-        )
-        tipRight.position.set(0.23, 0.22, 0)
-        vaneGroup.add(mast, scannerBar, tipLeft, tipRight)
-      } else {
-        const mast = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.014, 0.014, 0.36, 5),
-          vaneMaterial,
-        )
-        mast.position.y = 0.14
-        const flag = new THREE.Mesh(
-          new THREE.BoxGeometry(0.32, 0.12, 0.02),
-          vaneMaterial,
-        )
-        flag.position.set(0.14, 0.24, 0)
-        vaneGroup.add(mast, flag)
+        this.weathervaneAccentMesh.frustumCulled = false
+        this.ambientGroup.add(this.weathervaneAccentMesh)
       }
-      vaneGroup.position.set(anchor.x, anchor.y, anchor.z)
-      this.ambientGroup.add(vaneGroup)
-      this.weathervaneMeshes.push({
-        group: vaneGroup,
-        phase: anchor.phase,
-        revealDelay: anchor.revealOrder * 2.6 + 0.35,
-      })
+
+      this.weathervaneAnchors = packed.exactWeathervaneAnchors.map(
+        (anchor) => ({
+          x: anchor.x,
+          y: anchor.y,
+          z: anchor.z,
+          phase: anchor.phase,
+          revealDelay: anchor.revealOrder * 2.6 + 0.35,
+        }),
+      )
     }
 
     // Delicate dissolving chimney smoke wisps distributed across all islands
-    const outletCount = bundle.exactChimneyOutlets.length
+    const outletCount = packed.exactChimneyOutlets.length
     if (outletCount > 0) {
       const smokeCount = Math.min(64, outletCount * 2)
       const smokeGeometry = new THREE.IcosahedronGeometry(0.085, 1)
@@ -1865,20 +2368,45 @@ export class TownSceneController {
       boat.group.rotation.x = Math.cos(time * 1.1 + boat.phase) * 0.035
     }
 
-    // Turning spire weathervanes / spinning radar scanners
-    for (const vane of this.weathervaneMeshes) {
-      const visible = buildTime >= vane.revealDelay
-      vane.group.visible = visible
-      if (!visible) continue
-      vane.group.rotation.y =
-        this.activeBuildingStyle === "neo-harbor"
-          ? time * 1.45 + vane.phase
-          : Math.sin(time * 0.72 + vane.phase) * 0.45 + 0.3
+    // Instanced turning spire weathervanes / spinning radar scanners
+    if (this.weathervanePrimaryMesh && this.weathervaneAnchors.length > 0) {
+      for (let index = 0; index < this.weathervaneAnchors.length; index++) {
+        const vane = this.weathervaneAnchors[index]
+        const visible = buildTime >= vane.revealDelay
+        if (!visible) {
+          this.tempPosition.set(0, -10, 0)
+          this.tempScale.set(0, 0, 0)
+          this.tempEuler.set(0, 0, 0)
+        } else {
+          const rotationY =
+            this.activeBuildingStyle === "neo-harbor"
+              ? time * 1.45 + vane.phase
+              : Math.sin(time * 0.72 + vane.phase) * 0.45 + 0.3
+          this.tempPosition.set(vane.x, vane.y, vane.z)
+          this.tempScale.set(1, 1, 1)
+          this.tempEuler.set(0, rotationY, 0)
+        }
+        this.tempMatrix.compose(
+          this.tempPosition,
+          this.tempQuaternion.setFromEuler(this.tempEuler),
+          this.tempScale,
+        )
+        this.weathervanePrimaryMesh.setMatrixAt(index, this.tempMatrix)
+        this.weathervaneAccentMesh?.setMatrixAt(index, this.tempMatrix)
+      }
+      this.weathervanePrimaryMesh.instanceMatrix.needsUpdate = true
+      if (this.weathervaneAccentMesh) {
+        this.weathervaneAccentMesh.instanceMatrix.needsUpdate = true
+      }
     }
 
     // Rising soft dissolving chimney smoke
-    if (this.smokeMesh && this.smokeAlphaAttribute && this.currentBundle) {
-      const outlets = this.currentBundle.exactChimneyOutlets
+    if (
+      this.smokeMesh
+      && this.smokeAlphaAttribute
+      && this.currentChimneyOutlets.length > 0
+    ) {
+      const outlets = this.currentChimneyOutlets
       const alphas = this.smokeAlphaAttribute.array as Float32Array
       for (let index = 0; index < this.smokeParticles.length; index++) {
         const particle = this.smokeParticles[index]
@@ -2007,7 +2535,7 @@ export class TownSceneController {
     clientX: number,
     clientY: number,
   ): HoveredCellPayload | null {
-    if (!this.pickingMesh || !this.currentBundle || !this.currentModel) {
+    if (!this.pickingGrid || !this.currentModel) {
       return null
     }
     const rect = this.renderer.domElement.getBoundingClientRect()
@@ -2016,12 +2544,12 @@ export class TownSceneController {
     this.pointerNormalized.x = ((clientX - rect.left) / rect.width) * 2 - 1
     this.pointerNormalized.y = -((clientY - rect.top) / rect.height) * 2 + 1
     this.raycaster.setFromCamera(this.pointerNormalized, this.camera)
-    const hits = this.raycaster.intersectObject(this.pickingMesh, false)
-    if (hits.length === 0) return null
-
-    const faceIndex = hits[0].faceIndex
-    if (faceIndex === undefined || faceIndex === null) return null
-    const cellIndex = this.currentBundle.triangleToCellIndex[faceIndex]
+    const cellIndex = pickCellFromSpatialGrid(
+      this.pickingGrid,
+      this.raycaster.ray.origin,
+      this.raycaster.ray.direction,
+    )
+    if (cellIndex < 0) return null
     const cell = this.currentModel.cells[cellIndex]
     if (!cell || cell.kind === "water") return null
 
@@ -2034,13 +2562,28 @@ export class TownSceneController {
 
   private handlePointerDown = (event: PointerEvent) => {
     this.pointerDownPoint = { x: event.clientX, y: event.clientY }
+    this.isPointerDown = true
+    this.isPointerDragging = false
   }
 
   private handlePointerMove = (event: PointerEvent) => {
+    if (this.isPointerDown) {
+      const moveDistance = Math.hypot(
+        event.clientX - this.pointerDownPoint.x,
+        event.clientY - this.pointerDownPoint.y,
+      )
+      if (moveDistance >= 4) {
+        this.isPointerDragging = true
+        return
+      }
+    }
+    if (this.isPointerDragging) return
+
     const picked = this.pickCellAtClientPoint(event.clientX, event.clientY)
-    this.sharedUniforms.uHoverCellIndex.value = picked
-      ? picked.cell.cellIndex
-      : -1
+    const nextCellIndex = picked ? picked.cell.cellIndex : -1
+    if (nextCellIndex === this.lastHoveredCellIndex) return
+    this.lastHoveredCellIndex = nextCellIndex
+    this.sharedUniforms.uHoverCellIndex.value = nextCellIndex
     this.renderer.domElement.style.cursor = picked ? "pointer" : "grab"
     this.onHoverCell?.(picked)
   }
@@ -2050,6 +2593,8 @@ export class TownSceneController {
       event.clientX - this.pointerDownPoint.x,
       event.clientY - this.pointerDownPoint.y,
     )
+    this.isPointerDown = false
+    this.isPointerDragging = false
     if (moveDistance >= 5) return
     const picked = this.pickCellAtClientPoint(event.clientX, event.clientY)
     if (picked) {
@@ -2074,8 +2619,30 @@ export class TownSceneController {
   }
 
   private handlePointerLeave = () => {
+    this.isPointerDown = false
+    this.isPointerDragging = false
+    if (this.lastHoveredCellIndex === -1) return
+    this.lastHoveredCellIndex = -1
     this.sharedUniforms.uHoverCellIndex.value = -1
     this.onHoverCell?.(null)
+  }
+
+  private handleContextLost = (event: Event) => {
+    event.preventDefault()
+    if (this.animationFrameId !== null) {
+      cancelAnimationFrame(this.animationFrameId)
+      this.animationFrameId = null
+    }
+  }
+
+  private handleContextRestored = () => {
+    if (this.disposed) return
+    this.handleResize()
+    this.applyLightingToScene()
+    if (this.animationFrameId === null) {
+      this.lastTimestamp = performance.now()
+      this.animationFrameId = requestAnimationFrame(this.tick)
+    }
   }
 
   private handleResize = () => {
@@ -2127,15 +2694,20 @@ export class TownSceneController {
       "pointerleave",
       this.handlePointerLeave,
     )
+    this.renderer.domElement.removeEventListener(
+      "webglcontextlost",
+      this.handleContextLost,
+    )
+    this.renderer.domElement.removeEventListener(
+      "webglcontextrestored",
+      this.handleContextRestored,
+    )
 
     this.controls.dispose()
     this.audio.dispose()
 
-    if (this.currentBundle) {
-      disposeTownMeshBundle(this.currentBundle)
-      this.currentBundle = null
-    }
-    this.sdfData?.texture.dispose()
+    this.clearActiveTownMeshes()
+    disposeInstancePrototypeRegistry(this.instancePrototypes)
     for (const texture of this.textures) {
       texture.dispose()
     }
@@ -2146,7 +2718,6 @@ export class TownSceneController {
     this.skyMaterial.dispose()
     this.waterMaterial.dispose()
     this.rippleMaterial?.dispose()
-    this.smokeMaterial?.dispose()
     this.waterMesh.geometry.dispose()
     this.sceneRenderTarget?.dispose()
     this.aoMaterial?.dispose()
