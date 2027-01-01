@@ -55,6 +55,36 @@ export type CameraKeyframe = {
 
 export type CameraPose = CameraKeyframe
 
+export type RoadSegmentKind = "drawn" | "bridge"
+
+export type RoadPathSegment = {
+  kind: RoadSegmentKind
+  pathData: string
+}
+
+export type StageCameraMetrics = {
+  centerHorizontalPixels: number
+  centerVerticalPixels: number
+  scaledWidthPixels: number
+  scaledHeightPixels: number
+  fitWidthPixels: number
+  fitHeightPixels: number
+}
+
+export type StageCameraInput = {
+  stageWidthPixels: number
+  stageHeightPixels: number
+  artworkWidth: number
+  artworkHeight: number
+  zoom: number
+  horizontalShiftPercent: number
+  verticalShiftPercent: number
+  mobilePanVerticalOffsetPixels: number
+  pointerParallaxHorizontalPixels: number
+  pointerParallaxVerticalPixels: number
+  isMobileViewport: boolean
+}
+
 export type ChapterLayoutGeometry = {
   roadProgress: number
   beacon: BeaconCoordinates
@@ -67,9 +97,13 @@ export type ChapterLayoutGeometry = {
 
 export type ViewportGeometry = {
   imageHref: string
+  signedDistanceFieldImageHref: string
+  originalImageHref: string
+  isMobileLayout: boolean
   canvasWidth: number
   canvasHeight: number
   blurStandardDeviation: number
+  roadSegments: RoadPathSegment[]
   roadPathData: string
   roadTrailWidth: number
   roadCoreWidth: number
@@ -112,21 +146,159 @@ export const MOBILE_CHAPTER_PAN_RATIOS: Record<
   "enterprise-genai": 1.0,
 }
 
+function joinRoadSegmentPathData(segments: RoadPathSegment[]): string {
+  return segments
+    .map((segment, index) => {
+      if (index === 0) return segment.pathData
+      return segment.pathData.replace(
+        /^M\s+-?\d+(?:\.\d+)?\s+-?\d+(?:\.\d+)?\s+/,
+        "",
+      )
+    })
+    .join(" ")
+}
+
+const DESKTOP_ROAD_SEGMENTS: RoadPathSegment[] = [
+  {
+    kind: "drawn",
+    pathData:
+      "M 110 434 C 86 452 110 470 152 484 C 206 500 278 494 348 487 C 394 482 402 504 428 516 C 464 530 524 524 558 508 C 580 496 580 476 558 468 C 536 458 530 434 534 406 C 536 388 546 374 556 362",
+  },
+  {
+    kind: "bridge",
+    pathData: "M 556 362 C 544 336 538 308 540 278 C 541 264 552 252 572 246",
+  },
+  {
+    kind: "drawn",
+    pathData:
+      "M 572 246 C 540 256 546 274 596 280 C 655 288 715 270 766 274 C 796 276 818 296 850 304 C 894 314 926 318 952 340",
+  },
+  {
+    kind: "bridge",
+    pathData:
+      "M 952 340 C 958 312 964 290 990 288 C 1020 286 1046 294 1058 316 C 1070 338 1080 346 1098 345",
+  },
+  {
+    kind: "drawn",
+    pathData:
+      "M 1098 345 C 1080 338 1078 314 1110 300 C 1152 282 1236 288 1302 282 C 1348 278 1384 268 1380 250 C 1378 242 1372 238 1364 236",
+  },
+  {
+    kind: "bridge",
+    pathData:
+      "M 1364 236 C 1384 268 1408 308 1465 309 C 1530 310 1618 298 1648 334 C 1666 356 1664 406 1630 416",
+  },
+  {
+    kind: "drawn",
+    pathData:
+      "M 1630 416 C 1580 414 1528 418 1494 440 C 1474 452 1482 470 1498 480 C 1512 490 1498 510 1464 528 C 1428 548 1388 554 1366 556",
+  },
+  {
+    kind: "bridge",
+    pathData:
+      "M 1366 556 C 1388 532 1384 494 1338 494 C 1235 494 1115 492 1044 496 C 1018 498 1004 526 962 534 C 895 544 770 538 660 536 C 565 534 495 516 420 516 C 340 516 270 516 238 534 C 228 540 222 548 220 558",
+  },
+  {
+    kind: "bridge",
+    pathData:
+      "M 220 558 C 242 528 310 524 415 524 C 520 524 620 546 725 546 C 756 546 780 546 788 558 C 794 568 792 598 792 646 C 792 718 790 802 790 868 C 790 886 796 894 812 900",
+  },
+  {
+    kind: "drawn",
+    pathData:
+      "M 812 900 C 848 922 912 928 985 925 C 1075 922 1175 936 1260 926",
+  },
+  {
+    kind: "drawn",
+    pathData:
+      "M 1260 926 C 1318 906 1352 864 1368 824 C 1374 808 1378 796 1380 786",
+  },
+  {
+    kind: "bridge",
+    pathData:
+      "M 1380 786 C 1412 778 1424 736 1460 726 C 1495 718 1538 724 1575 742",
+  },
+]
+
+const MOBILE_ROAD_SEGMENTS: RoadPathSegment[] = [
+  {
+    kind: "drawn",
+    pathData:
+      "M 118 478 C 156 502 226 512 316 524 C 398 534 474 540 524 520 C 554 508 552 484 524 468 C 494 450 488 424 508 396 C 526 370 538 344 542 308",
+  },
+  {
+    kind: "bridge",
+    pathData: "M 542 308 C 542 288 548 272 560 278",
+  },
+  {
+    kind: "drawn",
+    pathData:
+      "M 560 278 C 594 306 668 318 745 330 C 824 344 894 372 908 406 C 916 426 898 446 858 456",
+  },
+  {
+    kind: "bridge",
+    pathData:
+      "M 858 456 C 906 462 926 478 926 524 C 926 594 928 678 924 742 C 922 772 890 778 835 776 C 755 774 670 776 622 762 C 602 756 598 732 582 728",
+  },
+  {
+    kind: "drawn",
+    pathData:
+      "M 582 728 C 534 740 470 752 410 768 C 354 782 322 802 330 818 C 340 832 378 836 426 836",
+  },
+  {
+    kind: "bridge",
+    pathData:
+      "M 426 836 C 468 874 522 906 588 906 C 655 906 720 874 800 868 C 858 864 895 864 910 866",
+  },
+  {
+    kind: "drawn",
+    pathData:
+      "M 910 866 C 884 880 822 894 768 908 C 728 918 728 940 758 962 C 780 980 764 1006 714 1018 C 674 1028 636 1030 606 1028",
+  },
+  {
+    kind: "bridge",
+    pathData:
+      "M 606 1028 C 578 1044 520 1046 440 1046 C 365 1046 290 1040 252 1052 C 232 1058 220 1070 216 1084",
+  },
+  {
+    kind: "bridge",
+    pathData:
+      "M 216 1084 C 248 1056 315 1052 415 1052 C 535 1052 660 1042 775 1048 C 865 1052 916 1074 922 1138 C 928 1198 926 1255 908 1280 C 896 1296 882 1298 866 1300",
+  },
+  {
+    kind: "drawn",
+    pathData:
+      "M 866 1300 C 858 1322 818 1338 758 1352 C 712 1362 690 1372 694 1390 C 698 1408 674 1422 642 1432 C 618 1440 612 1464 628 1484",
+  },
+  {
+    kind: "bridge",
+    pathData:
+      "M 628 1484 C 638 1502 644 1528 634 1546 C 626 1560 618 1566 604 1572",
+  },
+  {
+    kind: "drawn",
+    pathData: "M 604 1572 C 584 1582 560 1588 534 1594",
+  },
+]
+
 export const DESKTOP_GEOMETRY: ViewportGeometry = {
   imageHref: "/journey/doodle-ink-desktop.webp",
+  signedDistanceFieldImageHref: "/journey/doodle-sdf-desktop.webp",
+  originalImageHref: "/bg.webp",
+  isMobileLayout: false,
   canvasWidth: 1672,
   canvasHeight: 941,
   blurStandardDeviation: 56,
-  roadPathData:
-    "M 120 215 C 185 210 250 225 268 258 C 282 285 110 385 110 452 C 110 508 320 518 475 505 C 555 498 572 458 538 418 C 508 382 522 280 578 262 C 662 235 765 280 935 325 C 1030 350 1070 308 1145 310 C 1255 314 1375 292 1470 312 C 1548 328 1558 432 1495 492 C 1410 562 1130 538 840 538 C 570 538 320 538 190 572 C 125 590 215 735 365 765 C 510 795 620 825 735 825 C 835 825 890 770 985 775 C 1095 782 1170 895 1280 892 C 1365 890 1370 805 1445 778 C 1495 760 1530 740 1552 708",
-  roadTrailWidth: 10,
-  roadCoreWidth: 2.4,
-  beaconRadius: 11,
+  roadSegments: DESKTOP_ROAD_SEGMENTS,
+  roadPathData: joinRoadSegmentPathData(DESKTOP_ROAD_SEGMENTS),
+  roadTrailWidth: 8,
+  roadCoreWidth: 2.2,
+  beaconRadius: 10,
   entryCamera: {
-    focusHorizontal: 0.5,
-    focusVertical: 0.5,
-    zoom: 1.04,
-    rotateAroundXDegrees: 1.2,
+    focusHorizontal: 0.25,
+    focusVertical: 0.3,
+    zoom: 1.48,
+    rotateAroundXDegrees: 0,
     rotateAroundYDegrees: 0,
   },
   finaleCamera: {
@@ -138,7 +310,7 @@ export const DESKTOP_GEOMETRY: ViewportGeometry = {
   },
   chapters: {
     foundations: {
-      roadProgress: 0.15,
+      roadProgress: 0.12,
       beacon: { horizontalPosition: 222, verticalPosition: 56 },
       sweepOrigin: { horizontal: 0.072, vertical: 0.228 },
       romanNumeral: "I",
@@ -146,8 +318,8 @@ export const DESKTOP_GEOMETRY: ViewportGeometry = {
         focusHorizontal: 0.25,
         focusVertical: 0.3,
         zoom: 1.56,
-        rotateAroundXDegrees: 2.6,
-        rotateAroundYDegrees: -2.8,
+        rotateAroundXDegrees: 0,
+        rotateAroundYDegrees: 0,
       },
       maskEllipses: [
         {
@@ -166,7 +338,7 @@ export const DESKTOP_GEOMETRY: ViewportGeometry = {
       captionPlacement: "bottom-right",
     },
     "embedded-mobility": {
-      roadProgress: 0.33,
+      roadProgress: 0.223,
       beacon: { horizontalPosition: 730, verticalPosition: 66 },
       sweepOrigin: { horizontal: 0.329, vertical: 0.287 },
       romanNumeral: "II",
@@ -174,8 +346,8 @@ export const DESKTOP_GEOMETRY: ViewportGeometry = {
         focusHorizontal: 0.47,
         focusVertical: 0.34,
         zoom: 1.58,
-        rotateAroundXDegrees: 2.2,
-        rotateAroundYDegrees: 0.4,
+        rotateAroundXDegrees: 0,
+        rotateAroundYDegrees: 0,
       },
       maskEllipses: [
         {
@@ -194,7 +366,7 @@ export const DESKTOP_GEOMETRY: ViewportGeometry = {
       captionPlacement: "bottom-left",
     },
     "robotics-scale": {
-      roadProgress: 0.55,
+      roadProgress: 0.462,
       beacon: { horizontalPosition: 1152, verticalPosition: 60 },
       sweepOrigin: { horizontal: 0.592, vertical: 0.34 },
       romanNumeral: "III",
@@ -202,8 +374,8 @@ export const DESKTOP_GEOMETRY: ViewportGeometry = {
         focusHorizontal: 0.75,
         focusVertical: 0.34,
         zoom: 1.5,
-        rotateAroundXDegrees: 3.0,
-        rotateAroundYDegrees: 2.8,
+        rotateAroundXDegrees: 0,
+        rotateAroundYDegrees: 0,
       },
       maskEllipses: [
         {
@@ -222,7 +394,7 @@ export const DESKTOP_GEOMETRY: ViewportGeometry = {
       captionPlacement: "bottom-left",
     },
     "indie-experiments": {
-      roadProgress: 0.76,
+      roadProgress: 0.681,
       beacon: { horizontalPosition: 224, verticalPosition: 548 },
       sweepOrigin: { horizontal: 0.114, vertical: 0.608 },
       romanNumeral: "IV",
@@ -230,8 +402,8 @@ export const DESKTOP_GEOMETRY: ViewportGeometry = {
         focusHorizontal: 0.28,
         focusVertical: 0.72,
         zoom: 1.54,
-        rotateAroundXDegrees: -2.0,
-        rotateAroundYDegrees: -2.6,
+        rotateAroundXDegrees: 0,
+        rotateAroundYDegrees: 0,
       },
       maskEllipses: [
         {
@@ -250,7 +422,7 @@ export const DESKTOP_GEOMETRY: ViewportGeometry = {
       captionPlacement: "bottom-right",
     },
     "enterprise-genai": {
-      roadProgress: 0.92,
+      roadProgress: 0.961,
       beacon: { horizontalPosition: 1018, verticalPosition: 598 },
       sweepOrigin: { horizontal: 0.526, vertical: 0.824 },
       romanNumeral: "V",
@@ -258,8 +430,8 @@ export const DESKTOP_GEOMETRY: ViewportGeometry = {
         focusHorizontal: 0.73,
         focusVertical: 0.74,
         zoom: 1.52,
-        rotateAroundXDegrees: -1.8,
-        rotateAroundYDegrees: 2.6,
+        rotateAroundXDegrees: 0,
+        rotateAroundYDegrees: 0,
       },
       maskEllipses: [
         {
@@ -282,14 +454,17 @@ export const DESKTOP_GEOMETRY: ViewportGeometry = {
 
 export const MOBILE_GEOMETRY: ViewportGeometry = {
   imageHref: "/journey/doodle-ink-mobile.webp",
+  signedDistanceFieldImageHref: "/journey/doodle-sdf-mobile.webp",
+  originalImageHref: "/bg-mobile.webp",
+  isMobileLayout: true,
   canvasWidth: 941,
   canvasHeight: 1672,
   blurStandardDeviation: 44,
-  roadPathData:
-    "M 115 220 C 195 225 220 260 265 260 C 200 340 95 425 125 480 C 185 520 350 520 455 515 C 540 510 580 475 545 430 C 515 385 540 295 645 285 C 765 275 885 335 880 415 C 875 495 755 535 660 555 C 540 580 440 735 355 775 C 290 805 425 835 585 860 C 720 882 805 925 775 995 C 745 1060 565 1055 430 1065 C 295 1075 185 1095 180 1150 C 175 1235 315 1355 425 1385 C 320 1445 160 1495 170 1550 C 185 1605 340 1605 465 1590 C 575 1575 635 1515 685 1410 C 725 1330 795 1445 845 1510",
-  roadTrailWidth: 9,
-  roadCoreWidth: 2.2,
-  beaconRadius: 10,
+  roadSegments: MOBILE_ROAD_SEGMENTS,
+  roadPathData: joinRoadSegmentPathData(MOBILE_ROAD_SEGMENTS),
+  roadTrailWidth: 8,
+  roadCoreWidth: 2.0,
+  beaconRadius: 9,
   entryCamera: {
     focusHorizontal: 0.5,
     focusVertical: 0.5,
@@ -306,16 +481,16 @@ export const MOBILE_GEOMETRY: ViewportGeometry = {
   },
   chapters: {
     foundations: {
-      roadProgress: 0.16,
+      roadProgress: 0.132,
       beacon: { horizontalPosition: 205, verticalPosition: 52 },
       sweepOrigin: { horizontal: 0.122, vertical: 0.132 },
       romanNumeral: "I",
       camera: {
         focusHorizontal: 0.34,
         focusVertical: 0.5,
-        zoom: 1.08,
-        rotateAroundXDegrees: 1.0,
-        rotateAroundYDegrees: -1.0,
+        zoom: 1.0,
+        rotateAroundXDegrees: 0,
+        rotateAroundYDegrees: 0,
       },
       maskEllipses: [
         {
@@ -328,16 +503,16 @@ export const MOBILE_GEOMETRY: ViewportGeometry = {
       captionPlacement: "bottom-right",
     },
     "embedded-mobility": {
-      roadProgress: 0.32,
+      roadProgress: 0.231,
       beacon: { horizontalPosition: 745, verticalPosition: 106 },
       sweepOrigin: { horizontal: 0.56, vertical: 0.17 },
       romanNumeral: "II",
       camera: {
         focusHorizontal: 0.66,
         focusVertical: 0.5,
-        zoom: 1.08,
-        rotateAroundXDegrees: 1.0,
-        rotateAroundYDegrees: 1.0,
+        zoom: 1.0,
+        rotateAroundXDegrees: 0,
+        rotateAroundYDegrees: 0,
       },
       maskEllipses: [
         {
@@ -350,15 +525,15 @@ export const MOBILE_GEOMETRY: ViewportGeometry = {
       captionPlacement: "bottom-left",
     },
     "robotics-scale": {
-      roadProgress: 0.56,
+      roadProgress: 0.629,
       beacon: { horizontalPosition: 218, verticalPosition: 558 },
       sweepOrigin: { horizontal: 0.25, vertical: 0.36 },
       romanNumeral: "III",
       camera: {
         focusHorizontal: 0.5,
         focusVertical: 0.5,
-        zoom: 1.06,
-        rotateAroundXDegrees: 0.8,
+        zoom: 1.0,
+        rotateAroundXDegrees: 0,
         rotateAroundYDegrees: 0,
       },
       maskEllipses: [
@@ -378,16 +553,16 @@ export const MOBILE_GEOMETRY: ViewportGeometry = {
       captionPlacement: "bottom-left",
     },
     "indie-experiments": {
-      roadProgress: 0.77,
+      roadProgress: 0.709,
       beacon: { horizontalPosition: 215, verticalPosition: 1060 },
       sweepOrigin: { horizontal: 0.19, vertical: 0.69 },
       romanNumeral: "IV",
       camera: {
         focusHorizontal: 0.34,
         focusVertical: 0.5,
-        zoom: 1.08,
-        rotateAroundXDegrees: -0.8,
-        rotateAroundYDegrees: -1.0,
+        zoom: 1.0,
+        rotateAroundXDegrees: 0,
+        rotateAroundYDegrees: 0,
       },
       maskEllipses: [
         {
@@ -406,16 +581,16 @@ export const MOBILE_GEOMETRY: ViewportGeometry = {
       captionPlacement: "bottom-right",
     },
     "enterprise-genai": {
-      roadProgress: 0.92,
+      roadProgress: 0.965,
       beacon: { horizontalPosition: 785, verticalPosition: 1105 },
       sweepOrigin: { horizontal: 0.72, vertical: 0.84 },
       romanNumeral: "V",
       camera: {
         focusHorizontal: 0.66,
         focusVertical: 0.5,
-        zoom: 1.08,
-        rotateAroundXDegrees: -0.8,
-        rotateAroundYDegrees: 1.0,
+        zoom: 1.0,
+        rotateAroundXDegrees: 0,
+        rotateAroundYDegrees: 0,
       },
       maskEllipses: [
         {
@@ -490,6 +665,108 @@ function interpolateCameraPose(
       endPose.rotateAroundYDegrees,
       easedRatio,
     ),
+  }
+}
+
+export function computeStageCameraMetrics(
+  input: StageCameraInput,
+): StageCameraMetrics {
+  const safeStageWidth = Math.max(input.stageWidthPixels, 1)
+  const safeStageHeight = Math.max(input.stageHeightPixels, 1)
+  const safeArtworkWidth = Math.max(input.artworkWidth, 1)
+  const safeArtworkHeight = Math.max(input.artworkHeight, 1)
+
+  if (input.isMobileViewport) {
+    const fitWidthPixels = Math.min(safeStageWidth, 448)
+    const fitHeightPixels =
+      fitWidthPixels * (safeArtworkHeight / safeArtworkWidth)
+    return {
+      centerHorizontalPixels: safeStageWidth * 0.5,
+      centerVerticalPixels:
+        fitHeightPixels * 0.5 + input.mobilePanVerticalOffsetPixels,
+      scaledWidthPixels: fitWidthPixels * input.zoom,
+      scaledHeightPixels: fitHeightPixels * input.zoom,
+      fitWidthPixels,
+      fitHeightPixels,
+    }
+  }
+
+  const containScale = Math.min(
+    safeStageWidth / safeArtworkWidth,
+    safeStageHeight / safeArtworkHeight,
+  )
+  const fitWidthPixels = safeArtworkWidth * containScale
+  const fitHeightPixels = safeArtworkHeight * containScale
+  const scaledWidthPixels = fitWidthPixels * input.zoom
+  const scaledHeightPixels = fitHeightPixels * input.zoom
+
+  return {
+    centerHorizontalPixels:
+      safeStageWidth * 0.5
+      + (input.horizontalShiftPercent / 100) * fitWidthPixels
+      + input.pointerParallaxHorizontalPixels,
+    centerVerticalPixels:
+      safeStageHeight * 0.5
+      + (input.verticalShiftPercent / 100) * fitHeightPixels
+      + input.pointerParallaxVerticalPixels,
+    scaledWidthPixels,
+    scaledHeightPixels,
+    fitWidthPixels,
+    fitHeightPixels,
+  }
+}
+
+export function computeSvgViewBox(
+  metrics: StageCameraMetrics,
+  stageWidthPixels: number,
+  stageHeightPixels: number,
+  artworkWidth: number,
+  artworkHeight: number,
+): string {
+  const safeScaledWidth = Math.max(metrics.scaledWidthPixels, 1)
+  const safeScaledHeight = Math.max(metrics.scaledHeightPixels, 1)
+  const left =
+    (0.5 - metrics.centerHorizontalPixels / safeScaledWidth) * artworkWidth
+  const top =
+    (0.5 - metrics.centerVerticalPixels / safeScaledHeight) * artworkHeight
+  const width = (stageWidthPixels / safeScaledWidth) * artworkWidth
+  const height = (stageHeightPixels / safeScaledHeight) * artworkHeight
+  return `${left.toFixed(2)} ${top.toFixed(2)} ${width.toFixed(2)} ${height.toFixed(2)}`
+}
+
+export function projectArtworkPointToStage(
+  artworkHorizontal: number,
+  artworkVertical: number,
+  metrics: StageCameraMetrics,
+  artworkWidth: number,
+  artworkHeight: number,
+): { horizontalPixels: number; verticalPixels: number } {
+  const normalizedHorizontal = artworkHorizontal / Math.max(artworkWidth, 1)
+  const normalizedVertical = artworkVertical / Math.max(artworkHeight, 1)
+  return {
+    horizontalPixels:
+      metrics.centerHorizontalPixels
+      + (normalizedHorizontal - 0.5) * metrics.scaledWidthPixels,
+    verticalPixels:
+      metrics.centerVerticalPixels
+      + (normalizedVertical - 0.5) * metrics.scaledHeightPixels,
+  }
+}
+
+export function projectStagePointToArtworkNormalized(
+  stageHorizontalPixels: number,
+  stageVerticalPixels: number,
+  metrics: StageCameraMetrics,
+): NormalizedPoint {
+  return {
+    horizontal:
+      0.5
+      + (stageHorizontalPixels - metrics.centerHorizontalPixels)
+        / Math.max(metrics.scaledWidthPixels, 1),
+    vertical:
+      0.5
+      + (stageVerticalPixels - metrics.centerVerticalPixels)
+        / Math.max(metrics.scaledHeightPixels, 1),
   }
 }
 
@@ -587,22 +864,23 @@ export function getMobilePanRatioForJourneyProgress(
 
 export function getTwilightIntensityForProgress(progress: number): number {
   const clampedProgress = clampValue(progress, 0, 1)
-  if (clampedProgress <= 0.065) {
-    return smoothStep(0.005, 0.065, clampedProgress)
+  if (clampedProgress < 0.91) {
+    return 1
   }
-  if (clampedProgress >= 0.93) {
-    return 1 - smoothStep(0.93, 0.99, clampedProgress)
-  }
-  return 1
+  return 1 - smoothStep(0.91, 0.975, clampedProgress)
+}
+
+export function getTrailOverlayOpacityForProgress(progress: number): number {
+  return smoothStep(0.18, 0.86, getTwilightIntensityForProgress(progress))
 }
 
 export function getFinaleSurgeForProgress(progress: number): number {
   const clampedProgress = clampValue(progress, 0, 1)
-  if (clampedProgress < 0.89 || clampedProgress > 0.97) {
+  if (clampedProgress < 0.895 || clampedProgress > 0.97) {
     return 0
   }
-  const rise = smoothStep(0.89, 0.922, clampedProgress)
-  const fall = 1 - smoothStep(0.925, 0.97, clampedProgress)
+  const rise = smoothStep(0.895, 0.925, clampedProgress)
+  const fall = 1 - smoothStep(0.928, 0.97, clampedProgress)
   return Math.min(rise, fall)
 }
 
@@ -612,7 +890,7 @@ export function getChapterShaderStatesForProgress(
 ): ChapterShaderState[] {
   const clampedProgress = clampValue(progress, 0, 1)
   const finaleSurge = getFinaleSurgeForProgress(clampedProgress)
-  const finaleLift = smoothStep(0.89, 0.925, clampedProgress)
+  const finaleLift = smoothStep(0.895, 0.93, clampedProgress)
 
   return chapters.map((_chapter, chapterIndex) => {
     const startThreshold =
@@ -625,14 +903,26 @@ export function getChapterShaderStatesForProgress(
       chapters.length,
     )
 
-    if (clampedProgress < startThreshold - 0.025 && finaleLift <= 0.001) {
+    if (
+      chapterIndex !== 0
+      && clampedProgress < startThreshold - 0.025
+      && finaleLift <= 0.001
+    ) {
       return { heat: 0, revealProgress: 0 }
     }
 
     let revealProgress = 0
     let heat = 0
 
-    if (clampedProgress >= startThreshold - 0.025) {
+    if (chapterIndex === 0 && clampedProgress <= targetProgress) {
+      const openingRatio = smoothStep(
+        0,
+        Math.max(targetProgress, 0.001),
+        clampedProgress,
+      )
+      revealProgress = interpolateValue(0.55, 1, openingRatio)
+      heat = interpolateValue(0.78, 1, openingRatio)
+    } else if (clampedProgress >= startThreshold - 0.025) {
       const revealSpan = Math.max(
         targetProgress - (startThreshold - 0.025),
         0.08,
