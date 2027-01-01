@@ -6,11 +6,11 @@ A personal portfolio and developer tools site built with Next.js.
 
 - [Next.js](https://nextjs.org) 16 (App Router)
 - [React](https://react.dev) 19
-- [TypeScript](https://www.typescriptlang.org) 5
+- [TypeScript](https://www.typescriptlang.org) 6
 - [Tailwind CSS](https://tailwindcss.com) 4
 - [Biome](https://biomejs.dev) 2 for linting and formatting
 - [ESLint](https://eslint.org) 9
-- [Storybook](https://storybook.js.org) 10 for component development
+- [Storybook](https://storybook.js.org) 11 for component development
 
 ## Developer Tools
 

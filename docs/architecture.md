@@ -10,19 +10,19 @@ timx-site is a personal portfolio and developer tools site built with Next.js 16
 |---|---|
 | Framework | Next.js 16 (App Router) |
 | UI | React 19, Tailwind CSS 4 |
-| Language | TypeScript 5 (typechecked via tsgo / @typescript/native-preview) |
+| Language | TypeScript 6 (typechecked via tsgo / @typescript/native-preview) |
 | Package manager | Bun 1 via mise |
 | Pattern matching | ts-pattern 5 |
 | Icons | lucide-react, inline SVG brand icons |
 | Virtual list | @tanstack/react-virtual |
-| Animation | motion 12 |
+| Animation | motion 15 |
 | 3D rendering | three 0.188 (@types/three) |
 | Utilities | clsx, date-fns |
 | Markdown rendering | react-markdown, remark-gfm |
 | Code editor | CodeMirror 6 (@codemirror/view, @codemirror/state, @codemirror/lang-sql, @codemirror/commands, @codemirror/autocomplete) |
 | Background removal | @imgly/background-removal |
 | Linting | ESLint 9, Biome 2 |
-| Component dev | Storybook 10 |
+| Component dev | Storybook 11 |
 
 ## Routing structure
 
@@ -215,6 +215,7 @@ All developer tool routes are static (no dynamic segments). The LLM Pricing tool
 | `vercel.json` | Vercel project configuration disabling automatic Git deployments for `pr-assets/**` branches |
 | `.storybook/main.ts` | Storybook file discovery and framework configuration |
 | `.storybook/preview.ts` | Storybook global preview configuration |
+| `.storybook/storybook.lock` | Storybook CLI version tracking lockfile |
 | `.agents/skills/doc-sync/SKILL.md` | Agent skill for auditing and syncing architecture docs against source code |
 | `.agents/skills/impeccable/SKILL.md` | Vendored Impeccable frontend design skill suite (`pbakaus/impeccable` v4.13.22, commit `992e025`) with playbooks, agent configs, and helper scripts |
 | `.agents/skills/seo-audit/SKILL.md` | Agent skill for technical, on-page, and content SEO audits |
@@ -427,54 +428,52 @@ Storybook stories are colocated with their UI components: `app/_components/Profi
 
 | Package | Version | Purpose |
 |---|---|---|
-| `@codemirror/autocomplete` | ^6.20.2 | CodeMirror autocomplete for DB Explorer query editor |
-| `@codemirror/commands` | ^6.10.3 | CodeMirror editing commands |
+| `@codemirror/autocomplete` | ^6.20.4 | CodeMirror autocomplete for DB Explorer query editor |
+| `@codemirror/commands` | ^6.11.2 | CodeMirror editing commands |
 | `@codemirror/lang-sql` | ^6.10.0 | CodeMirror SQL language support |
-| `@codemirror/state` | ^6.6.0 | CodeMirror editor state |
-| `@codemirror/view` | ^6.43.0 | CodeMirror editor view |
+| `@codemirror/state` | ^6.7.6 | CodeMirror editor state |
+| `@codemirror/view` | ^6.44.5 | CodeMirror editor view |
 | `@imgly/background-removal` | ^1.7.0 | Client-side AI background removal |
-| `@next/third-parties` | ^16.2.4 | Google Analytics integration |
-| `@react-three/drei` | ^10.7.7 | Three.js helpers (OrbitControls, OrthographicCamera) for Gitropolis city view |
-| `@react-three/fiber` | ^9.6.1 | React renderer for Three.js for Gitropolis city view |
-| `@tanstack/react-virtual` | ^3.13.24 | Virtual scrolling for DB Explorer result table |
+| `@next/third-parties` | ^16.5.3 | Google Analytics integration |
+| `@tanstack/react-virtual` | ^3.15.7 | Virtual scrolling for DB Explorer result table |
 | `clsx` | ^2.1.1 | Conditional CSS class joining |
-| `date-fns` | ^4.1.0 | Date formatting utilities |
-| `lucide-react` | ^1.7.0 | Icon library |
-| `motion` | ^12.39.0 | Animation library for scramble text effect on homepage title |
-| `next` | 16.2.2 | React framework |
-| `react` | 19.2.4 | UI library |
-| `react-dom` | 19.2.4 | React DOM renderer |
+| `date-fns` | ^4.4.0 | Date formatting utilities |
+| `lucide-react` | ^1.98.0 | Icon library |
+| `motion` | ^15.1.0 | Animation library for scroll-driven and interactive motion on the homepage |
+| `next` | 16.5.3 | React framework |
+| `react` | 19.3.1 | UI library |
+| `react-dom` | 19.3.1 | React DOM renderer |
 | `react-markdown` | ^10.1.0 | Markdown rendering |
+| `remark` | ^15.0.1 | Markdown processor used by Markdown Formatter |
 | `remark-gfm` | ^4.0.1 | GitHub Flavored Markdown plugin for react-markdown |
-| `js-yaml` | ^4.1.1 | YAML parser for OpenAPI Viewer |
+| `js-yaml` | ^5.6.2 | YAML parser for OpenAPI Viewer |
 | `jsqr` | ^1.4.0 | QR code scanning for the QR Stream decoder |
 | `qrcode` | ^1.5.4 | QR code generation for the QR Stream encoder |
-| `sql.js` | ^1.14.1 | Client-side WASM SQLite for DB Explorer tool |
-| `three` | ^0.184.0 | WebGL engine for the Gitropolis isometric contribution city |
-| `ts-pattern` | ^5.9.0 | Pattern matching with exhaustive checks |
+| `sql.js` | ^1.17.0 | Client-side WASM SQLite for DB Explorer tool |
+| `three` | ^0.188.0 | WebGL engine for the Gitropolis isometric contribution city |
+| `ts-pattern` | ^5.9.2 | Pattern matching with exhaustive checks |
 
 ### Dev dependencies
 
 | Package | Version | Purpose |
 |---|---|---|
-| `@biomejs/biome` | 2.4.10 | Linter/formatter |
-| `@storybook/nextjs-vite` | ^10.3.4 | Storybook integration for Next.js |
-| `@tailwindcss/postcss` | ^4 | Tailwind CSS PostCSS plugin |
-| `@types/js-yaml` | ^4.0.9 | js-yaml type definitions |
+| `@biomejs/biome` | 2.6.12 | Linter/formatter |
+| `@storybook/nextjs-vite` | ^11.1.2 | Storybook integration for Next.js |
+| `@tailwindcss/postcss` | ^4.3.5 | Tailwind CSS PostCSS plugin |
 | `@types/qrcode` | ^1.5.6 | qrcode type definitions |
-| `@types/node` | ^25 | Node.js type definitions |
-| `@types/react` | ^19 | React type definitions |
-| `@types/react-dom` | ^19 | React DOM type definitions |
-| `@types/sql.js` | ^1.4.11 | sql.js type definitions |
-| `@types/three` | ^0.184.1 | Three.js type definitions |
+| `@types/node` | ^26.6.12 | Node.js type definitions |
+| `@types/react` | ^19.3.4 | React type definitions |
+| `@types/react-dom` | ^19.3.0 | React DOM type definitions |
+| `@types/sql.js` | ^1.16.1 | sql.js type definitions |
+| `@types/three` | ^0.188.0 | Three.js type definitions |
 | `@typescript/native-preview` | ^7.0.0-dev.20260707.2 | Native Go TypeScript compiler (`tsgo`) used for `typecheck` and `build` scripts |
-| `eslint` | ^9 | JavaScript linter |
-| `eslint-config-next` | 16.2.2 | Next.js ESLint config |
-| `eslint-plugin-storybook` | ^10.3.4 | Storybook ESLint plugin |
-| `storybook` | ^10.3.4 | Component development environment |
-| `tailwindcss` | ^4 | Utility-first CSS framework |
-| `typescript` | ^5 | TypeScript compiler |
-| `vite` | ^8.0.5 | Build tool (used by Storybook) |
+| `eslint` | ^9.39.5 | JavaScript linter |
+| `eslint-config-next` | 16.5.3 | Next.js ESLint config |
+| `eslint-plugin-storybook` | ^11.1.2 | Storybook ESLint plugin |
+| `storybook` | ^11.1.2 | Component development environment |
+| `tailwindcss` | ^4.3.5 | Utility-first CSS framework |
+| `typescript` | ^6.0.3 | TypeScript compiler |
+| `vite` | ^8.4.6 | Build tool (used by Storybook) |
 
 ## Environment variables
 
