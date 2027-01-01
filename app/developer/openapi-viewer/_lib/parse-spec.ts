@@ -1,4 +1,4 @@
-import yaml from "js-yaml"
+import { load } from "js-yaml"
 import type {
   EndpointGroup,
   HttpMethod,
@@ -13,7 +13,7 @@ function parseSpec(raw: string): OpenApiSpec {
   if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
     parsed = JSON.parse(raw)
   } else {
-    parsed = yaml.load(raw)
+    parsed = load(raw)
   }
   if (
     !parsed
