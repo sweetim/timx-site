@@ -56,11 +56,11 @@ All tool routes are static (no dynamic segments). The LLM Pricing tool fetches O
 2. `CinematicBackdrop` (`"use client"`) wraps the fixed doodle artwork (`maker-profile-background`) in a scroll-parallax layer driven by `motion/react` (`useScroll` + `useTransform`) and adds a golden-hour sunlight bloom plus a subtle top atmospheric sheen while honoring `prefers-reduced-motion`.
 3. `Profile` stays a Server Component and wraps its 4-act open Sunlit Studio Stage in `CinematicMotionProvider` (`MotionConfig reducedMotion="user"`):
    - **Act I — Opening Sunlit Stage (`min-h-dvh`)**: a minimal top studio masthead (`timx Tokyo`) and primary navigation (`Journey`, `Work`, `Tools`, `Connect`), a centered unboxed floating robot diorama (`HeroDioramaStage` with scroll-linked camera dolly and desktop mouse-only spring parallax tilt above a grounded elliptical shadow), a feathered bottom horizon mist veil (`.cinematic-horizon-veil`), and open cinema typography featuring a pure-CSS masked baseline title reveal (`Bricolage Grotesque` display font), bio, inline craft-area icons, primary terracotta-hover CTA to `/developer`, secondary `Follow the journey` anchor, and a fading `ScrollCue` targeting `#journey`.
-   - **Act II — Illuminated Blueprint & Drawing Trail (`DoodleJourney`, `#journey`)**: a sticky full-viewport stage (`min-h-[460dvh]` when scroll pinning is active) rendering transparent studio-ink doodle artwork (`public/journey/doodle-ink-desktop.webp` / `doodle-ink-mobile.webp`, extracted from `bg.webp` / `bg-mobile.webp` with the `UNIQLO` badge preserved in terracotta) seamlessly on warm sunlit studio ivory (`#fffaf2`) paper. On mobile (`< md`), the portrait mural spans full width with a scroll-linked vertical camera pan and feathered top/bottom paper edges so no side margins are wasted. A dormant architectural pencil layer rests beneath a feathered SVG `<mask>` revealing deep studio ink (`#16273d`) over warm apricot-gold watercolor washes, traced by a terracotta-gold road trail (`pathLength` + traveling ember dot) through five career chapters (`2008–2012`, `2012–2016`, `2017–2025`, `2024–Present`, `May 2025–Present`). Each milestone pairs interactive signpost beacons with a media-led horizontal split project card (chapter imagery via Next.js `<Image>`, inline title + period pill, summary, highlight chips, and optional action link), scroll-scrub sync, Play/Pause auto-tour, keyboard navigation (`←`/`→`/`Space`), a `Skip to work` anchor, and full illumination with instant click-to-focus under `prefers-reduced-motion`.
+   - **Act II — Starlight Blueprint & Ring-Style Inscription (`DoodleJourney`, `#journey`)**: a sticky full-viewport stage (`min-h-[540dvh]` when scroll pinning is active) that transitions seamlessly across a 3-act lighting arc — sunlit studio ivory entry → deep architectural cobalt-navy twilight blueprint (`#0b192f`–`#17355c`) for Chapters I–V → golden dawn surge dissolving back into sunlit ivory on the finale. `StarlightJourneyCanvas` runs a custom WebGL2 fragment shader over `public/journey/doodle-ink-desktop.webp` / `doodle-ink-mobile.webp` (with automatic SVG ink-mask fallback on context loss, unsupported WebGL2, or `prefers-reduced-motion`) that detects `UNIQLO` accent pixels, samples tight inner and wide outer stroke halos, and sweeps an organic noise-modulated starlight white-gold/sky-cyan ignition wave across each chapter alongside a Canvas 2D ambient starlight mote layer. A spring-damped 2.5D camera rig (`perspective: 1400px`) zooms and glides across the five chapter regions (preserving full-width vertical panning on mobile `< md`), accompanied by a glowing cyan-to-gold road trail, a rotating desktop compass rose aligned to the trail tangent, interactive signpost beacons with active ripple rings, an inscribed cinema chapter plate (inline `Cinzel` Roman numeral in the period badge + left-to-right `starlight-inscribe-title` reveal), Director's Cut auto-play pacing (~15s), keyboard navigation (`←`/`→`/`Space`), `IntersectionObserver` offscreen pause, and a `Skip to work` anchor.
    - **Act III — `Things I've Built` (`max-w-6xl`)**: continuous warm sunlit ivory band with scroll-revealed (`CinematicBandReveal` with `amount: "some"`) asymmetric header, a widescreen Gitropolis feature stage (with a 3-plane sunlit pastel harbor skyline diorama featuring flat, gable, and dome rooftops and depth lift on hover), an editorial full-width tool ledger with tabular ordinals and category-tinted icon tiles derived from the tool registry, and a `View all <N> tools` CTA.
    - **Act IV — `Connect` (`max-w-6xl`)**: translucent sunlit horizon band with an asymmetric 12-column heading and 6-link responsive social dock where outer hit targets stay stationary on hover and inner rows shift subtly.
 4. The page exports homepage-specific metadata, Open Graph metadata, Twitter metadata, Person JSON-LD, and ItemList JSON-LD covering both the spotlight project and highlighted tools.
-5. `app/layout.tsx` loads `Bricolage_Grotesque` (`--font-bricolage`) alongside `Mali` (`--font-mali`) so `--font-display` powers homepage display headlines while `Mali` remains the default site-wide body font.
+5. `app/layout.tsx` loads `Bricolage_Grotesque` (`--font-bricolage`) and `Cinzel` (`--font-cinzel`) alongside `Mali` (`--font-mali`) so `--font-display` powers homepage display headlines, `--font-inscription` styles inline Roman numerals on the journey timeline, and `Mali` remains the default site-wide body font.
 
 ### Developer tools (`/developer/*`)
 
@@ -210,9 +210,10 @@ All tool routes are static (no dynamic segments). The LLM Pricing tool fetches O
 | `package.json` | Dependencies, Bun package-manager metadata, and scripts |
 | `.storybook/main.ts` | Storybook file discovery and framework configuration |
 | `.storybook/preview.ts` | Storybook global preview configuration |
-| `.kilo/commands/doc-sync.md` | Local Kilo command for syncing architecture docs |
-| `.kilo/commands/seo-audit.md` | Local Kilo command for SEO audits |
+| `.agents/skills/doc-sync/SKILL.md` | Agent skill for auditing and syncing architecture docs against source code |
 | `.agents/skills/impeccable/SKILL.md` | Vendored Impeccable frontend design skill suite (`pbakaus/impeccable` v4.13.22, commit `992e025`) with playbooks, agent configs, and helper scripts |
+| `.agents/skills/seo-audit/SKILL.md` | Agent skill for technical, on-page, and content SEO audits |
+| `.agents/skills/verify/SKILL.md` | Agent skill for verifying site changes in a real browser with Playwright |
 
 Generated or dependency-managed directories such as `.next/`, `node_modules/`, `.git/`, and `tsconfig.tsbuildinfo` are intentionally omitted from the file map.
 
@@ -220,7 +221,7 @@ Generated or dependency-managed directories such as `.next/`, `node_modules/`, `
 
 | File | Purpose |
 |---|---|
-| `app/layout.tsx` | Root layout (`Mali` and `Bricolage_Grotesque` fonts, `viewportFit: "cover"` viewport config, global CSS, Google Analytics) |
+| `app/layout.tsx` | Root layout (`Mali`, `Bricolage_Grotesque`, and `Cinzel` fonts, `viewportFit: "cover"` viewport config, global CSS, Google Analytics) |
 | `app/page.tsx` | Home page - maker profile landing page wrapped in `.profile-stage` with `CinematicBackdrop`, `<main>`, integrated warm-ivory credits `<footer>`, homepage metadata, Person JSON-LD, ItemList JSON-LD, Gitropolis spotlight, and selected developer-tool links |
 | `app/not-found.tsx` | Custom 404 page with "go home" link |
 | `app/robots.ts` | robots.txt generation (allows all, references sitemap) |
@@ -230,8 +231,10 @@ Generated or dependency-managed directories such as `.next/`, `node_modules/`, `
 | `app/terms/page.tsx` | Terms of service page |
 | `app/_components/CinematicBackdrop.tsx` | Client backdrop component with scroll-parallax doodle world, golden-hour sunlight bloom, and subtle top atmospheric sheen respecting `prefers-reduced-motion` |
 | `app/_components/CinematicMotion.tsx` | Client motion primitives (`CinematicMotionProvider`, `HeroDioramaStage`, `CinematicBandReveal`, `ScrollCue`) powered by `motion/react` |
-| `app/_components/DoodleJourney.tsx` | Client component rendering the interactive Illuminated Blueprint & Drawing Trail career timeline over the responsive doodle artwork (`bg.webp` / `bg-mobile.webp`) |
-| `app/_components/DoodleJourney.stories.tsx` | Storybook stories for `DoodleJourney` (`Default`, `RoboticsChapter`, `EnterpriseGenAiChapter`, `MobileViewport`) |
+| `app/_components/DoodleJourney.tsx` | Client component rendering the interactive Starlight Blueprint career timeline with 3-act lighting arc, 2.5D camera zoom/glide rig, rotating compass rose, Director's Cut auto-play, inscribed chapter plate, and SVG fallback |
+| `app/_components/journeyGeometry.ts` | Pure types, desktop/mobile viewport geometry, camera keyframes, twilight/finale curves, shader state math, and Director's Cut auto-play pacing helpers for `DoodleJourney` |
+| `app/_components/StarlightJourneyCanvas.tsx` | Client component running the WebGL2 Starlight Blueprint Ring-style stroke-ignition shader and Canvas 2D ambient starlight motes layer |
+| `app/_components/DoodleJourney.stories.tsx` | Storybook stories for `DoodleJourney` (`Default`, `RoboticsChapter`, `EnterpriseGenAiChapter`, `MobileViewport`, `FinaleDaylight`) |
 | `app/_components/Profile.tsx` | Server Component rendering the open 4-act Sunlit Studio Stage profile page: minimal masthead and nav, multiplane robot diorama with masked display title, `DoodleJourney` illuminated timeline, Gitropolis 3-plane harbor diorama spotlight, editorial tool ledger, and Connect social dock |
 | `app/_components/json-ld.tsx` | JSON-LD structured data components (Person, ItemList, WebApplication, BreadcrumbList) |
 | `app/developer/layout.tsx` | Developer section layout with NavBar, `h-dvh` overflow containment, and scrollable `<main>` landmark |
@@ -1059,6 +1062,7 @@ Defined in `app/globals.css` under `@theme`:
 |---|---|---|
 | `--font-sans` | var(--font-mali) | Primary font family |
 | `--font-display` | var(--font-bricolage), var(--font-mali), ui-sans-serif, system-ui, sans-serif | Homepage display headline font family |
+| `--font-inscription` | var(--font-cinzel), Georgia, serif | Inline Roman numeral inscription font on the journey timeline |
 | `--color-dev-canvas` | #22272e | Page background |
 | `--color-dev-surface` | #2d333b | Elevated surface |
 | `--color-dev-inset` | #1c2128 | Recessed areas |

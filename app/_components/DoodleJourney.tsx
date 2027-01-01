@@ -3,7 +3,6 @@
 import clsx from "clsx"
 import { ArrowDownRight, ArrowUpRight, Pause, Play } from "lucide-react"
 import {
-  AnimatePresence,
   motion,
   useMotionValue,
   useReducedMotion,
@@ -14,81 +13,55 @@ import Image from "next/image"
 import Link from "next/link"
 import {
   type KeyboardEvent,
+  type PointerEvent,
   useCallback,
   useEffect,
   useId,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react"
 import { match } from "ts-pattern"
+import {
+  clampValue,
+  DESKTOP_GEOMETRY,
+  type DoodleJourneyActionLink,
+  type DoodleJourneyChapter,
+  type DoodleJourneyChapterIdentifier,
+  type DoodleJourneyImageFit,
+  FINALE_PROGRESS_THRESHOLD,
+  getCameraPoseForProgress,
+  getCameraTranslationPercentages,
+  getChapterIndexForProgress,
+  getDirectorCutElapsedRatioForProgress,
+  getDirectorCutProgressForElapsedRatio,
+  getMobilePanRatioForJourneyProgress,
+  getRoadProgressForJourneyProgress,
+  getTargetProgressForChapter,
+  getTwilightIntensityForProgress,
+  type LightingState,
+  MOBILE_GEOMETRY,
+  SHORT_PERIOD_LABELS,
+  type ViewportGeometry,
+} from "./journeyGeometry"
+import StarlightJourneyCanvas, {
+  type JourneyRendererState,
+} from "./StarlightJourneyCanvas"
 
-export type DoodleJourneyChapterIdentifier =
-  | "foundations"
-  | "embedded-mobility"
-  | "robotics-scale"
-  | "indie-experiments"
-  | "enterprise-genai"
-
-export type DoodleJourneyImageFit = "cover" | "contain"
-
-export type DoodleJourneyActionLink = {
-  label: string
-  href: string
-}
-
-export type DoodleJourneyChapter = {
-  identifier: DoodleJourneyChapterIdentifier
-  periodLabel: string
-  title: string
-  summary: string
-  highlights: string[]
-  imageUrl: string
-  imageAlt: string
-  imageFit?: DoodleJourneyImageFit
-  actionLink?: DoodleJourneyActionLink
+export type {
+  DoodleJourneyActionLink,
+  DoodleJourneyChapter,
+  DoodleJourneyChapterIdentifier,
+  DoodleJourneyImageFit,
 }
 
 export type DoodleJourneyProps = {
   chapters: DoodleJourneyChapter[]
   skipTargetIdentifier?: string
   initialActiveChapterIndex?: number
+  initialProgress?: number
   disableScrollPinning?: boolean
 }
-
-type MaskEllipseGeometry = {
-  horizontalCenter: number
-  verticalCenter: number
-  horizontalRadius: number
-  verticalRadius: number
-}
-
-type BeaconCoordinates = {
-  horizontalPosition: number
-  verticalPosition: number
-}
-
-type CaptionPlacement = "bottom-left" | "bottom-right"
-
-type ChapterLayoutGeometry = {
-  roadProgress: number
-  beacon: BeaconCoordinates
-  maskEllipses: MaskEllipseGeometry[]
-  captionPlacement: CaptionPlacement
-}
-
-type ViewportGeometry = {
-  imageHref: string
-  canvasWidth: number
-  canvasHeight: number
-  blurStandardDeviation: number
-  roadPathData: string
-  roadTrailWidth: number
-  roadCoreWidth: number
-  beaconRadius: number
-  chapters: Record<DoodleJourneyChapterIdentifier, ChapterLayoutGeometry>
-}
-
-type LightingState = "finale" | "active" | "visited" | "upcoming"
 
 const CINEMATIC_EASE = [0.16, 1, 0.3, 1] as const
 const ROAD_SPRING_CONFIG = {
@@ -96,331 +69,33 @@ const ROAD_SPRING_CONFIG = {
   damping: 24,
   mass: 0.45,
 } as const
-const AUTO_PLAY_DURATION_MILLISECONDS = 13000
-const FINALE_PROGRESS_THRESHOLD = 0.92
-
-const CHAPTER_PROGRESS_THRESHOLDS = [0, 0.18, 0.36, 0.58, 0.78] as const
-const CHAPTER_TARGET_PROGRESS = [0.1, 0.27, 0.47, 0.68, 0.86] as const
-
-const SHORT_PERIOD_LABELS: Record<DoodleJourneyChapterIdentifier, string> = {
-  foundations: "'08",
-  "embedded-mobility": "'12",
-  "robotics-scale": "'17",
-  "indie-experiments": "'24",
-  "enterprise-genai": "'25",
-}
-
-const MOBILE_CHAPTER_PAN_RATIOS: Record<
-  DoodleJourneyChapterIdentifier,
-  number
-> = {
-  foundations: 0.0,
-  "embedded-mobility": 0.08,
-  "robotics-scale": 0.48,
-  "indie-experiments": 0.9,
-  "enterprise-genai": 1.0,
-}
+const CAMERA_SPRING_CONFIG = {
+  stiffness: 78,
+  damping: 24,
+  mass: 0.8,
+} as const
+const COMPASS_SPRING_CONFIG = {
+  stiffness: 90,
+  damping: 20,
+  mass: 0.5,
+} as const
+const POINTER_SPRING_CONFIG = {
+  stiffness: 120,
+  damping: 22,
+  mass: 0.4,
+} as const
+const AUTO_PLAY_DURATION_MILLISECONDS = 15000
+const TWILIGHT_THEME_THRESHOLD = 0.48
 
 const STUDIO_PAPER_BACKGROUND =
   "radial-gradient(64% 52% at 88% 12%, rgba(255, 224, 174, 0.34), transparent 68%), radial-gradient(54% 46% at 14% 88%, rgba(249, 232, 205, 0.38), transparent 72%), linear-gradient(180deg, #fffaf2 0%, #fcf5e9 52%, #fffaf2 100%)"
 
-const DESKTOP_GEOMETRY: ViewportGeometry = {
-  imageHref: "/journey/doodle-ink-desktop.webp",
-  canvasWidth: 1672,
-  canvasHeight: 941,
-  blurStandardDeviation: 56,
-  roadPathData:
-    "M 120 215 C 185 210 250 225 268 258 C 282 285 110 385 110 452 C 110 508 320 518 475 505 C 555 498 572 458 538 418 C 508 382 522 280 578 262 C 662 235 765 280 935 325 C 1030 350 1070 308 1145 310 C 1255 314 1375 292 1470 312 C 1548 328 1558 432 1495 492 C 1410 562 1130 538 840 538 C 570 538 320 538 190 572 C 125 590 215 735 365 765 C 510 795 620 825 735 825 C 835 825 890 770 985 775 C 1095 782 1170 895 1280 892 C 1365 890 1370 805 1445 778 C 1495 760 1530 740 1552 708",
-  roadTrailWidth: 10,
-  roadCoreWidth: 2.4,
-  beaconRadius: 11,
-  chapters: {
-    foundations: {
-      roadProgress: 0.15,
-      beacon: { horizontalPosition: 222, verticalPosition: 56 },
-      maskEllipses: [
-        {
-          horizontalCenter: 255,
-          verticalCenter: 255,
-          horizontalRadius: 280,
-          verticalRadius: 235,
-        },
-        {
-          horizontalCenter: 435,
-          verticalCenter: 275,
-          horizontalRadius: 140,
-          verticalRadius: 210,
-        },
-      ],
-      captionPlacement: "bottom-right",
-    },
-    "embedded-mobility": {
-      roadProgress: 0.33,
-      beacon: { horizontalPosition: 730, verticalPosition: 66 },
-      maskEllipses: [
-        {
-          horizontalCenter: 750,
-          verticalCenter: 178,
-          horizontalRadius: 230,
-          verticalRadius: 148,
-        },
-        {
-          horizontalCenter: 760,
-          verticalCenter: 405,
-          horizontalRadius: 245,
-          verticalRadius: 138,
-        },
-      ],
-      captionPlacement: "bottom-left",
-    },
-    "robotics-scale": {
-      roadProgress: 0.55,
-      beacon: { horizontalPosition: 1152, verticalPosition: 60 },
-      maskEllipses: [
-        {
-          horizontalCenter: 1315,
-          verticalCenter: 175,
-          horizontalRadius: 365,
-          verticalRadius: 158,
-        },
-        {
-          horizontalCenter: 1315,
-          verticalCenter: 440,
-          horizontalRadius: 365,
-          verticalRadius: 175,
-        },
-      ],
-      captionPlacement: "bottom-left",
-    },
-    "indie-experiments": {
-      roadProgress: 0.76,
-      beacon: { horizontalPosition: 224, verticalPosition: 548 },
-      maskEllipses: [
-        {
-          horizontalCenter: 320,
-          verticalCenter: 735,
-          horizontalRadius: 340,
-          verticalRadius: 212,
-        },
-        {
-          horizontalCenter: 705,
-          verticalCenter: 765,
-          horizontalRadius: 140,
-          verticalRadius: 162,
-        },
-      ],
-      captionPlacement: "bottom-right",
-    },
-    "enterprise-genai": {
-      roadProgress: 0.92,
-      beacon: { horizontalPosition: 1018, verticalPosition: 598 },
-      maskEllipses: [
-        {
-          horizontalCenter: 1085,
-          verticalCenter: 765,
-          horizontalRadius: 300,
-          verticalRadius: 178,
-        },
-        {
-          horizontalCenter: 1470,
-          verticalCenter: 755,
-          horizontalRadius: 238,
-          verticalRadius: 188,
-        },
-      ],
-      captionPlacement: "bottom-left",
-    },
-  },
-}
+const STARLIGHT_TWILIGHT_BACKGROUND =
+  "radial-gradient(60% 56% at 88% 8%, rgba(244, 198, 120, 0.16), transparent 68%), radial-gradient(58% 54% at 12% 92%, rgba(36, 94, 166, 0.24), transparent 72%), linear-gradient(145deg, #0a182e 0%, #112747 52%, #193861 100%)"
 
-const MOBILE_GEOMETRY: ViewportGeometry = {
-  imageHref: "/journey/doodle-ink-mobile.webp",
-  canvasWidth: 941,
-  canvasHeight: 1672,
-  blurStandardDeviation: 44,
-  roadPathData:
-    "M 115 220 C 195 225 220 260 265 260 C 200 340 95 425 125 480 C 185 520 350 520 455 515 C 540 510 580 475 545 430 C 515 385 540 295 645 285 C 765 275 885 335 880 415 C 875 495 755 535 660 555 C 540 580 440 735 355 775 C 290 805 425 835 585 860 C 720 882 805 925 775 995 C 745 1060 565 1055 430 1065 C 295 1075 185 1095 180 1150 C 175 1235 315 1355 425 1385 C 320 1445 160 1495 170 1550 C 185 1605 340 1605 465 1590 C 575 1575 635 1515 685 1410 C 725 1330 795 1445 845 1510",
-  roadTrailWidth: 9,
-  roadCoreWidth: 2.2,
-  beaconRadius: 10,
-  chapters: {
-    foundations: {
-      roadProgress: 0.16,
-      beacon: { horizontalPosition: 205, verticalPosition: 52 },
-      maskEllipses: [
-        {
-          horizontalCenter: 260,
-          verticalCenter: 275,
-          horizontalRadius: 270,
-          verticalRadius: 250,
-        },
-      ],
-      captionPlacement: "bottom-right",
-    },
-    "embedded-mobility": {
-      roadProgress: 0.32,
-      beacon: { horizontalPosition: 745, verticalPosition: 106 },
-      maskEllipses: [
-        {
-          horizontalCenter: 735,
-          verticalCenter: 325,
-          horizontalRadius: 230,
-          verticalRadius: 250,
-        },
-      ],
-      captionPlacement: "bottom-left",
-    },
-    "robotics-scale": {
-      roadProgress: 0.56,
-      beacon: { horizontalPosition: 218, verticalPosition: 558 },
-      maskEllipses: [
-        {
-          horizontalCenter: 470,
-          verticalCenter: 655,
-          horizontalRadius: 465,
-          verticalRadius: 160,
-        },
-        {
-          horizontalCenter: 470,
-          verticalCenter: 900,
-          horizontalRadius: 460,
-          verticalRadius: 168,
-        },
-      ],
-      captionPlacement: "bottom-left",
-    },
-    "indie-experiments": {
-      roadProgress: 0.77,
-      beacon: { horizontalPosition: 215, verticalPosition: 1060 },
-      maskEllipses: [
-        {
-          horizontalCenter: 305,
-          verticalCenter: 1255,
-          horizontalRadius: 320,
-          verticalRadius: 230,
-        },
-        {
-          horizontalCenter: 110,
-          verticalCenter: 1555,
-          horizontalRadius: 130,
-          verticalRadius: 130,
-        },
-      ],
-      captionPlacement: "bottom-right",
-    },
-    "enterprise-genai": {
-      roadProgress: 0.92,
-      beacon: { horizontalPosition: 785, verticalPosition: 1105 },
-      maskEllipses: [
-        {
-          horizontalCenter: 750,
-          verticalCenter: 1385,
-          horizontalRadius: 210,
-          verticalRadius: 290,
-        },
-        {
-          horizontalCenter: 420,
-          verticalCenter: 1545,
-          horizontalRadius: 250,
-          verticalRadius: 130,
-        },
-      ],
-      captionPlacement: "bottom-left",
-    },
-  },
-}
-
-function clampValue(value: number, minimum: number, maximum: number): number {
-  return Math.min(maximum, Math.max(minimum, value))
-}
-
-function getChapterIndexForProgress(
-  progress: number,
-  chapterCount: number,
-): number {
-  if (chapterCount <= 1) return 0
-  let resolvedIndex = 0
-  for (let index = 0; index < chapterCount; index += 1) {
-    const threshold =
-      CHAPTER_PROGRESS_THRESHOLDS[index]
-      ?? index / Math.max(chapterCount, 1)
-    if (progress >= threshold) {
-      resolvedIndex = index
-    }
-  }
-  return resolvedIndex
-}
-
-function getTargetProgressForChapter(
-  chapterIndex: number,
-  chapterCount: number,
-): number {
-  const clampedIndex = clampValue(chapterIndex, 0, Math.max(0, chapterCount - 1))
-  return (
-    CHAPTER_TARGET_PROGRESS[clampedIndex]
-    ?? (clampedIndex + 0.5) / Math.max(chapterCount, 1)
-  )
-}
-
-function getRoadProgressForJourneyProgress(
-  progress: number,
-  chapters: DoodleJourneyChapter[],
-  geometry: ViewportGeometry,
-): number {
-  const clampedProgress = clampValue(progress, 0, 1)
-  if (chapters.length === 0) return clampedProgress
-  if (clampedProgress >= FINALE_PROGRESS_THRESHOLD) {
-    const lastChapter = chapters[chapters.length - 1]
-    const lastRoadProgress =
-      geometry.chapters[lastChapter.identifier].roadProgress
-    const finaleRatio =
-      (clampedProgress - FINALE_PROGRESS_THRESHOLD)
-      / (1 - FINALE_PROGRESS_THRESHOLD)
-    return lastRoadProgress + (1 - lastRoadProgress) * finaleRatio
-  }
-
-  let previousJourney = 0
-  let previousRoad = 0
-  for (let index = 0; index < chapters.length; index += 1) {
-    const targetJourney = getTargetProgressForChapter(index, chapters.length)
-    const targetRoad = geometry.chapters[chapters[index].identifier].roadProgress
-    if (clampedProgress <= targetJourney) {
-      const span = Math.max(targetJourney - previousJourney, 0.0001)
-      const localRatio = (clampedProgress - previousJourney) / span
-      return previousRoad + (targetRoad - previousRoad) * localRatio
-    }
-    previousJourney = targetJourney
-    previousRoad = targetRoad
-  }
-
-  const lastChapter = chapters[chapters.length - 1]
-  return geometry.chapters[lastChapter.identifier].roadProgress
-}
-
-function getMobilePanRatioForJourneyProgress(
-  progress: number,
-  chapters: DoodleJourneyChapter[],
-): number {
-  const clampedProgress = clampValue(progress, 0, 1)
-  if (chapters.length === 0) return 0
-  if (clampedProgress >= FINALE_PROGRESS_THRESHOLD) return 1
-
-  let previousJourney = 0
-  let previousPanRatio = 0
-  for (let index = 0; index < chapters.length; index += 1) {
-    const targetJourney = getTargetProgressForChapter(index, chapters.length)
-    const targetPanRatio = MOBILE_CHAPTER_PAN_RATIOS[chapters[index].identifier]
-    if (clampedProgress <= targetJourney) {
-      const span = Math.max(targetJourney - previousJourney, 0.0001)
-      const localRatio = (clampedProgress - previousJourney) / span
-      return previousPanRatio + (targetPanRatio - previousPanRatio) * localRatio
-    }
-    previousJourney = targetJourney
-    previousPanRatio = targetPanRatio
-  }
-
-  return 1
-}
+const subscribeToHydration = () => () => {}
+const getClientMountedSnapshot = () => true
+const getServerMountedSnapshot = () => false
 
 function getLightingState(
   chapterIndex: number,
@@ -455,6 +130,7 @@ export default function DoodleJourney({
   chapters,
   skipTargetIdentifier = "things-ive-built",
   initialActiveChapterIndex = 0,
+  initialProgress: explicitInitialProgress,
   disableScrollPinning = false,
 }: DoodleJourneyProps) {
   const uniqueIdentifier = useId().replace(/:/g, "")
@@ -471,32 +147,65 @@ export default function DoodleJourney({
   const autoPlayFrameReference = useRef<number | null>(null)
   const isPlayingReference = useRef(false)
 
-  const prefersReducedMotion = useReducedMotion()
+  const hasMounted = useSyncExternalStore(
+    subscribeToHydration,
+    getClientMountedSnapshot,
+    getServerMountedSnapshot,
+  )
+  const rawPrefersReducedMotion = useReducedMotion()
+  const prefersReducedMotion = hasMounted && Boolean(rawPrefersReducedMotion)
   const shouldPinScroll = !disableScrollPinning && !prefersReducedMotion
 
   const [isMobileViewport, setIsMobileViewport] = useState(false)
   const [isPlaying, setIsPlaying] = useState(false)
+  const [isStageVisible, setIsStageVisible] = useState(true)
+  const [rendererState, setRendererState] =
+    useState<JourneyRendererState>("webgl2")
 
   const clampedInitialIndex = clampValue(
     initialActiveChapterIndex,
     0,
     Math.max(0, chapters.length - 1),
   )
-  const initialProgress = prefersReducedMotion
+
+  const resolvedInitialProgress = prefersReducedMotion
     ? 1
-    : getTargetProgressForChapter(clampedInitialIndex, chapters.length)
+    : explicitInitialProgress !== undefined
+      ? clampValue(explicitInitialProgress, 0, 1)
+      : disableScrollPinning
+        ? getTargetProgressForChapter(clampedInitialIndex, chapters.length)
+        : 0
+
+  const initialChapterIndex =
+    explicitInitialProgress !== undefined
+      ? getChapterIndexForProgress(resolvedInitialProgress, chapters.length)
+      : clampedInitialIndex
+  const initialIsFinale =
+    resolvedInitialProgress >= FINALE_PROGRESS_THRESHOLD
+    && !prefersReducedMotion
+  const initialTwilightIntensity = prefersReducedMotion
+    ? 0
+    : getTwilightIntensityForProgress(resolvedInitialProgress)
+  const initialIsTwilightTheme =
+    initialTwilightIntensity >= TWILIGHT_THEME_THRESHOLD
+  const lastIsTwilightThemeReference = useRef(initialIsTwilightTheme)
+  const effectiveRendererState: JourneyRendererState = prefersReducedMotion
+    ? "svg-fallback"
+    : rendererState
 
   const [activeChapterIndex, setActiveChapterIndex] =
-    useState(clampedInitialIndex)
-  const [isFinale, setIsFinale] = useState(false)
+    useState(initialChapterIndex)
+  const [isFinale, setIsFinale] = useState(initialIsFinale)
+  const [isTwilightTheme, setIsTwilightTheme] = useState(initialIsTwilightTheme)
   const shouldShowFinale = isFinale || Boolean(prefersReducedMotion)
 
-  const journeyProgress = useMotionValue(initialProgress)
+  const journeyProgress = useMotionValue(resolvedInitialProgress)
+  const twilightOverlayOpacity = useMotionValue(initialTwilightIntensity)
   const rawRoadProgress = useMotionValue(
     prefersReducedMotion
       ? 1
       : getRoadProgressForJourneyProgress(
-          initialProgress,
+          resolvedInitialProgress,
           chapters,
           DESKTOP_GEOMETRY,
         ),
@@ -509,9 +218,68 @@ export default function DoodleJourney({
     ROAD_SPRING_CONFIG,
   )
 
+  const initialCameraPose = getCameraPoseForProgress(
+    resolvedInitialProgress,
+    chapters,
+    DESKTOP_GEOMETRY,
+  )
+  const initialCameraTranslation =
+    getCameraTranslationPercentages(initialCameraPose)
+
+  const rawCameraTranslateHorizontal = useMotionValue(
+    prefersReducedMotion ? 0 : initialCameraTranslation.horizontalPercent,
+  )
+  const rawCameraTranslateVertical = useMotionValue(
+    prefersReducedMotion ? 0 : initialCameraTranslation.verticalPercent,
+  )
+  const rawCameraScale = useMotionValue(
+    prefersReducedMotion ? 1 : initialCameraPose.zoom,
+  )
+  const rawCameraRotateX = useMotionValue(
+    prefersReducedMotion ? 0 : initialCameraPose.rotateAroundXDegrees,
+  )
+  const rawCameraRotateY = useMotionValue(
+    prefersReducedMotion ? 0 : initialCameraPose.rotateAroundYDegrees,
+  )
+
+  const smoothCameraTranslateHorizontal = useSpring(
+    rawCameraTranslateHorizontal,
+    CAMERA_SPRING_CONFIG,
+  )
+  const smoothCameraTranslateVertical = useSpring(
+    rawCameraTranslateVertical,
+    CAMERA_SPRING_CONFIG,
+  )
+  const smoothCameraScale = useSpring(rawCameraScale, CAMERA_SPRING_CONFIG)
+  const smoothCameraRotateX = useSpring(rawCameraRotateX, CAMERA_SPRING_CONFIG)
+  const smoothCameraRotateY = useSpring(rawCameraRotateY, CAMERA_SPRING_CONFIG)
+
+  const rawCompassHeadingDegrees = useMotionValue(0)
+  const smoothCompassHeadingDegrees = useSpring(
+    rawCompassHeadingDegrees,
+    COMPASS_SPRING_CONFIG,
+  )
+
+  const rawPointerNormalizedHorizontal = useMotionValue(0.5)
+  const rawPointerNormalizedVertical = useMotionValue(0.5)
+  const rawPointerStrength = useMotionValue(0)
+  const smoothPointerStrength = useSpring(
+    rawPointerStrength,
+    POINTER_SPRING_CONFIG,
+  )
+
   const sparkHorizontalPosition = useMotionValue(0)
   const sparkVerticalPosition = useMotionValue(0)
   const sparkOpacity = useMotionValue(prefersReducedMotion ? 0 : 1)
+
+  const pointerTiltXReference = useRef(0)
+  const pointerTiltYReference = useRef(0)
+  const cameraBaseRotateXReference = useRef(
+    prefersReducedMotion ? 0 : initialCameraPose.rotateAroundXDegrees,
+  )
+  const cameraBaseRotateYReference = useRef(
+    prefersReducedMotion ? 0 : initialCameraPose.rotateAroundYDegrees,
+  )
 
   const geometry = isMobileViewport ? MOBILE_GEOMETRY : DESKTOP_GEOMETRY
   const activeChapter = chapters[activeChapterIndex] ?? chapters[0]
@@ -524,22 +292,100 @@ export default function DoodleJourney({
     offset: ["start start", "end end"],
   })
 
-  const updateSparkCoordinates = useCallback(
+  const handleRendererStateChange = useCallback(
+    (nextState: JourneyRendererState) => {
+      setRendererState(nextState)
+    },
+    [],
+  )
+
+  const updateCameraPose = useCallback(
+    (progressValue: number, activeGeometry: ViewportGeometry) => {
+      if (prefersReducedMotion) {
+        rawCameraTranslateHorizontal.set(0)
+        rawCameraTranslateVertical.set(0)
+        rawCameraScale.set(1)
+        rawCameraRotateX.set(0)
+        rawCameraRotateY.set(0)
+        return
+      }
+      const cameraPose = getCameraPoseForProgress(
+        progressValue,
+        chapters,
+        activeGeometry,
+      )
+      cameraBaseRotateXReference.current = cameraPose.rotateAroundXDegrees
+      cameraBaseRotateYReference.current = cameraPose.rotateAroundYDegrees
+
+      if (isMobileViewport) {
+        rawCameraTranslateHorizontal.set(0)
+        rawCameraTranslateVertical.set(0)
+        rawCameraScale.set(cameraPose.zoom)
+        rawCameraRotateX.set(cameraPose.rotateAroundXDegrees)
+        rawCameraRotateY.set(cameraPose.rotateAroundYDegrees)
+        return
+      }
+
+      const translation = getCameraTranslationPercentages(cameraPose)
+      rawCameraTranslateHorizontal.set(translation.horizontalPercent)
+      rawCameraTranslateVertical.set(translation.verticalPercent)
+      rawCameraScale.set(cameraPose.zoom)
+      rawCameraRotateX.set(
+        cameraPose.rotateAroundXDegrees + pointerTiltXReference.current,
+      )
+      rawCameraRotateY.set(
+        cameraPose.rotateAroundYDegrees + pointerTiltYReference.current,
+      )
+    },
+    [
+      chapters,
+      isMobileViewport,
+      prefersReducedMotion,
+      rawCameraRotateX,
+      rawCameraRotateY,
+      rawCameraScale,
+      rawCameraTranslateHorizontal,
+      rawCameraTranslateVertical,
+    ],
+  )
+
+  const updateSparkAndCompass = useCallback(
     (progressValue: number) => {
       const pathElement = roadPathReference.current
       if (!pathElement) return
       const totalLength = pathElement.getTotalLength()
       if (!Number.isFinite(totalLength) || totalLength <= 0) return
       const clampedProgress = clampValue(progressValue, 0, 1)
-      const point = pathElement.getPointAtLength(clampedProgress * totalLength)
+      const currentDistance = clampedProgress * totalLength
+      const point = pathElement.getPointAtLength(currentDistance)
       sparkHorizontalPosition.set(point.x)
       sparkVerticalPosition.set(point.y)
+
+      const sampleStep = Math.min(8, totalLength * 0.01)
+      const previousPoint = pathElement.getPointAtLength(
+        Math.max(0, currentDistance - sampleStep),
+      )
+      const nextPoint = pathElement.getPointAtLength(
+        Math.min(totalLength, currentDistance + sampleStep),
+      )
+      const tangentDegrees =
+        (Math.atan2(
+          nextPoint.y - previousPoint.y,
+          nextPoint.x - previousPoint.x,
+        )
+          * 180)
+        / Math.PI
+      rawCompassHeadingDegrees.set(tangentDegrees + 90)
+
       const shouldShowSpark =
-        !prefersReducedMotion && clampedProgress > 0.008 && clampedProgress < 0.992
+        !prefersReducedMotion
+        && clampedProgress > 0.008
+        && clampedProgress < 0.992
       sparkOpacity.set(shouldShowSpark ? 1 : 0)
     },
     [
       prefersReducedMotion,
+      rawCompassHeadingDegrees,
       sparkHorizontalPosition,
       sparkOpacity,
       sparkVerticalPosition,
@@ -550,12 +396,26 @@ export default function DoodleJourney({
     (progressValue: number, activeGeometry: ViewportGeometry) => {
       const clampedProgress = clampValue(progressValue, 0, 1)
       journeyProgress.set(clampedProgress)
+
+      const nextTwilightIntensity = prefersReducedMotion
+        ? 0
+        : getTwilightIntensityForProgress(clampedProgress)
+      twilightOverlayOpacity.set(nextTwilightIntensity)
+      const nextIsTwilightTheme =
+        nextTwilightIntensity >= TWILIGHT_THEME_THRESHOLD
+      if (nextIsTwilightTheme !== lastIsTwilightThemeReference.current) {
+        lastIsTwilightThemeReference.current = nextIsTwilightTheme
+        setIsTwilightTheme(nextIsTwilightTheme)
+      }
+
       const nextRoadProgress = getRoadProgressForJourneyProgress(
         clampedProgress,
         chapters,
         activeGeometry,
       )
       rawRoadProgress.set(nextRoadProgress)
+      updateCameraPose(clampedProgress, activeGeometry)
+
       if (isMobileViewport && !prefersReducedMotion) {
         const panRatio = getMobilePanRatioForJourneyProgress(
           clampedProgress,
@@ -567,6 +427,7 @@ export default function DoodleJourney({
       } else {
         rawMobilePanVerticalOffset.set(0)
       }
+
       if (prefersReducedMotion) return
       const nextChapterIndex = getChapterIndexForProgress(
         clampedProgress,
@@ -582,6 +443,8 @@ export default function DoodleJourney({
       prefersReducedMotion,
       rawMobilePanVerticalOffset,
       rawRoadProgress,
+      twilightOverlayOpacity,
+      updateCameraPose,
     ],
   )
 
@@ -593,6 +456,13 @@ export default function DoodleJourney({
     isPlayingReference.current = false
     setIsPlaying(false)
   }, [])
+
+  useEffect(() => {
+    for (const chapter of chapters) {
+      const preloadImage = new window.Image()
+      preloadImage.src = chapter.imageUrl
+    }
+  }, [chapters])
 
   useEffect(() => {
     const mediaQueryList = window.matchMedia("(max-width: 767px)")
@@ -607,6 +477,30 @@ export default function DoodleJourney({
   }, [])
 
   useEffect(() => {
+    const sectionElement = sectionReference.current
+    if (!sectionElement || typeof IntersectionObserver === "undefined") return
+    const intersectionObserver = new IntersectionObserver(
+      (entries) => {
+        const firstEntry = entries[0]
+        if (!firstEntry) return
+        setIsStageVisible(firstEntry.isIntersecting)
+      },
+      { rootMargin: "120px 0px" },
+    )
+    intersectionObserver.observe(sectionElement)
+    return () => {
+      intersectionObserver.disconnect()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (prefersReducedMotion) {
+      twilightOverlayOpacity.set(0)
+      lastIsTwilightThemeReference.current = false
+    }
+  }, [prefersReducedMotion, twilightOverlayOpacity])
+
+  useEffect(() => {
     const nextGeometry = isMobileViewport ? MOBILE_GEOMETRY : DESKTOP_GEOMETRY
     const currentProgress = prefersReducedMotion ? 1 : journeyProgress.get()
     const nextRoadProgress = getRoadProgressForJourneyProgress(
@@ -615,7 +509,8 @@ export default function DoodleJourney({
       nextGeometry,
     )
     rawRoadProgress.set(nextRoadProgress)
-    updateSparkCoordinates(nextRoadProgress)
+    updateSparkAndCompass(nextRoadProgress)
+    updateCameraPose(currentProgress, nextGeometry)
     if (isMobileViewport && !prefersReducedMotion) {
       const panRatio = getMobilePanRatioForJourneyProgress(
         currentProgress,
@@ -634,7 +529,8 @@ export default function DoodleJourney({
     prefersReducedMotion,
     rawMobilePanVerticalOffset,
     rawRoadProgress,
-    updateSparkCoordinates,
+    updateCameraPose,
+    updateSparkAndCompass,
   ])
 
   useEffect(() => {
@@ -681,9 +577,9 @@ export default function DoodleJourney({
       sparkOpacity.set(0)
       return
     }
-    updateSparkCoordinates(smoothRoadProgress.get())
+    updateSparkAndCompass(smoothRoadProgress.get())
     const unsubscribe = smoothRoadProgress.on("change", (latestProgress) => {
-      updateSparkCoordinates(latestProgress)
+      updateSparkAndCompass(latestProgress)
     })
     return unsubscribe
   }, [
@@ -691,7 +587,7 @@ export default function DoodleJourney({
     rawRoadProgress,
     smoothRoadProgress,
     sparkOpacity,
-    updateSparkCoordinates,
+    updateSparkAndCompass,
   ])
 
   useEffect(() => {
@@ -705,27 +601,32 @@ export default function DoodleJourney({
 
   useEffect(() => {
     if (shouldPinScroll || prefersReducedMotion) return
-    const targetProgress = getTargetProgressForChapter(
-      clampedInitialIndex,
-      chapters.length,
-    )
+    const targetProgress =
+      explicitInitialProgress !== undefined
+        ? clampValue(explicitInitialProgress, 0, 1)
+        : getTargetProgressForChapter(clampedInitialIndex, chapters.length)
+    journeyProgress.set(targetProgress)
+    twilightOverlayOpacity.set(getTwilightIntensityForProgress(targetProgress))
     const nextRoadProgress = getRoadProgressForJourneyProgress(
       targetProgress,
       chapters,
       geometry,
     )
-    journeyProgress.set(targetProgress)
     rawRoadProgress.set(nextRoadProgress)
-    updateSparkCoordinates(nextRoadProgress)
+    updateCameraPose(targetProgress, geometry)
+    updateSparkAndCompass(nextRoadProgress)
   }, [
     chapters,
     clampedInitialIndex,
+    explicitInitialProgress,
     geometry,
     journeyProgress,
     prefersReducedMotion,
     rawRoadProgress,
     shouldPinScroll,
-    updateSparkCoordinates,
+    twilightOverlayOpacity,
+    updateCameraPose,
+    updateSparkAndCompass,
   ])
 
   useEffect(() => {
@@ -801,9 +702,11 @@ export default function DoodleJourney({
     }
     if (prefersReducedMotion) return
 
-    const startProgress =
+    const currentProgress =
       journeyProgress.get() >= 0.98 ? 0 : journeyProgress.get()
-    const remainingRatio = Math.max(1 - startProgress, 0.05)
+    const startElapsedRatio =
+      getDirectorCutElapsedRatioForProgress(currentProgress)
+    const remainingRatio = Math.max(1 - startElapsedRatio, 0.05)
     const durationMilliseconds =
       AUTO_PLAY_DURATION_MILLISECONDS * remainingRatio
     const startTimestamp = performance.now()
@@ -813,17 +716,20 @@ export default function DoodleJourney({
 
     const advanceFrame = (currentTimestamp: number) => {
       if (!isPlayingReference.current) return
-      const elapsedRatio = clampValue(
+      const elapsedFraction = clampValue(
         (currentTimestamp - startTimestamp) / durationMilliseconds,
         0,
         1,
       )
-      const nextProgress = startProgress + (1 - startProgress) * elapsedRatio
+      const directorElapsedRatio =
+        startElapsedRatio + (1 - startElapsedRatio) * elapsedFraction
+      const nextProgress =
+        getDirectorCutProgressForElapsedRatio(directorElapsedRatio)
       applyProgressState(nextProgress, geometry)
       if (shouldPinScroll) {
         scrollWindowToProgress(nextProgress)
       }
-      if (elapsedRatio < 1) {
+      if (elapsedFraction < 1) {
         autoPlayFrameReference.current =
           window.requestAnimationFrame(advanceFrame)
       } else {
@@ -843,6 +749,61 @@ export default function DoodleJourney({
     shouldPinScroll,
     stopAutoPlay,
   ])
+
+  const handleStagePointerMove = useCallback(
+    (pointerEvent: PointerEvent<HTMLDivElement>) => {
+      if (
+        prefersReducedMotion
+        || isMobileViewport
+        || pointerEvent.pointerType !== "mouse"
+      ) {
+        return
+      }
+      const boundingRectangle =
+        pointerEvent.currentTarget.getBoundingClientRect()
+      const normalizedHorizontal = clampValue(
+        (pointerEvent.clientX - boundingRectangle.left)
+          / Math.max(boundingRectangle.width, 1),
+        0,
+        1,
+      )
+      const normalizedVertical = clampValue(
+        (pointerEvent.clientY - boundingRectangle.top)
+          / Math.max(boundingRectangle.height, 1),
+        0,
+        1,
+      )
+      rawPointerNormalizedHorizontal.set(normalizedHorizontal)
+      rawPointerNormalizedVertical.set(normalizedVertical)
+      rawPointerStrength.set(1)
+
+      pointerTiltYReference.current = (normalizedHorizontal - 0.5) * 2.4
+      pointerTiltXReference.current = (0.5 - normalizedVertical) * 2.0
+      rawCameraRotateX.set(
+        cameraBaseRotateXReference.current + pointerTiltXReference.current,
+      )
+      rawCameraRotateY.set(
+        cameraBaseRotateYReference.current + pointerTiltYReference.current,
+      )
+    },
+    [
+      isMobileViewport,
+      prefersReducedMotion,
+      rawCameraRotateX,
+      rawCameraRotateY,
+      rawPointerNormalizedHorizontal,
+      rawPointerNormalizedVertical,
+      rawPointerStrength,
+    ],
+  )
+
+  const handleStagePointerLeave = useCallback(() => {
+    rawPointerStrength.set(0)
+    pointerTiltXReference.current = 0
+    pointerTiltYReference.current = 0
+    rawCameraRotateX.set(cameraBaseRotateXReference.current)
+    rawCameraRotateY.set(cameraBaseRotateYReference.current)
+  }, [rawCameraRotateX, rawCameraRotateY, rawPointerStrength])
 
   const handleSectionKeyDown = (keyboardEvent: KeyboardEvent<HTMLElement>) => {
     if (keyboardEvent.key === "ArrowRight") {
@@ -869,6 +830,9 @@ export default function DoodleJourney({
     : "md:left-6 md:right-auto"
 
   const isFinaleCardVisible = isFinale && !prefersReducedMotion
+  const displayedRomanNumeral = isFinaleCardVisible
+    ? "I–V"
+    : (activeChapterGeometry?.romanNumeral ?? "I")
   const displayedPeriodText = isFinaleCardVisible
     ? "2008–Present"
     : activeChapter?.periodLabel
@@ -900,81 +864,274 @@ export default function DoodleJourney({
     .with("cover", () => "object-cover")
     .exhaustive()
 
+  const shouldRenderSvgInkLayers =
+    effectiveRendererState === "svg-fallback" || Boolean(prefersReducedMotion)
+  const useDarkChrome = isTwilightTheme && !prefersReducedMotion
+
+  const cameraHorizontalPercent = useMotionValue("0%")
+  const cameraVerticalPercent = useMotionValue("0%")
+
+  useEffect(() => {
+    const unsubscribeHorizontal = smoothCameraTranslateHorizontal.on(
+      "change",
+      (latestValue) => {
+        cameraHorizontalPercent.set(`${latestValue.toFixed(3)}%`)
+      },
+    )
+    const unsubscribeVertical = smoothCameraTranslateVertical.on(
+      "change",
+      (latestValue) => {
+        cameraVerticalPercent.set(`${latestValue.toFixed(3)}%`)
+      },
+    )
+    cameraHorizontalPercent.set(
+      `${smoothCameraTranslateHorizontal.get().toFixed(3)}%`,
+    )
+    cameraVerticalPercent.set(
+      `${smoothCameraTranslateVertical.get().toFixed(3)}%`,
+    )
+    return () => {
+      unsubscribeHorizontal()
+      unsubscribeVertical()
+    }
+  }, [
+    cameraHorizontalPercent,
+    cameraVerticalPercent,
+    smoothCameraTranslateHorizontal,
+    smoothCameraTranslateVertical,
+  ])
+
   return (
     <section
       id="journey"
       ref={sectionReference}
       aria-labelledby="journey-heading"
+      data-journey-renderer={effectiveRendererState}
       onKeyDown={handleSectionKeyDown}
       className={clsx(
         "relative w-full border-t border-[#122033]/10",
-        shouldPinScroll ? "min-h-[460dvh]" : "min-h-dvh",
+        shouldPinScroll ? "min-h-[540dvh]" : "min-h-dvh",
       )}
     >
       <div
         className="sticky top-0 flex h-dvh w-full flex-col justify-between overflow-hidden"
         style={{ background: STUDIO_PAPER_BACKGROUND }}
       >
+        <motion.div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-0"
+          style={{
+            background: STARLIGHT_TWILIGHT_BACKGROUND,
+            opacity: twilightOverlayOpacity,
+          }}
+        />
+
+        <motion.div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 z-20 hidden h-20 bg-linear-to-b from-[#071223]/75 to-transparent md:block"
+          style={{ opacity: twilightOverlayOpacity }}
+        />
+        <motion.div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-20 hidden h-24 bg-linear-to-t from-[#071223]/78 to-transparent md:block"
+          style={{ opacity: twilightOverlayOpacity }}
+        />
+
         <div className="pointer-events-none relative z-30 flex w-full items-center justify-between px-4 pt-4 sm:px-8 sm:pt-6">
           <h2
             id="journey-heading"
-            className="pointer-events-auto font-display text-lg font-bold tracking-[-0.02em] text-[#122033] sm:text-xl"
+            className={clsx(
+              "pointer-events-auto font-display text-lg font-bold tracking-[-0.02em] transition-colors duration-150 sm:text-xl",
+              useDarkChrome ? "text-[#f4f8fc]" : "text-[#122033]",
+            )}
           >
             The Journey
           </h2>
 
-          <a
-            href={`#${skipTargetIdentifier}`}
-            className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-[#122033]/14 bg-[#fffdf8]/94 px-3.5 py-1.5 text-xs font-semibold text-[#122033] backdrop-blur-sm transition-colors hover:border-[#d94b2b]/45 hover:text-[#b5381d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b] focus-visible:ring-offset-2 focus-visible:ring-offset-[#fffaf2]"
+          <div className="pointer-events-auto flex items-center gap-3">
+            <a
+              href={`#${skipTargetIdentifier}`}
+              className={clsx(
+                "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold backdrop-blur-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2",
+                useDarkChrome
+                  ? "border-[#93c5fd]/28 bg-[#0c1d35]/86 text-[#eef5fc] hover:border-[#f6cf78]/65 hover:text-[#fde6a8] focus-visible:ring-[#f6cf78] focus-visible:ring-offset-[#0c1d35]"
+                  : "border-[#122033]/14 bg-[#fffdf8]/94 text-[#122033] hover:border-[#d94b2b]/45 hover:text-[#b5381d] focus-visible:ring-[#d94b2b] focus-visible:ring-offset-[#fffaf2]",
+              )}
+            >
+              <span>Skip to work</span>
+              <ArrowDownRight
+                className="size-3.5"
+                aria-hidden="true"
+              />
+            </a>
+          </div>
+        </div>
+
+        <div
+          aria-hidden="true"
+          className={clsx(
+            "pointer-events-none absolute top-20 right-7 z-30 hidden size-12 items-center justify-center rounded-full border backdrop-blur-xs transition-colors duration-150 md:flex",
+            useDarkChrome
+              ? "border-[#93c5fd]/26 bg-[#0b1b32]/65 text-[#d6e9ff]"
+              : "border-[#122033]/14 bg-[#fffdf8]/75 text-[#344a63]",
+          )}
+        >
+          <motion.svg
+            viewBox="0 0 48 48"
+            className="size-10"
+            style={
+              prefersReducedMotion
+                ? undefined
+                : { rotate: smoothCompassHeadingDegrees }
+            }
           >
-            <span>Skip to work</span>
-            <ArrowDownRight className="size-3.5" aria-hidden="true" />
-          </a>
+            <circle
+              cx="24"
+              cy="24"
+              r="19"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1"
+              opacity="0.4"
+            />
+            <line
+              x1="24"
+              y1="3"
+              x2="24"
+              y2="9"
+              stroke="currentColor"
+              strokeWidth="1.2"
+              opacity="0.65"
+            />
+            <line
+              x1="24"
+              y1="39"
+              x2="24"
+              y2="45"
+              stroke="currentColor"
+              strokeWidth="1.2"
+              opacity="0.45"
+            />
+            <line
+              x1="3"
+              y1="24"
+              x2="9"
+              y2="24"
+              stroke="currentColor"
+              strokeWidth="1.2"
+              opacity="0.45"
+            />
+            <line
+              x1="39"
+              y1="24"
+              x2="45"
+              y2="24"
+              stroke="currentColor"
+              strokeWidth="1.2"
+              opacity="0.45"
+            />
+            <polygon
+              points="24,7 27.2,24 24,20.5 20.8,24"
+              fill={useDarkChrome ? "#f6cf78" : "#d94b2b"}
+            />
+            <polygon
+              points="24,41 26.8,24 24,27.5 21.2,24"
+              fill="currentColor"
+              opacity="0.42"
+            />
+            <circle
+              cx="24"
+              cy="24"
+              r="2.2"
+              fill={useDarkChrome ? "#fff8dc" : "#122033"}
+            />
+          </motion.svg>
         </div>
 
         <div
           ref={mobileViewportReference}
           className={clsx(
-            "relative z-10 flex min-h-0 flex-1 justify-center",
+            "relative z-10 flex min-h-0 flex-1 justify-center overflow-hidden",
             isMobileViewport
               ? prefersReducedMotion
                 ? "w-full items-start overflow-y-auto px-0.5 py-0.5"
                 : "w-full items-start overflow-hidden px-0.5 py-0.5"
               : "items-center px-3 py-1.5 sm:px-6 sm:py-3",
           )}
+          style={{ perspective: "1400px" }}
         >
           {isMobileViewport && !prefersReducedMotion && (
             <>
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 top-0 z-20 h-5 bg-linear-to-b from-[#fffaf2] to-transparent"
+                className={clsx(
+                  "pointer-events-none absolute inset-x-0 top-0 z-20 h-6 bg-linear-to-b to-transparent transition-colors duration-500",
+                  useDarkChrome ? "from-[#0c1d35]" : "from-[#fffaf2]",
+                )}
               />
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-7 bg-linear-to-t from-[#fffaf2] to-transparent"
+                className={clsx(
+                  "pointer-events-none absolute inset-x-0 bottom-0 z-20 h-8 bg-linear-to-t to-transparent transition-colors duration-500",
+                  useDarkChrome ? "from-[#0c1d35]" : "from-[#fffaf2]",
+                )}
               />
             </>
           )}
 
           <motion.div
             ref={mobileCanvasReference}
+            onPointerMove={
+              prefersReducedMotion ? undefined : handleStagePointerMove
+            }
+            onPointerLeave={
+              prefersReducedMotion ? undefined : handleStagePointerLeave
+            }
             style={
               isMobileViewport && !prefersReducedMotion
-                ? { y: smoothMobilePanVerticalOffset }
-                : undefined
+                ? {
+                    y: smoothMobilePanVerticalOffset,
+                    scale: smoothCameraScale,
+                    rotateX: smoothCameraRotateX,
+                    rotateY: smoothCameraRotateY,
+                  }
+                : !prefersReducedMotion
+                  ? {
+                      x: cameraHorizontalPercent,
+                      y: cameraVerticalPercent,
+                      scale: smoothCameraScale,
+                      rotateX: smoothCameraRotateX,
+                      rotateY: smoothCameraRotateY,
+                      transformStyle: "preserve-3d",
+                    }
+                  : undefined
             }
             className={clsx(
-              "relative",
+              "relative will-change-transform",
               isMobileViewport
                 ? "aspect-[941/1672] w-full max-w-md shrink-0"
                 : "aspect-[1672/941] h-full max-h-full max-w-full",
             )}
           >
+            <StarlightJourneyCanvas
+              geometry={geometry}
+              chapters={chapters}
+              journeyProgress={journeyProgress}
+              sparkHorizontalPosition={sparkHorizontalPosition}
+              sparkVerticalPosition={sparkVerticalPosition}
+              pointerNormalizedHorizontal={rawPointerNormalizedHorizontal}
+              pointerNormalizedVertical={rawPointerNormalizedVertical}
+              pointerStrength={smoothPointerStrength}
+              isStageVisible={isStageVisible}
+              prefersReducedMotion={Boolean(prefersReducedMotion)}
+              onRendererStateChange={handleRendererStateChange}
+            />
+
             <svg
               viewBox={`0 0 ${geometry.canvasWidth} ${geometry.canvasHeight}`}
-              className="block size-full"
+              className="pointer-events-none relative z-10 block size-full"
               role="img"
-              aria-label="Illustrated career timeline from 2008 to present drawn in studio ink on warm paper with a terracotta-gold trail highlighting each milestone"
+              aria-label="Illustrated career timeline from 2008 to present drawn with luminous starlight blueprint lines and a glowing road trail highlighting each milestone"
             >
               <defs>
                 <filter
@@ -991,12 +1148,15 @@ export default function DoodleJourney({
 
                 <filter
                   id={trailGlowFilterIdentifier}
-                  x="-20%"
-                  y="-20%"
-                  width="140%"
-                  height="140%"
+                  x="-25%"
+                  y="-25%"
+                  width="150%"
+                  height="150%"
                 >
-                  <feGaussianBlur stdDeviation="4" result="blurredTrail" />
+                  <feGaussianBlur
+                    stdDeviation="5"
+                    result="blurredTrail"
+                  />
                   <feMerge>
                     <feMergeNode in="blurredTrail" />
                     <feMergeNode in="SourceGraphic" />
@@ -1010,18 +1170,73 @@ export default function DoodleJourney({
                   x2="100%"
                   y2="100%"
                 >
-                  <stop offset="0%" stopColor="#e6a234" />
-                  <stop offset="52%" stopColor="#d94b2b" />
-                  <stop offset="100%" stopColor="#b5381d" />
+                  <stop
+                    offset="0%"
+                    stopColor={useDarkChrome ? "#6cc8ff" : "#e6a234"}
+                  />
+                  <stop
+                    offset="54%"
+                    stopColor={useDarkChrome ? "#f6cf78" : "#d94b2b"}
+                  />
+                  <stop
+                    offset="100%"
+                    stopColor={useDarkChrome ? "#fff7d6" : "#b5381d"}
+                  />
                 </linearGradient>
 
-                <mask id={maskIdentifier}>
-                  <rect
-                    width={geometry.canvasWidth}
-                    height={geometry.canvasHeight}
-                    fill="#000000"
-                  />
-                  <g filter={`url(#${blurFilterIdentifier})`}>
+                {shouldRenderSvgInkLayers && (
+                  <mask id={maskIdentifier}>
+                    <rect
+                      width={geometry.canvasWidth}
+                      height={geometry.canvasHeight}
+                      fill="#000000"
+                    />
+                    <g filter={`url(#${blurFilterIdentifier})`}>
+                      {chapters.map((chapter, chapterIndex) => {
+                        const chapterGeometry =
+                          geometry.chapters[chapter.identifier]
+                        const lightingState = getLightingState(
+                          chapterIndex,
+                          activeChapterIndex,
+                          shouldShowFinale,
+                        )
+                        const targetOpacity =
+                          getMaskOpacityForLightingState(lightingState)
+
+                        return (
+                          <motion.g
+                            key={chapter.identifier}
+                            initial={false}
+                            animate={{ opacity: targetOpacity }}
+                            transition={{
+                              duration: prefersReducedMotion ? 0 : 0.55,
+                              ease: CINEMATIC_EASE,
+                            }}
+                          >
+                            {chapterGeometry.maskEllipses.map((ellipse) => (
+                              <ellipse
+                                key={`${chapter.identifier}-${ellipse.horizontalCenter}-${ellipse.verticalCenter}`}
+                                cx={ellipse.horizontalCenter}
+                                cy={ellipse.verticalCenter}
+                                rx={ellipse.horizontalRadius}
+                                ry={ellipse.verticalRadius}
+                                fill="#ffffff"
+                              />
+                            ))}
+                          </motion.g>
+                        )
+                      })}
+                    </g>
+                  </mask>
+                )}
+              </defs>
+
+              {shouldRenderSvgInkLayers && (
+                <>
+                  <g
+                    filter={`url(#${blurFilterIdentifier})`}
+                    style={{ pointerEvents: "none" }}
+                  >
                     {chapters.map((chapter, chapterIndex) => {
                       const chapterGeometry =
                         geometry.chapters[chapter.identifier]
@@ -1031,11 +1246,11 @@ export default function DoodleJourney({
                         shouldShowFinale,
                       )
                       const targetOpacity =
-                        getMaskOpacityForLightingState(lightingState)
+                        getWatercolorOpacityForLightingState(lightingState)
 
                       return (
                         <motion.g
-                          key={chapter.identifier}
+                          key={`wash-${chapter.identifier}`}
                           initial={false}
                           animate={{ opacity: targetOpacity }}
                           transition={{
@@ -1043,88 +1258,45 @@ export default function DoodleJourney({
                             ease: CINEMATIC_EASE,
                           }}
                         >
-                          {chapterGeometry.maskEllipses.map(
-                            (ellipse, ellipseIndex) => (
-                              <ellipse
-                                key={`${chapter.identifier}-${ellipseIndex}`}
-                                cx={ellipse.horizontalCenter}
-                                cy={ellipse.verticalCenter}
-                                rx={ellipse.horizontalRadius}
-                                ry={ellipse.verticalRadius}
-                                fill="#ffffff"
-                              />
-                            ),
-                          )}
+                          {chapterGeometry.maskEllipses.map((ellipse) => (
+                            <ellipse
+                              key={`wash-${chapter.identifier}-${ellipse.horizontalCenter}-${ellipse.verticalCenter}`}
+                              cx={ellipse.horizontalCenter}
+                              cy={ellipse.verticalCenter}
+                              rx={ellipse.horizontalRadius}
+                              ry={ellipse.verticalRadius}
+                              fill="#fad498"
+                            />
+                          ))}
                         </motion.g>
                       )
                     })}
                   </g>
-                </mask>
-              </defs>
 
-              {/* Layer 1: Warm apricot-gold watercolor wash behind active ink */}
-              <g
-                filter={`url(#${blurFilterIdentifier})`}
-                style={{ pointerEvents: "none" }}
-              >
-                {chapters.map((chapter, chapterIndex) => {
-                  const chapterGeometry = geometry.chapters[chapter.identifier]
-                  const lightingState = getLightingState(
-                    chapterIndex,
-                    activeChapterIndex,
-                    shouldShowFinale,
-                  )
-                  const targetOpacity =
-                    getWatercolorOpacityForLightingState(lightingState)
+                  <image
+                    href={geometry.imageHref}
+                    width={geometry.canvasWidth}
+                    height={geometry.canvasHeight}
+                    opacity={0.14}
+                  />
 
-                  return (
-                    <motion.g
-                      key={`wash-${chapter.identifier}`}
-                      initial={false}
-                      animate={{ opacity: targetOpacity }}
-                      transition={{
-                        duration: prefersReducedMotion ? 0 : 0.55,
-                        ease: CINEMATIC_EASE,
-                      }}
-                    >
-                      {chapterGeometry.maskEllipses.map(
-                        (ellipse, ellipseIndex) => (
-                          <ellipse
-                            key={`wash-${chapter.identifier}-${ellipseIndex}`}
-                            cx={ellipse.horizontalCenter}
-                            cy={ellipse.verticalCenter}
-                            rx={ellipse.horizontalRadius}
-                            ry={ellipse.verticalRadius}
-                            fill="#fad498"
-                          />
-                        ),
-                      )}
-                    </motion.g>
-                  )
-                })}
-              </g>
+                  <image
+                    href={geometry.imageHref}
+                    width={geometry.canvasWidth}
+                    height={geometry.canvasHeight}
+                    mask={`url(#${maskIdentifier})`}
+                  />
+                </>
+              )}
 
-              {/* Layer 2: Dormant architectural pencil sketch */}
-              <image
-                href={geometry.imageHref}
-                width={geometry.canvasWidth}
-                height={geometry.canvasHeight}
-                opacity={0.14}
-              />
-
-              {/* Layer 3: Illuminated deep studio ink revealed by feathered mask */}
-              <image
-                href={geometry.imageHref}
-                width={geometry.canvasWidth}
-                height={geometry.canvasHeight}
-                mask={`url(#${maskIdentifier})`}
-              />
-
-              {/* Layer 4: Terracotta-gold brushstroke road trail */}
               <path
                 d={geometry.roadPathData}
                 fill="none"
-                stroke="rgba(18, 32, 51, 0.14)"
+                stroke={
+                  useDarkChrome
+                    ? "rgba(154, 199, 245, 0.22)"
+                    : "rgba(18, 32, 51, 0.14)"
+                }
                 strokeWidth={geometry.roadCoreWidth}
                 strokeDasharray="8 12"
                 strokeLinecap="round"
@@ -1142,20 +1314,20 @@ export default function DoodleJourney({
                 filter={`url(#${trailGlowFilterIdentifier})`}
                 style={{
                   pathLength: prefersReducedMotion ? 1 : smoothRoadProgress,
-                  opacity: 0.9,
+                  opacity: useDarkChrome ? 0.92 : 0.88,
                 }}
               />
 
               <motion.path
                 d={geometry.roadPathData}
                 fill="none"
-                stroke="#fffaf2"
+                stroke={useDarkChrome ? "#fffdf4" : "#fffaf2"}
                 strokeWidth={geometry.roadCoreWidth}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 style={{
                   pathLength: prefersReducedMotion ? 1 : smoothRoadProgress,
-                  opacity: 0.85,
+                  opacity: 0.92,
                 }}
               />
 
@@ -1168,22 +1340,28 @@ export default function DoodleJourney({
                 <motion.circle
                   cx={sparkHorizontalPosition}
                   cy={sparkVerticalPosition}
-                  r={geometry.beaconRadius * 1.9}
-                  fill="#e6a234"
-                  opacity={0.38}
+                  r={geometry.beaconRadius * 2.5}
+                  fill={useDarkChrome ? "#6cc8ff" : "#e6a234"}
+                  opacity={useDarkChrome ? 0.28 : 0.3}
                 />
                 <motion.circle
                   cx={sparkHorizontalPosition}
                   cy={sparkVerticalPosition}
-                  r={geometry.beaconRadius * 0.9}
-                  fill="#d94b2b"
-                  stroke="#fffaf2"
-                  strokeWidth={2.5}
+                  r={geometry.beaconRadius * 1.45}
+                  fill="#f6cf78"
+                  opacity={0.58}
+                />
+                <motion.circle
+                  cx={sparkHorizontalPosition}
+                  cy={sparkVerticalPosition}
+                  r={geometry.beaconRadius * 0.78}
+                  fill={useDarkChrome ? "#fffdf4" : "#d94b2b"}
+                  stroke={useDarkChrome ? "#6cc8ff" : "#fffaf2"}
+                  strokeWidth={2.2}
                 />
               </motion.g>
             </svg>
 
-            {/* Layer 5: Interactive signpost beacons */}
             {chapters.map((chapter, chapterIndex) => {
               const chapterGeometry = geometry.chapters[chapter.identifier]
               const lightingState = getLightingState(
@@ -1192,11 +1370,17 @@ export default function DoodleJourney({
                 shouldShowFinale,
               )
               const leftPercentage =
-                (chapterGeometry.beacon.horizontalPosition / geometry.canvasWidth)
+                (chapterGeometry.beacon.horizontalPosition
+                  / geometry.canvasWidth)
                 * 100
               const topPercentage =
-                (chapterGeometry.beacon.verticalPosition / geometry.canvasHeight)
+                (chapterGeometry.beacon.verticalPosition
+                  / geometry.canvasHeight)
                 * 100
+              const isActiveBeacon =
+                lightingState === "active"
+                || (lightingState === "finale"
+                  && chapterIndex === activeChapterIndex)
 
               return (
                 <button
@@ -1205,35 +1389,72 @@ export default function DoodleJourney({
                   onClick={() => selectChapter(chapterIndex)}
                   aria-label={`Jump to ${chapter.periodLabel}: ${chapter.title}`}
                   aria-pressed={chapterIndex === activeChapterIndex}
-                  className="no-bounce group absolute z-20 flex size-8 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b] focus-visible:ring-offset-2 focus-visible:ring-offset-[#fffaf2]"
+                  className={clsx(
+                    "no-bounce group absolute z-20 flex size-8 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2",
+                    useDarkChrome
+                      ? "focus-visible:ring-[#f6cf78] focus-visible:ring-offset-[#0c1d35]"
+                      : "focus-visible:ring-[#d94b2b] focus-visible:ring-offset-[#fffaf2]",
+                  )}
                   style={{
                     left: `${leftPercentage}%`,
                     top: `${topPercentage}%`,
                   }}
                 >
+                  {isActiveBeacon && !prefersReducedMotion && (
+                    <span
+                      aria-hidden="true"
+                      className={clsx(
+                        "starlight-beacon-ripple pointer-events-none absolute size-4 rounded-full border",
+                        useDarkChrome
+                          ? "border-[#fde6a8]"
+                          : "border-[#d94b2b]/80",
+                      )}
+                    />
+                  )}
                   <span
                     className={clsx(
                       "block rounded-full border-2 transition-transform duration-200 ease-out group-hover:scale-125",
-                      match(lightingState)
-                        .with(
-                          "active",
-                          () =>
-                            "size-4 border-[#fffdf8] bg-[#d94b2b] ring-4 ring-[#e6a234]/45",
-                        )
-                        .with("finale", () =>
-                          chapterIndex === activeChapterIndex
-                            ? "size-4 border-[#fffdf8] bg-[#d94b2b] ring-4 ring-[#e6a234]/45"
-                            : "size-3 border-[#fffdf8] bg-[#e6a234]",
-                        )
-                        .with(
-                          "visited",
-                          () => "size-3 border-[#fffdf8] bg-[#e6a234]",
-                        )
-                        .with(
-                          "upcoming",
-                          () => "size-2.5 border-[#fffdf8] bg-[#122033]/24",
-                        )
-                        .exhaustive(),
+                      useDarkChrome
+                        ? match(lightingState)
+                            .with(
+                              "active",
+                              () =>
+                                "size-4 border-[#6cc8ff] bg-[#fffdf2] ring-4 ring-[#f6cf78]/40",
+                            )
+                            .with("finale", () =>
+                              chapterIndex === activeChapterIndex
+                                ? "size-4 border-[#6cc8ff] bg-[#fffdf2] ring-4 ring-[#f6cf78]/40"
+                                : "size-3 border-[#fff8dc] bg-[#f6cf78]",
+                            )
+                            .with(
+                              "visited",
+                              () => "size-3 border-[#e2f2ff] bg-[#6cc8ff]",
+                            )
+                            .with(
+                              "upcoming",
+                              () => "size-2.5 border-[#93c5fd]/45 bg-[#1a3456]",
+                            )
+                            .exhaustive()
+                        : match(lightingState)
+                            .with(
+                              "active",
+                              () =>
+                                "size-4 border-[#fffdf8] bg-[#d94b2b] ring-4 ring-[#e6a234]/45",
+                            )
+                            .with("finale", () =>
+                              chapterIndex === activeChapterIndex
+                                ? "size-4 border-[#fffdf8] bg-[#d94b2b] ring-4 ring-[#e6a234]/45"
+                                : "size-3 border-[#fffdf8] bg-[#e6a234]",
+                            )
+                            .with(
+                              "visited",
+                              () => "size-3 border-[#fffdf8] bg-[#e6a234]",
+                            )
+                            .with(
+                              "upcoming",
+                              () => "size-2.5 border-[#fffdf8] bg-[#122033]/24",
+                            )
+                            .exhaustive(),
                     )}
                   />
                 </button>
@@ -1242,92 +1463,142 @@ export default function DoodleJourney({
           </motion.div>
         </div>
 
-        <AnimatePresence mode="wait">
-          {activeChapter && (
-            <motion.aside
-              key={isFinaleCardVisible ? "finale" : activeChapter.identifier}
-              aria-live="polite"
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={prefersReducedMotion ? undefined : { opacity: 0, y: -8 }}
-              transition={{ duration: 0.34, ease: CINEMATIC_EASE }}
+        {activeChapter && (
+          <motion.aside
+            key={isFinaleCardVisible ? "finale" : activeChapter.identifier}
+            aria-live="polite"
+            initial={prefersReducedMotion ? false : { opacity: 0.45, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.24, ease: CINEMATIC_EASE }}
+            className={clsx(
+              "z-30 mx-2.5 mb-1.5 flex items-stretch overflow-hidden rounded-2xl border backdrop-blur-md transition-colors duration-150 md:absolute md:bottom-20 md:mx-0 md:mb-0 md:w-132",
+              useDarkChrome
+                ? "border-[#93c5fd]/26 bg-[#0c1d35]/90"
+                : "border-[#122033]/14 bg-[#fffdf8]/95",
+              captionAlignmentClasses,
+            )}
+          >
+            <div
               className={clsx(
-                "z-30 mx-2.5 mb-1.5 flex items-stretch overflow-hidden rounded-2xl border border-[#122033]/12 bg-[#fffdf8]/96 backdrop-blur-md md:absolute md:bottom-20 md:mx-0 md:mb-0 md:w-132",
-                captionAlignmentClasses,
+                "relative w-24 shrink-0 overflow-hidden border-r md:w-44",
+                useDarkChrome
+                  ? "border-[#93c5fd]/18 bg-linear-to-b from-[#173257] to-[#0e223d]"
+                  : "border-[#122033]/8 bg-linear-to-b from-[#fbf1e1] to-[#f4e4cb]",
               )}
             >
-              <div className="relative w-24 shrink-0 overflow-hidden border-r border-[#122033]/8 bg-linear-to-b from-[#fbf1e1] to-[#f4e4cb] md:w-44">
-                <Image
-                  src={displayedImageUrl}
-                  alt={displayedImageAlt}
-                  fill
-                  sizes="(max-width: 767px) 96px, 176px"
-                  className={mediaImageClasses}
-                />
+              <Image
+                src={displayedImageUrl}
+                alt={displayedImageAlt}
+                fill
+                loading="eager"
+                sizes="(max-width: 767px) 96px, 176px"
+                className={mediaImageClasses}
+              />
+            </div>
+
+            <div className="flex min-w-0 flex-1 flex-col justify-between p-2.5 md:p-4">
+              <div>
+                <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                  <h3
+                    className={clsx(
+                      "font-display text-base font-bold tracking-[-0.02em] md:text-lg",
+                      useDarkChrome
+                        ? "starlight-inscribe-title text-[#fdfbf4]"
+                        : "text-[#122033]",
+                    )}
+                  >
+                    {displayedTitle}
+                  </h3>
+                  <span
+                    className={clsx(
+                      "shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold tabular-nums",
+                      useDarkChrome
+                        ? "border-[#f6cf78]/35 bg-[#e6a234]/16 text-[#fde6a8]"
+                        : "border-[#d94b2b]/22 bg-[#d94b2b]/10 text-[#b5381d]",
+                    )}
+                  >
+                    <span className="font-inscription font-semibold">
+                      {displayedRomanNumeral}
+                    </span>{" "}
+                    · {displayedPeriodText}
+                  </span>
+                </div>
+                <p
+                  className={clsx(
+                    "mt-1.5 text-pretty text-xs leading-5 md:text-[13px] md:leading-5",
+                    useDarkChrome ? "text-[#c8ddf5]" : "text-[#344a63]",
+                  )}
+                >
+                  {displayedSummary}
+                </p>
               </div>
 
-              <div className="flex min-w-0 flex-1 flex-col justify-between p-2.5 md:p-4">
-                <div>
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-                    <h3 className="font-display text-base font-bold tracking-[-0.02em] text-[#122033] md:text-lg">
-                      {displayedTitle}
-                    </h3>
-                    <span className="shrink-0 rounded-full border border-[#d94b2b]/22 bg-[#d94b2b]/10 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-[#b5381d]">
-                      {displayedPeriodText}
-                    </span>
-                  </div>
-                  <p className="mt-1.5 text-pretty text-xs leading-5 text-[#344a63] md:text-[13px] md:leading-5">
-                    {displayedSummary}
-                  </p>
-                </div>
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                <ul className="flex flex-wrap gap-1.5">
+                  {displayedHighlights.map((highlight) => (
+                    <li
+                      key={highlight}
+                      className={clsx(
+                        "rounded-full border px-2 py-0.5 text-[10px] font-medium md:text-[11px]",
+                        useDarkChrome
+                          ? "border-[#93c5fd]/20 bg-[#163052]/85 text-[#d8e9fa]"
+                          : "border-[#122033]/10 bg-[#f6eee0] text-[#243952]",
+                      )}
+                    >
+                      {highlight}
+                    </li>
+                  ))}
+                </ul>
 
-                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <ul className="flex flex-wrap gap-1.5">
-                    {displayedHighlights.map((highlight) => (
-                      <li
-                        key={highlight}
-                        className="rounded-full border border-[#122033]/10 bg-[#f6eee0] px-2 py-0.5 text-[10px] font-medium text-[#243952] md:text-[11px]"
-                      >
-                        {highlight}
-                      </li>
-                    ))}
-                  </ul>
-
-                  {displayedActionLink &&
-                    (displayedActionLink.href.startsWith("#") ? (
-                      <a
-                        href={displayedActionLink.href}
-                        className="inline-flex shrink-0 items-center gap-1 rounded text-xs font-semibold text-[#b5381d] underline-offset-4 transition-colors hover:text-[#122033] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b]"
-                      >
-                        <span>{displayedActionLink.label}</span>
-                        <ArrowDownRight
-                          className="size-3.5"
-                          aria-hidden="true"
-                        />
-                      </a>
-                    ) : (
-                      <Link
-                        href={displayedActionLink.href}
-                        className="inline-flex shrink-0 items-center gap-1 rounded text-xs font-semibold text-[#b5381d] underline-offset-4 transition-colors hover:text-[#122033] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b]"
-                      >
-                        <span>{displayedActionLink.label}</span>
-                        <ArrowUpRight
-                          className="size-3.5"
-                          aria-hidden="true"
-                        />
-                      </Link>
-                    ))}
-                </div>
+                {displayedActionLink
+                  && (displayedActionLink.href.startsWith("#") ? (
+                    <a
+                      href={displayedActionLink.href}
+                      className={clsx(
+                        "inline-flex shrink-0 items-center gap-1 rounded text-xs font-semibold underline-offset-4 transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2",
+                        useDarkChrome
+                          ? "text-[#ffd985] hover:text-[#ffffff] focus-visible:ring-[#f6cf78]"
+                          : "text-[#b5381d] hover:text-[#122033] focus-visible:ring-[#d94b2b]",
+                      )}
+                    >
+                      <span>{displayedActionLink.label}</span>
+                      <ArrowDownRight
+                        className="size-3.5"
+                        aria-hidden="true"
+                      />
+                    </a>
+                  ) : (
+                    <Link
+                      href={displayedActionLink.href}
+                      className={clsx(
+                        "inline-flex shrink-0 items-center gap-1 rounded text-xs font-semibold underline-offset-4 transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2",
+                        useDarkChrome
+                          ? "text-[#ffd985] hover:text-[#ffffff] focus-visible:ring-[#f6cf78]"
+                          : "text-[#b5381d] hover:text-[#122033] focus-visible:ring-[#d94b2b]",
+                      )}
+                    >
+                      <span>{displayedActionLink.label}</span>
+                      <ArrowUpRight
+                        className="size-3.5"
+                        aria-hidden="true"
+                      />
+                    </Link>
+                  ))}
               </div>
-            </motion.aside>
-          )}
-        </AnimatePresence>
+            </div>
+          </motion.aside>
+        )}
 
         <div className="relative z-30 flex justify-center px-3 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:pb-5">
           <div
             role="toolbar"
             aria-label="Journey timeline controls"
-            className="flex max-w-full items-center gap-1 rounded-full border border-[#122033]/14 bg-[#fffdf8]/95 p-1.5 backdrop-blur-md"
+            className={clsx(
+              "flex max-w-full items-center gap-1 rounded-full border p-1.5 backdrop-blur-md transition-colors duration-150",
+              useDarkChrome
+                ? "border-[#93c5fd]/24 bg-[#0c1d35]/88"
+                : "border-[#122033]/14 bg-[#fffdf8]/95",
+            )}
           >
             {!prefersReducedMotion && (
               <button
@@ -1339,10 +1610,18 @@ export default function DoodleJourney({
                     : "Play journey animation"
                 }
                 aria-pressed={isPlaying}
-                className="no-bounce flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#122033] text-[#fffaf2] transition-colors hover:bg-[#d94b2b] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b] focus-visible:ring-offset-2 focus-visible:ring-offset-[#fffdf8]"
+                className={clsx(
+                  "no-bounce flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2",
+                  useDarkChrome
+                    ? "bg-[#f6cf78] text-[#0c1d35] hover:bg-[#fff2c2] focus-visible:ring-[#f6cf78] focus-visible:ring-offset-[#0c1d35]"
+                    : "bg-[#122033] text-[#fffaf2] hover:bg-[#d94b2b] focus-visible:ring-[#d94b2b] focus-visible:ring-offset-[#fffdf8]",
+                )}
               >
                 {isPlaying ? (
-                  <Pause className="size-4" aria-hidden="true" />
+                  <Pause
+                    className="size-4"
+                    aria-hidden="true"
+                  />
                 ) : (
                   <Play
                     className="size-4 translate-x-[0.5px]"
@@ -1365,10 +1644,14 @@ export default function DoodleJourney({
                     aria-label={`${chapter.periodLabel}: ${chapter.title}`}
                     aria-current={isSelected ? "step" : undefined}
                     className={clsx(
-                      "no-bounce shrink-0 cursor-pointer rounded-full px-3 py-1.5 text-xs font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b] focus-visible:ring-offset-2 focus-visible:ring-offset-[#fffdf8]",
-                      isSelected
-                        ? "bg-[#d94b2b]/14 text-[#b5381d]"
-                        : "text-[#344a63] hover:bg-[#122033]/6 hover:text-[#122033]",
+                      "no-bounce shrink-0 cursor-pointer rounded-full px-3 py-1.5 text-xs font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2",
+                      useDarkChrome
+                        ? isSelected
+                          ? "bg-[#f6cf78]/20 text-[#fde6a8] focus-visible:ring-[#f6cf78] focus-visible:ring-offset-[#0c1d35]"
+                          : "text-[#bfd5ee] hover:bg-[#93c5fd]/12 hover:text-[#fdfbf4] focus-visible:ring-[#f6cf78] focus-visible:ring-offset-[#0c1d35]"
+                        : isSelected
+                          ? "bg-[#d94b2b]/14 text-[#b5381d] focus-visible:ring-[#d94b2b] focus-visible:ring-offset-[#fffdf8]"
+                          : "text-[#344a63] hover:bg-[#122033]/6 hover:text-[#122033] focus-visible:ring-[#d94b2b] focus-visible:ring-offset-[#fffdf8]",
                     )}
                   >
                     <span className="md:hidden">{shortLabel}</span>
