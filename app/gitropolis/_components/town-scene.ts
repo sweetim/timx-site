@@ -732,7 +732,7 @@ export class TownSceneController {
     this.scene.fog = this.fog
     this.scene.background = this.currentPreset.skyHorizon.clone()
 
-    this.camera = new THREE.PerspectiveCamera(30, width / height, 0.5, 420)
+    this.camera = new THREE.PerspectiveCamera(30, width / height, 0.5, 720)
     this.camera.position.set(22, 18, 22)
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement)
@@ -762,7 +762,7 @@ export class TownSceneController {
       },
     })
     const skyDome = new THREE.Mesh(
-      new THREE.SphereGeometry(280, 32, 20),
+      new THREE.SphereGeometry(480, 32, 20),
       this.skyMaterial,
     )
     this.scene.add(skyDome)
@@ -892,7 +892,7 @@ export class TownSceneController {
       },
     })
     this.waterMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(520, 520, 1, 1),
+      new THREE.PlaneGeometry(960, 960, 1, 1),
       this.waterMaterial,
     )
     this.waterMesh.rotation.x = -Math.PI * 0.5

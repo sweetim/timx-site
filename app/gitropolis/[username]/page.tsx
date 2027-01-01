@@ -10,8 +10,10 @@ import { getCachedPublicGithubContributions } from "../_lib/public-github"
 import {
   buildGitropolisOpenGraphImageUrl,
   buildGitropolisShareUrl,
+  formatCombineModeLabel,
   GITROPOLIS_SITE_ORIGIN,
   isValidGithubUsername,
+  parseCombineMode,
   parseShareYearSelection,
   parseTimeOfDayPreset,
 } from "../_lib/share"
@@ -31,6 +33,10 @@ export async function generateMetadata({
   const currentYear = new Date().getUTCFullYear()
   const requestedSelection = parseShareYearSelection(
     resolvedSearchParameters.year,
+  )
+  const combineMode = parseCombineMode(
+    resolvedSearchParameters.mode,
+    "archipelago",
   )
   const hasExplicitTime = Boolean(resolvedSearchParameters.time)
   const timeOfDay = parseTimeOfDayPreset(
@@ -95,7 +101,7 @@ export async function generateMetadata({
           .with(
             "all",
             () =>
-              `Explore ${displayName}'s ${totalContributions.toLocaleString()} GitHub contributions across ${loadedYears.length} years as an interactive Townscaper-style 3D coastal archipelago.`,
+              `Explore ${displayName}'s ${totalContributions.toLocaleString()} GitHub contributions across ${loadedYears.length} years in ${formatCombineModeLabel(combineMode)} mode as an interactive Townscaper-style 3D coastal town.`,
           )
           .otherwise(
             (year) =>
@@ -107,15 +113,21 @@ export async function generateMetadata({
     origin: GITROPOLIS_SITE_ORIGIN,
     username,
     year: resolvedSelection,
+    combineMode,
   })
   const openGraphImageUrl = buildGitropolisOpenGraphImageUrl({
     username,
     year: resolvedSelection,
+    combineMode,
     ...(hasExplicitTime ? { timeOfDay } : {}),
   })
 
   const imageAlt = match(resolvedSelection)
-    .with("all", () => `${displayName}'s Gitropolis coastal archipelago`)
+    .with(
+      "all",
+      () =>
+        `${displayName}'s Gitropolis (${formatCombineModeLabel(combineMode)} mode)`,
+    )
     .otherwise((year) => `${displayName}'s ${year} Gitropolis coastal town`)
 
   return {
@@ -155,6 +167,10 @@ export default async function SharedGitropolisPage({
   const requestedSelection = parseShareYearSelection(
     resolvedSearchParameters.year,
   )
+  const combineMode = parseCombineMode(
+    resolvedSearchParameters.mode,
+    "archipelago",
+  )
   const timeOfDay = parseTimeOfDayPreset(
     resolvedSearchParameters.time,
     "morning",
@@ -186,6 +202,7 @@ export default async function SharedGitropolisPage({
         />
         <SharedGitropolis
           initialData={data}
+          initialCombineMode={combineMode}
           initialTimeOfDay={timeOfDay}
         />
       </>

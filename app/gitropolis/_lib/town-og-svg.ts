@@ -286,6 +286,9 @@ export function buildTownOpenGraphScene(
           period.contributionCount > 0 ? 1 : 0,
         )
         .with({ granularity: "week" }, (period) => period.activeDayCount)
+        .with({ granularity: "calendar-day" }, (period) =>
+          period.contributionCount > 0 ? 1 : 0,
+        )
         .exhaustive()
     }
     if (cell.kind === "building") {
@@ -296,6 +299,8 @@ export function buildTownOpenGraphScene(
     }
   }
 
+  const isLargeScene = solidCells.length > 1000
+  const polygonStroke = isLargeScene ? undefined : theme.strokeColor
   const islandCount = townModel.islands.length
 
   if (solidCells.length === 0) {
@@ -480,7 +485,7 @@ export function buildTownOpenGraphScene(
           key: `bridge-deck-${bridge.cellIndex}`,
           points: formatPolygonPoints(deckPoints),
           fill: theme.bridgeDeck,
-          stroke: theme.strokeColor,
+          stroke: polygonStroke,
           strokeWidth: 0.6,
         })
         primitives.push({
@@ -554,11 +559,11 @@ export function buildTownOpenGraphScene(
               topStart,
             ]),
             fill: seawallColor,
-            stroke: theme.strokeColor,
+            stroke: polygonStroke,
             strokeWidth: 0.5,
           })
 
-          if (cell.exposedWaterEdges[edgeIndex]) {
+          if (!isLargeScene && cell.exposedWaterEdges[edgeIndex]) {
             const mossEnd = projectToCanvas(
               endCorner.x,
               DECK_TOP_Y * 0.28,
@@ -593,7 +598,7 @@ export function buildTownOpenGraphScene(
             key: `courtyard-${cell.cellIndex}`,
             points: formatPolygonPoints(deckPoints),
             fill: theme.courtyardDeck,
-            stroke: theme.strokeColor,
+            stroke: polygonStroke,
             strokeWidth: 0.5,
           })
           const featureCenter = projectToCanvas(
@@ -717,7 +722,7 @@ export function buildTownOpenGraphScene(
               topStart,
             ]),
             fill: wallFill,
-            stroke: theme.strokeColor,
+            stroke: polygonStroke,
             strokeWidth: 0.55,
           })
 
@@ -794,7 +799,7 @@ export function buildTownOpenGraphScene(
                 theme.wallShadeTint,
                 theme.wallShadeMix,
               ),
-              stroke: theme.strokeColor,
+              stroke: polygonStroke,
               strokeWidth: 0.6,
             })
           })
@@ -934,7 +939,7 @@ export function buildTownOpenGraphScene(
                   theme.wallShadeTint,
                   theme.wallShadeMix,
                 ),
-                stroke: theme.strokeColor,
+                stroke: polygonStroke,
                 strokeWidth: 0.55,
               })
             }
@@ -968,7 +973,7 @@ export function buildTownOpenGraphScene(
                   theme.wallShadeTint,
                   theme.wallShadeMix,
                 ),
-                stroke: theme.strokeColor,
+                stroke: polygonStroke,
                 strokeWidth: 0.5,
               })
             }
@@ -993,7 +998,7 @@ export function buildTownOpenGraphScene(
                 theme.wallShadeTint,
                 theme.wallShadeMix,
               ),
-              stroke: theme.strokeColor,
+              stroke: polygonStroke,
               strokeWidth: 0.5,
             })
             primitives.push({
@@ -1067,7 +1072,7 @@ export function buildTownOpenGraphScene(
                   theme.wallShadeTint,
                   theme.wallShadeMix * 0.6,
                 ),
-                stroke: theme.strokeColor,
+                stroke: polygonStroke,
                 strokeWidth: 0.45,
               })
             }

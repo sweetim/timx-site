@@ -1,4 +1,8 @@
-import type { ContributionDay, YearSelection } from "../_components/types"
+import type {
+  AllYearsCombineMode,
+  ContributionDay,
+  YearSelection,
+} from "../_components/types"
 
 export type Point2D = {
   x: number
@@ -47,6 +51,16 @@ export type TownCellPeriod =
       endDate: string
       contributionCount: number
       activeDayCount: number
+    }
+  | {
+      granularity: "calendar-day"
+      monthDay: string
+      contributionCount: number
+      activeYearCount: number
+      peakYear: number | null
+      peakCount: number
+      startYear: number
+      endYear: number
     }
 
 export type ArchipelagoIsland = {
@@ -139,6 +153,7 @@ export type WeathervaneAnchor = {
 
 export type TownModel = {
   yearSelection: YearSelection
+  combineMode: AllYearsCombineMode | null
   years: number[]
   islands: ArchipelagoIsland[]
   totalContributions: number

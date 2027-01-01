@@ -7,7 +7,11 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { match } from "ts-pattern"
 import { ContributionHeatmap } from "../../_components/contribution-heatmap"
 import { ContributionTown } from "../../_components/contribution-town"
-import type { YearContributions, YearSelection } from "../../_components/types"
+import type {
+  AllYearsCombineMode,
+  YearContributions,
+  YearSelection,
+} from "../../_components/types"
 import type { PublicGithubProfileData } from "../../_lib/public-github"
 import { fetchPublicGithubYearAction } from "../../_lib/public-github-actions"
 import { buildGitropolisShareUrl } from "../../_lib/share"
@@ -15,6 +19,7 @@ import type { TimeOfDayPreset } from "../../_lib/town-types"
 
 type SharedGitropolisProps = {
   initialData: PublicGithubProfileData
+  initialCombineMode?: AllYearsCombineMode
   initialTimeOfDay: TimeOfDayPreset
 }
 
@@ -22,6 +27,7 @@ type ViewMode = "town" | "heatmap"
 
 export function SharedGitropolis({
   initialData,
+  initialCombineMode = "archipelago",
   initialTimeOfDay,
 }: SharedGitropolisProps) {
   const [user] = useState(initialData.user)
@@ -34,6 +40,8 @@ export function SharedGitropolis({
   const [selectedYear, setSelectedYear] = useState<YearSelection>(
     initialData.selectedYearSelection,
   )
+  const [combineMode, setCombineMode] =
+    useState<AllYearsCombineMode>(initialCombineMode)
   const [viewMode, setViewMode] = useState<ViewMode>("town")
   const [loadingSelection, setLoadingSelection] =
     useState<YearSelection | null>(null)
@@ -70,6 +78,7 @@ export function SharedGitropolis({
       origin: window.location.origin,
       username: user.login,
       year: selectedYear,
+      combineMode,
     })
     const parsedUrl = new URL(shareUrl)
     window.history.replaceState(
@@ -77,7 +86,7 @@ export function SharedGitropolis({
       "",
       `${parsedUrl.pathname}${parsedUrl.search}`,
     )
-  }, [selectedYear, user.login])
+  }, [combineMode, selectedYear, user.login])
 
   useEffect(() => {
     return () => {
@@ -136,6 +145,7 @@ export function SharedGitropolis({
       origin: window.location.origin,
       username: user.login,
       year: selectedYear,
+      combineMode,
     })
     let copied = false
     try {
@@ -188,6 +198,8 @@ export function SharedGitropolis({
               availableYears={availableYears}
               selectedYear={selectedYear}
               onSelectYear={handleSelectYear}
+              combineMode={combineMode}
+              onSelectCombineMode={setCombineMode}
               initialTimeOfDay={initialTimeOfDay}
               shareUsername={user.login}
               user={user}

@@ -1,10 +1,12 @@
 import { match } from "ts-pattern"
 import type {
+  AllYearsCombineMode,
   ContributionDay,
   YearContributions,
   YearSelection,
 } from "../_components/types"
 import {
+  computeHexRingCountForCells,
   createSeededRandom,
   generateTownGrid,
   selectChronologicalIslandCells,
@@ -254,6 +256,7 @@ function promoteCourtyards(cells: TownCell[]) {
 
 function populateTownDetailsAndBuildModel(parameters: {
   yearSelection: YearSelection
+  combineMode: AllYearsCombineMode | null
   years: number[]
   totalContributions: number
   grid: TownGrid
@@ -263,6 +266,7 @@ function populateTownDetailsAndBuildModel(parameters: {
 }): TownModel {
   const {
     yearSelection,
+    combineMode,
     years,
     totalContributions,
     grid,
@@ -362,17 +366,41 @@ function populateTownDetailsAndBuildModel(parameters: {
   }
 
   // Feature budgets
-  const totalPierLimit = perIslandBudgets ? 20 : 14
+  const isMetropolis = combineMode === "metropolis"
+  const isLargeRings = combineMode === "rings" && cells.length > 500
+  const totalPierLimit = perIslandBudgets
+    ? 20
+    : isMetropolis
+      ? 22
+      : isLargeRings
+        ? 18
+        : 14
   const pierLimitPerIsland = perIslandBudgets
     ? Math.max(1, Math.min(3, Math.ceil(16 / activeIslandCount)))
     : totalPierLimit
-  const totalBridgeLimit = perIslandBudgets ? 14 : 10
+  const totalBridgeLimit = perIslandBudgets
+    ? 14
+    : isMetropolis
+      ? 16
+      : isLargeRings
+        ? 12
+        : 10
   const bridgeLimitPerIsland = perIslandBudgets ? 2 : totalBridgeLimit
-  const totalClotheslineLimit = perIslandBudgets ? 16 : 12
+  const totalClotheslineLimit = perIslandBudgets
+    ? 16
+    : isMetropolis
+      ? 18
+      : isLargeRings
+        ? 14
+        : 12
   const clotheslineLimitPerIsland = perIslandBudgets ? 2 : totalClotheslineLimit
   const totalBoatLimit = perIslandBudgets
     ? Math.min(18, Math.max(6, activeIslandCount * 2))
-    : 8
+    : isMetropolis
+      ? 14
+      : isLargeRings
+        ? 10
+        : 8
   const boatLimitPerIsland = perIslandBudgets
     ? Math.max(1, Math.min(2, Math.ceil(16 / activeIslandCount)))
     : totalBoatLimit
@@ -685,6 +713,7 @@ function populateTownDetailsAndBuildModel(parameters: {
 
   return {
     yearSelection,
+    combineMode,
     years,
     islands,
     totalContributions,
@@ -829,6 +858,7 @@ export function buildTownModel(
 
   return populateTownDetailsAndBuildModel({
     yearSelection: yearContributions.year,
+    combineMode: null,
     years: [yearContributions.year],
     totalContributions: yearContributions.totalContributions,
     grid,
@@ -1010,6 +1040,7 @@ export function buildArchipelagoTownModel(
   if (activeYearsData.length === 0) {
     return {
       yearSelection: "all",
+      combineMode: "archipelago",
       years: allYearNumbers,
       islands: [],
       totalContributions,
@@ -1347,6 +1378,7 @@ export function buildArchipelagoTownModel(
 
   return populateTownDetailsAndBuildModel({
     yearSelection: "all",
+    combineMode: "archipelago",
     years: localIslands.map((island) => island.year),
     totalContributions,
     grid: mergedGrid,
@@ -1356,12 +1388,663 @@ export function buildArchipelagoTownModel(
   })
 }
 
+function createEmptyCombinedModel(
+  combineMode: AllYearsCombineMode,
+  years: number[],
+  totalContributions: number,
+): TownModel {
+  return {
+    yearSelection: "all",
+    combineMode,
+    years,
+    islands: [],
+    totalContributions,
+    grid: { vertices: [], cells: [], boundsRadius: 8 },
+    cells: [],
+    bridges: [],
+    clotheslines: [],
+    boats: [],
+    chimneyOutlets: [],
+    weathervaneAnchors: [],
+    boundsRadius: 8,
+    islandCenter: { x: 0, z: 0 },
+    maxHeight: DECK_TOP_Y + 2,
+  }
+}
+
+function trimOuterInactiveYears(
+  sortedYears: YearContributions[],
+): YearContributions[] {
+  const firstActiveIndex = sortedYears.findIndex(
+    (entry) => entry.totalContributions > 0,
+  )
+  if (firstActiveIndex === -1) return []
+  let lastActiveIndex = firstActiveIndex
+  for (let index = sortedYears.length - 1; index > firstActiveIndex; index--) {
+    if (sortedYears[index].totalContributions > 0) {
+      lastActiveIndex = index
+      break
+    }
+  }
+  return sortedYears.slice(firstActiveIndex, lastActiveIndex + 1)
+}
+
+function assignGlobalIntensityLevels(
+  positiveValues: number[],
+): {
+  thresholdLevelOne: number
+  thresholdLevelTwo: number
+  thresholdLevelThree: number
+  maximumValue: number
+  resolveIntensity: (count: number) => number
+} {
+  const sorted = [...positiveValues].sort((first, second) => first - second)
+  const thresholdLevelOne = computePercentileValue(sorted, 0.25)
+  const thresholdLevelTwo = computePercentileValue(sorted, 0.55)
+  const thresholdLevelThree = computePercentileValue(sorted, 0.82)
+  const maximumValue = sorted[sorted.length - 1] ?? 0
+  return {
+    thresholdLevelOne,
+    thresholdLevelTwo,
+    thresholdLevelThree,
+    maximumValue,
+    resolveIntensity: (count: number) => {
+      if (count <= 0) return 0
+      if (count <= thresholdLevelOne) return 1
+      if (count <= thresholdLevelTwo) return 2
+      if (count <= thresholdLevelThree) return 3
+      return 4
+    },
+  }
+}
+
+export function buildRingsTownModel(
+  yearsContributions: YearContributions[],
+): TownModel {
+  const sortedYearsData = [...yearsContributions].sort(
+    (first, second) => first.year - second.year,
+  )
+  if (sortedYearsData.length === 1) {
+    return buildTownModel(sortedYearsData[0])
+  }
+
+  const allYearNumbers = sortedYearsData.map((entry) => entry.year)
+  const totalContributions = sortedYearsData.reduce(
+    (sum, entry) => sum + entry.totalContributions,
+    0,
+  )
+  const trimmedYears = trimOuterInactiveYears(sortedYearsData)
+  if (trimmedYears.length === 0) {
+    return createEmptyCombinedModel("rings", allYearNumbers, totalContributions)
+  }
+
+  type RingWeeklyEntry = WeeklyAggregation & { yearIndex: number }
+  const allWeeklyEntries: RingWeeklyEntry[] = []
+  const positiveWeeklyCounts: number[] = []
+  const islandContributionsByYear = new Map<number, number>()
+
+  for (let yearIndex = 0; yearIndex < trimmedYears.length; yearIndex++) {
+    const yearData = trimmedYears[yearIndex]
+    islandContributionsByYear.set(yearData.year, yearData.totalContributions)
+    const weeklyEntries = aggregateYearIntoWeeks(yearData)
+    for (const entry of weeklyEntries) {
+      allWeeklyEntries.push({ ...entry, yearIndex })
+      if (entry.contributionCount > 0) {
+        positiveWeeklyCounts.push(entry.contributionCount)
+      }
+    }
+  }
+
+  const { maximumValue, resolveIntensity } =
+    assignGlobalIntensityLevels(positiveWeeklyCounts)
+  for (const entry of allWeeklyEntries) {
+    entry.intensityLevel = resolveIntensity(entry.contributionCount)
+  }
+
+  const firstYear = trimmedYears[0].year
+  const lastYear = trimmedYears[trimmedYears.length - 1].year
+  const gridSeed = 104729 + firstYear * 7919 + lastYear * 131
+  const hexRingCount = computeHexRingCountForCells(
+    allWeeklyEntries.length,
+    4,
+    11,
+  )
+  const grid = generateTownGrid(gridSeed, hexRingCount)
+  const random = createSeededRandom(gridSeed * 3 + 29)
+  const selectedQuads = selectChronologicalIslandCells(
+    grid,
+    allWeeklyEntries.length,
+    { bandWidth: 1.55 },
+  )
+
+  const weekByCellIndex = new Map<number, RingWeeklyEntry>()
+  const chronologicalRankByCellIndex = new Map<number, number>()
+  for (let index = 0; index < selectedQuads.length; index++) {
+    const quad = selectedQuads[index]
+    const weekEntry = allWeeklyEntries[index]
+    if (weekEntry) {
+      weekByCellIndex.set(quad.cellIndex, weekEntry)
+      chronologicalRankByCellIndex.set(
+        quad.cellIndex,
+        index / Math.max(1, selectedQuads.length - 1),
+      )
+    }
+  }
+
+  const cells: TownCell[] = grid.cells.map((quad) => {
+    const cellSeed = Math.floor(random() * 1_000_000)
+    const cellRandom = createSeededRandom(cellSeed)
+    const weekEntry = weekByCellIndex.get(quad.cellIndex) ?? null
+    const period: TownCellPeriod | null = weekEntry
+      ? {
+          granularity: "week",
+          year: weekEntry.year,
+          startDate: weekEntry.startDate,
+          endDate: weekEntry.endDate,
+          contributionCount: weekEntry.contributionCount,
+          activeDayCount: weekEntry.activeDayCount,
+        }
+      : null
+    const storyCount = weekEntry
+      ? resolveStoryCount(
+          weekEntry.contributionCount,
+          weekEntry.intensityLevel,
+          maximumValue,
+          cellRandom,
+        )
+      : 0
+    const kind: CellKind = storyCount > 0 ? "building" : "water"
+
+    const pair = weekEntry
+      ? (YEAR_ISLAND_PALETTES[
+          weekEntry.yearIndex % YEAR_ISLAND_PALETTES.length
+        ] ?? [0, 2])
+      : [0, 2]
+    const paletteRoll = cellRandom()
+    const paletteIndex =
+      paletteRoll < 0.5
+        ? pair[0]
+        : paletteRoll < 0.84
+          ? pair[1]
+          : Math.floor(cellRandom() * TOWN_PALETTE.length)
+    const palette = TOWN_PALETTE[paletteIndex] ?? TOWN_PALETTE[0]
+    const roofStyle = resolveRoofStyle(storyCount, cellRandom)
+
+    const edgeLengthZero = computeEdgeLength(quad.corners, 0)
+    const edgeLengthOne = computeEdgeLength(quad.corners, 1)
+    const roofAxis: 0 | 1 = edgeLengthZero >= edgeLengthOne ? 0 : 1
+
+    const chronologicalProgress =
+      chronologicalRankByCellIndex.get(quad.cellIndex) ?? 0
+    const radialNormalized = Math.min(
+      1,
+      quad.radiusFromCenter / Math.max(0.01, grid.boundsRadius),
+    )
+    const revealOrder = Math.min(
+      1,
+      Math.max(
+        0,
+        radialNormalized * 0.52
+          + chronologicalProgress * 0.42
+          + cellRandom() * 0.06,
+      ),
+    )
+
+    return {
+      cellIndex: quad.cellIndex,
+      quad,
+      day: null,
+      period,
+      islandYear: weekEntry?.year ?? null,
+      kind,
+      storyCount,
+      roofStyle,
+      palette,
+      colorVariation: (cellRandom() - 0.5) * 0.08,
+      revealOrder,
+      exposedWaterEdges: [false, false, false, false],
+      matchingNeighborHeights: [false, false, false, false],
+      stepDownEdges: [false, false, false, false],
+      neighborStoryCounts: [0, 0, 0, 0],
+      hasChimney: false,
+      hasDormer: false,
+      hasAwning: false,
+      awningEdgeIndex: null,
+      hasStreetLamp: false,
+      streetLampEdgeIndex: null,
+      hasPier: false,
+      pierEdgeIndex: null,
+      courtyardFeature: "plaza",
+      buildingLabel: resolveBuildingLabel(kind, storyCount, roofStyle, "plaza"),
+      roofAxis,
+      domeUseCopper: cellRandom() < 0.62,
+      seed: cellSeed,
+    }
+  })
+
+  promoteCourtyards(cells)
+
+  return populateTownDetailsAndBuildModel({
+    yearSelection: "all",
+    combineMode: "rings",
+    years: trimmedYears.map((entry) => entry.year),
+    totalContributions,
+    grid,
+    cells,
+    islandContributionsByYear,
+    perIslandBudgets: false,
+  })
+}
+
+export function buildAlmanacTownModel(
+  yearsContributions: YearContributions[],
+): TownModel {
+  const sortedYearsData = [...yearsContributions].sort(
+    (first, second) => first.year - second.year,
+  )
+  if (sortedYearsData.length === 1) {
+    return buildTownModel(sortedYearsData[0])
+  }
+
+  const allYearNumbers = sortedYearsData.map((entry) => entry.year)
+  const totalContributions = sortedYearsData.reduce(
+    (sum, entry) => sum + entry.totalContributions,
+    0,
+  )
+  if (totalContributions === 0 || sortedYearsData.length === 0) {
+    return createEmptyCombinedModel(
+      "almanac",
+      allYearNumbers,
+      totalContributions,
+    )
+  }
+
+  type FoldedCalendarDay = {
+    monthDay: string
+    contributionCount: number
+    activeYearCount: number
+    peakYear: number | null
+    peakCount: number
+    intensityLevel: number
+  }
+
+  const startYear = sortedYearsData[0].year
+  const endYear = sortedYearsData[sortedYearsData.length - 1].year
+  const foldedByMonthDay = new Map<string, FoldedCalendarDay>()
+  const islandContributionsByYear = new Map<number, number>()
+
+  for (const yearData of sortedYearsData) {
+    islandContributionsByYear.set(yearData.year, yearData.totalContributions)
+    for (const week of yearData.weeks) {
+      for (const day of week.contributionDays) {
+        const monthDay = day.date.slice(5, 10)
+        if (!/^\d{2}-\d{2}$/.test(monthDay)) continue
+        let entry = foldedByMonthDay.get(monthDay)
+        if (!entry) {
+          entry = {
+            monthDay,
+            contributionCount: 0,
+            activeYearCount: 0,
+            peakYear: null,
+            peakCount: 0,
+            intensityLevel: 0,
+          }
+          foldedByMonthDay.set(monthDay, entry)
+        }
+        entry.contributionCount += day.contributionCount
+        if (day.contributionCount > 0) {
+          entry.activeYearCount += 1
+          if (day.contributionCount > entry.peakCount) {
+            entry.peakCount = day.contributionCount
+            entry.peakYear = yearData.year
+          }
+        }
+      }
+    }
+  }
+
+  const foldedEntries = Array.from(foldedByMonthDay.values()).sort(
+    (first, second) => first.monthDay.localeCompare(second.monthDay),
+  )
+  const positiveTotals = foldedEntries
+    .map((entry) => entry.contributionCount)
+    .filter((count) => count > 0)
+  const { maximumValue, resolveIntensity } =
+    assignGlobalIntensityLevels(positiveTotals)
+  for (const entry of foldedEntries) {
+    entry.intensityLevel = resolveIntensity(entry.contributionCount)
+  }
+
+  const gridSeed = 104729 + startYear * 3571 + endYear * 997
+  const grid = generateTownGrid(gridSeed)
+  const random = createSeededRandom(gridSeed * 3 + 41)
+  const selectedQuads = selectChronologicalIslandCells(
+    grid,
+    foldedEntries.length,
+  )
+
+  const entryByCellIndex = new Map<number, FoldedCalendarDay>()
+  const chronologicalRankByCellIndex = new Map<number, number>()
+  for (let index = 0; index < selectedQuads.length; index++) {
+    const quad = selectedQuads[index]
+    const entry = foldedEntries[index]
+    if (entry) {
+      entryByCellIndex.set(quad.cellIndex, entry)
+      chronologicalRankByCellIndex.set(
+        quad.cellIndex,
+        index / Math.max(1, selectedQuads.length - 1),
+      )
+    }
+  }
+
+  const cells: TownCell[] = grid.cells.map((quad) => {
+    const cellSeed = Math.floor(random() * 1_000_000)
+    const cellRandom = createSeededRandom(cellSeed)
+    const entry = entryByCellIndex.get(quad.cellIndex) ?? null
+    const period: TownCellPeriod | null = entry
+      ? {
+          granularity: "calendar-day",
+          monthDay: entry.monthDay,
+          contributionCount: entry.contributionCount,
+          activeYearCount: entry.activeYearCount,
+          peakYear: entry.peakYear,
+          peakCount: entry.peakCount,
+          startYear,
+          endYear,
+        }
+      : null
+    const storyCount = entry
+      ? resolveStoryCount(
+          entry.contributionCount,
+          entry.intensityLevel,
+          maximumValue,
+          cellRandom,
+        )
+      : 0
+    const kind: CellKind = storyCount > 0 ? "building" : "water"
+
+    const monthPart = entry ? Number(entry.monthDay.slice(0, 2)) : 1
+    const monthIndex =
+      Number.isFinite(monthPart) && monthPart >= 1 && monthPart <= 12
+        ? monthPart - 1
+        : 0
+    const pair = MONTH_DISTRICT_PALETTES[monthIndex] ?? [0, 2]
+    const paletteRoll = cellRandom()
+    const paletteIndex =
+      paletteRoll < 0.5
+        ? pair[0]
+        : paletteRoll < 0.84
+          ? pair[1]
+          : Math.floor(cellRandom() * TOWN_PALETTE.length)
+    const palette = TOWN_PALETTE[paletteIndex] ?? TOWN_PALETTE[0]
+    const roofStyle = resolveRoofStyle(storyCount, cellRandom)
+
+    const edgeLengthZero = computeEdgeLength(quad.corners, 0)
+    const edgeLengthOne = computeEdgeLength(quad.corners, 1)
+    const roofAxis: 0 | 1 = edgeLengthZero >= edgeLengthOne ? 0 : 1
+
+    const chronologicalProgress =
+      chronologicalRankByCellIndex.get(quad.cellIndex) ?? 0
+    const radialNormalized = Math.min(
+      1,
+      quad.radiusFromCenter / Math.max(0.01, grid.boundsRadius),
+    )
+    const revealOrder = Math.min(
+      1,
+      Math.max(
+        0,
+        radialNormalized * 0.52
+          + chronologicalProgress * 0.42
+          + cellRandom() * 0.06,
+      ),
+    )
+
+    return {
+      cellIndex: quad.cellIndex,
+      quad,
+      day: null,
+      period,
+      islandYear: entry?.peakYear ?? null,
+      kind,
+      storyCount,
+      roofStyle,
+      palette,
+      colorVariation: (cellRandom() - 0.5) * 0.08,
+      revealOrder,
+      exposedWaterEdges: [false, false, false, false],
+      matchingNeighborHeights: [false, false, false, false],
+      stepDownEdges: [false, false, false, false],
+      neighborStoryCounts: [0, 0, 0, 0],
+      hasChimney: false,
+      hasDormer: false,
+      hasAwning: false,
+      awningEdgeIndex: null,
+      hasStreetLamp: false,
+      streetLampEdgeIndex: null,
+      hasPier: false,
+      pierEdgeIndex: null,
+      courtyardFeature: "plaza",
+      buildingLabel: resolveBuildingLabel(kind, storyCount, roofStyle, "plaza"),
+      roofAxis,
+      domeUseCopper: cellRandom() < 0.62,
+      seed: cellSeed,
+    }
+  })
+
+  promoteCourtyards(cells)
+
+  return populateTownDetailsAndBuildModel({
+    yearSelection: "all",
+    combineMode: "almanac",
+    years: allYearNumbers,
+    totalContributions,
+    grid,
+    cells,
+    islandContributionsByYear,
+    perIslandBudgets: false,
+  })
+}
+
+export function buildMetropolisTownModel(
+  yearsContributions: YearContributions[],
+): TownModel {
+  const sortedYearsData = [...yearsContributions].sort(
+    (first, second) => first.year - second.year,
+  )
+  if (sortedYearsData.length === 1) {
+    return buildTownModel(sortedYearsData[0])
+  }
+
+  const allYearNumbers = sortedYearsData.map((entry) => entry.year)
+  const totalContributions = sortedYearsData.reduce(
+    (sum, entry) => sum + entry.totalContributions,
+    0,
+  )
+  const trimmedYears = trimOuterInactiveYears(sortedYearsData)
+  if (trimmedYears.length === 0) {
+    return createEmptyCombinedModel(
+      "metropolis",
+      allYearNumbers,
+      totalContributions,
+    )
+  }
+
+  type MetropolisDay = {
+    day: ContributionDay
+    year: number
+    yearIndex: number
+    intensityLevel: number
+  }
+  const orderedDays: MetropolisDay[] = []
+  const positiveDailyCounts: number[] = []
+  const islandContributionsByYear = new Map<number, number>()
+
+  for (let yearIndex = 0; yearIndex < trimmedYears.length; yearIndex++) {
+    const yearData = trimmedYears[yearIndex]
+    islandContributionsByYear.set(yearData.year, yearData.totalContributions)
+    const yearDays = yearData.weeks
+      .flatMap((week) => week.contributionDays)
+      .sort((first, second) => first.date.localeCompare(second.date))
+    for (const day of yearDays) {
+      orderedDays.push({
+        day,
+        year: yearData.year,
+        yearIndex,
+        intensityLevel: 0,
+      })
+      if (day.contributionCount > 0) {
+        positiveDailyCounts.push(day.contributionCount)
+      }
+    }
+  }
+
+  const { maximumValue, resolveIntensity } =
+    assignGlobalIntensityLevels(positiveDailyCounts)
+  for (const entry of orderedDays) {
+    entry.intensityLevel = resolveIntensity(entry.day.contributionCount)
+  }
+
+  const firstYear = trimmedYears[0].year
+  const lastYear = trimmedYears[trimmedYears.length - 1].year
+  const gridSeed = 104729 + firstYear * 5381 + lastYear * 313
+  const hexRingCount = computeHexRingCountForCells(orderedDays.length, 6, 26)
+  const grid = generateTownGrid(gridSeed, hexRingCount)
+  const random = createSeededRandom(gridSeed * 3 + 53)
+  const selectedQuads = selectChronologicalIslandCells(
+    grid,
+    orderedDays.length,
+    { bandWidth: 1.8 },
+  )
+
+  const dayEntryByCellIndex = new Map<number, MetropolisDay>()
+  const chronologicalRankByCellIndex = new Map<number, number>()
+  for (let index = 0; index < selectedQuads.length; index++) {
+    const quad = selectedQuads[index]
+    const entry = orderedDays[index]
+    if (entry) {
+      dayEntryByCellIndex.set(quad.cellIndex, entry)
+      chronologicalRankByCellIndex.set(
+        quad.cellIndex,
+        index / Math.max(1, selectedQuads.length - 1),
+      )
+    }
+  }
+
+  const cells: TownCell[] = grid.cells.map((quad) => {
+    const cellSeed = Math.floor(random() * 1_000_000)
+    const cellRandom = createSeededRandom(cellSeed)
+    const entry = dayEntryByCellIndex.get(quad.cellIndex) ?? null
+    const period: TownCellPeriod | null = entry
+      ? {
+          granularity: "day",
+          date: entry.day.date,
+          contributionCount: entry.day.contributionCount,
+        }
+      : null
+    const storyCount = entry
+      ? resolveStoryCount(
+          entry.day.contributionCount,
+          entry.intensityLevel,
+          maximumValue,
+          cellRandom,
+        )
+      : 0
+    const kind: CellKind = storyCount > 0 ? "building" : "water"
+
+    const pair = entry
+      ? (YEAR_ISLAND_PALETTES[entry.yearIndex % YEAR_ISLAND_PALETTES.length]
+        ?? [0, 2])
+      : [0, 2]
+    const paletteRoll = cellRandom()
+    const paletteIndex =
+      paletteRoll < 0.5
+        ? pair[0]
+        : paletteRoll < 0.84
+          ? pair[1]
+          : Math.floor(cellRandom() * TOWN_PALETTE.length)
+    const palette = TOWN_PALETTE[paletteIndex] ?? TOWN_PALETTE[0]
+    const roofStyle = resolveRoofStyle(storyCount, cellRandom)
+
+    const edgeLengthZero = computeEdgeLength(quad.corners, 0)
+    const edgeLengthOne = computeEdgeLength(quad.corners, 1)
+    const roofAxis: 0 | 1 = edgeLengthZero >= edgeLengthOne ? 0 : 1
+
+    const chronologicalProgress =
+      chronologicalRankByCellIndex.get(quad.cellIndex) ?? 0
+    const radialNormalized = Math.min(
+      1,
+      quad.radiusFromCenter / Math.max(0.01, grid.boundsRadius),
+    )
+    const revealOrder = Math.min(
+      1,
+      Math.max(
+        0,
+        radialNormalized * 0.52
+          + chronologicalProgress * 0.42
+          + cellRandom() * 0.06,
+      ),
+    )
+
+    return {
+      cellIndex: quad.cellIndex,
+      quad,
+      day: entry?.day ?? null,
+      period,
+      islandYear: entry?.year ?? null,
+      kind,
+      storyCount,
+      roofStyle,
+      palette,
+      colorVariation: (cellRandom() - 0.5) * 0.08,
+      revealOrder,
+      exposedWaterEdges: [false, false, false, false],
+      matchingNeighborHeights: [false, false, false, false],
+      stepDownEdges: [false, false, false, false],
+      neighborStoryCounts: [0, 0, 0, 0],
+      hasChimney: false,
+      hasDormer: false,
+      hasAwning: false,
+      awningEdgeIndex: null,
+      hasStreetLamp: false,
+      streetLampEdgeIndex: null,
+      hasPier: false,
+      pierEdgeIndex: null,
+      courtyardFeature: "plaza",
+      buildingLabel: resolveBuildingLabel(kind, storyCount, roofStyle, "plaza"),
+      roofAxis,
+      domeUseCopper: cellRandom() < 0.62,
+      seed: cellSeed,
+    }
+  })
+
+  promoteCourtyards(cells)
+
+  return populateTownDetailsAndBuildModel({
+    yearSelection: "all",
+    combineMode: "metropolis",
+    years: trimmedYears.map((entry) => entry.year),
+    totalContributions,
+    grid,
+    cells,
+    islandContributionsByYear,
+    perIslandBudgets: false,
+  })
+}
+
 export function buildTownModelForSelection(
   years: YearContributions[],
   selection: YearSelection,
+  combineMode: AllYearsCombineMode = "archipelago",
 ): TownModel {
   return match(selection)
-    .with("all", () => buildArchipelagoTownModel(years))
+    .with("all", () =>
+      match(combineMode)
+        .with("archipelago", () => buildArchipelagoTownModel(years))
+        .with("rings", () => buildRingsTownModel(years))
+        .with("almanac", () => buildAlmanacTownModel(years))
+        .with("metropolis", () => buildMetropolisTownModel(years))
+        .exhaustive(),
+    )
     .otherwise((targetYear) => {
       const sortedNewestFirst = [...years].sort(
         (first, second) => second.year - first.year,
@@ -1370,7 +2053,7 @@ export function buildTownModelForSelection(
         sortedNewestFirst.find((entry) => entry.year === targetYear)
         ?? sortedNewestFirst[0]
       if (!matchedYear) {
-        return buildArchipelagoTownModel([])
+        return createEmptyCombinedModel(combineMode, [], 0)
       }
       return buildTownModel(matchedYear)
     })

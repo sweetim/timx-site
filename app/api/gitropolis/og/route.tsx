@@ -7,8 +7,10 @@ import {
 } from "@/app/gitropolis/_lib/demo-contributions"
 import { fetchPublicGithubContributions } from "@/app/gitropolis/_lib/public-github"
 import {
+  formatCombineModeLabel,
   formatTimeOfDayLabel,
   isValidGithubUsername,
+  parseCombineMode,
   parseShareYearSelection,
   parseTimeOfDayPreset,
 } from "@/app/gitropolis/_lib/share"
@@ -109,6 +111,10 @@ export async function GET(request: NextRequest) {
   const requestedSelection = parseShareYearSelection(
     searchParameters.get("year"),
   )
+  const combineMode = parseCombineMode(
+    searchParameters.get("mode"),
+    "archipelago",
+  )
   const hasExplicitTime = Boolean(searchParameters.get("time"))
   const timeOfDay = parseTimeOfDayPreset(
     searchParameters.get("time"),
@@ -151,8 +157,10 @@ export async function GET(request: NextRequest) {
   const townModel = buildTownModelForSelection(
     yearsContributions,
     resolvedSelection,
+    combineMode,
   )
-  const isArchipelago = townModel.yearSelection === "all" && townModel.years.length > 1
+  const isCombinedMultiYear =
+    townModel.yearSelection === "all" && townModel.years.length > 1
   const yearRangeLabel =
     townModel.years.length > 1
       ? `${townModel.years[0]}–${townModel.years[townModel.years.length - 1]}`
@@ -165,16 +173,23 @@ export async function GET(request: NextRequest) {
   )
   const theme = getCardTheme(timeOfDay)
   const timeOfDayLabel = formatTimeOfDayLabel(timeOfDay)
-  const badgeText = hasExplicitTime
-    ? `${yearRangeLabel} · ${timeOfDayLabel}`
-    : yearRangeLabel
-  const contributionSubtitle = isArchipelago
-    ? `contribution${scene.statistics.totalContributions === 1 ? "" : "s"} across ${scene.statistics.islandCount} years`
+  const badgeSegments = [yearRangeLabel]
+  if (isCombinedMultiYear) {
+    badgeSegments.push(formatCombineModeLabel(combineMode))
+  }
+  if (hasExplicitTime) {
+    badgeSegments.push(timeOfDayLabel)
+  }
+  const badgeText = badgeSegments.join(" · ")
+  const contributionSubtitle = isCombinedMultiYear
+    ? `contribution${scene.statistics.totalContributions === 1 ? "" : "s"} across ${townModel.years.length} years`
     : `contribution${scene.statistics.totalContributions === 1 ? "" : "s"} in ${yearRangeLabel}`
-  const primaryStatValue = isArchipelago
+  const isArchipelagoStats =
+    isCombinedMultiYear && combineMode === "archipelago"
+  const primaryStatValue = isArchipelagoStats
     ? scene.statistics.islandCount
-    : scene.statistics.activeDays
-  const primaryStatLabel = isArchipelago ? "Year islands" : "Active days"
+    : scene.statistics.activeDays.toLocaleString()
+  const primaryStatLabel = isArchipelagoStats ? "Year islands" : "Active days"
   const initialCharacter = (
     hasValidUsername ? rawUsername[0] : "G"
   ).toUpperCase()

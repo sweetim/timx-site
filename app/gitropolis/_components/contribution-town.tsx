@@ -27,7 +27,12 @@ import { buildGitropolisShareUrl } from "../_lib/share"
 import { buildTownModelForSelection } from "../_lib/town-grammar"
 import type { TimeOfDayPreset } from "../_lib/town-types"
 import { type HoveredCellPayload, TownSceneController } from "./town-scene"
-import type { GithubUser, YearContributions, YearSelection } from "./types"
+import type {
+  AllYearsCombineMode,
+  GithubUser,
+  YearContributions,
+  YearSelection,
+} from "./types"
 
 type ContributionTownProps = {
   yearContributions?: YearContributions
@@ -35,6 +40,8 @@ type ContributionTownProps = {
   availableYears?: number[]
   selectedYear?: YearSelection
   onSelectYear?: (selection: YearSelection) => void
+  combineMode?: AllYearsCombineMode
+  onSelectCombineMode?: (mode: AllYearsCombineMode) => void
   initialTimeOfDay?: TimeOfDayPreset
   staticTimeOfDay?: TimeOfDayPreset
   disableInitialPopIn?: boolean
@@ -46,6 +53,33 @@ type ContributionTownProps = {
   headerRightSlot?: ReactNode
   hideChrome?: boolean
 }
+
+const COMBINE_MODE_OPTIONS: readonly {
+  mode: AllYearsCombineMode
+  label: string
+  description: string
+}[] = [
+  {
+    mode: "archipelago",
+    label: "Archipelago",
+    description: "One weekly mini-island per year",
+  },
+  {
+    mode: "rings",
+    label: "Rings",
+    description: "Single weekly island growing outward by year",
+  },
+  {
+    mode: "almanac",
+    label: "Almanac",
+    description: "All years folded onto a 366-day calendar",
+  },
+  {
+    mode: "metropolis",
+    label: "Metropolis",
+    description: "Every day across all years on one island",
+  },
+]
 
 let cachedWebGlSupport: boolean | null = null
 
@@ -74,6 +108,8 @@ export function ContributionTown({
   availableYears,
   selectedYear,
   onSelectYear,
+  combineMode = "archipelago",
+  onSelectCombineMode,
   initialTimeOfDay = "morning",
   staticTimeOfDay,
   disableInitialPopIn = false,
@@ -107,7 +143,7 @@ export function ContributionTown({
       : (resolvedYears[0]?.year ?? new Date().getUTCFullYear())
 
   const resolvedSelection: YearSelection = selectedYear ?? defaultSelection
-  const selectionKey = String(resolvedSelection)
+  const selectionKey = `${resolvedSelection}-${combineMode}`
   const activeSelectionKeyRef = useRef(selectionKey)
 
   const [isDarkHud, setIsDarkHud] = useState(
@@ -125,8 +161,13 @@ export function ContributionTown({
   }>({ selectionKey, payload: null })
 
   const townModel = useMemo(
-    () => buildTownModelForSelection(resolvedYears, resolvedSelection),
-    [resolvedYears, resolvedSelection],
+    () =>
+      buildTownModelForSelection(
+        resolvedYears,
+        resolvedSelection,
+        combineMode,
+      ),
+    [resolvedYears, resolvedSelection, combineMode],
   )
 
   useEffect(() => {
@@ -207,7 +248,7 @@ export function ContributionTown({
     const link = document.createElement("a")
     link.href = dataUrl
     link.download = match(townModel.yearSelection)
-      .with("all", () => "gitropolis-all-years.png")
+      .with("all", () => `gitropolis-all-years-${combineMode}.png`)
       .otherwise((year) => `gitropolis-${year}.png`)
     link.click()
   }
@@ -221,6 +262,7 @@ export function ContributionTown({
       origin: window.location.origin,
       username: shareUsername ?? user?.login,
       year: resolvedSelection,
+      combineMode,
     })
 
     let copied = false
@@ -269,11 +311,43 @@ export function ContributionTown({
     }
   }
 
+  const formatCalendarMonthDay = (monthDay: string): string => {
+    try {
+      return format(parseISO(`2024-${monthDay}`), "MMM d")
+    } catch {
+      return monthDay
+    }
+  }
+
+  const showCombineModeBar =
+    resolvedSelection === "all"
+    && resolvedYears.length > 1
+    && Boolean(onSelectCombineMode)
+
   const ariaSummary = match(townModel.yearSelection)
-    .with(
-      "all",
-      () =>
-        `Interactive 3D coastal archipelago representing ${townModel.totalContributions.toLocaleString()} contributions across ${townModel.years.length} years (${yearRangeLabel})`,
+    .with("all", () =>
+      match(combineMode)
+        .with(
+          "archipelago",
+          () =>
+            `Interactive 3D coastal archipelago representing ${townModel.totalContributions.toLocaleString()} contributions across ${townModel.years.length} years (${yearRangeLabel})`,
+        )
+        .with(
+          "rings",
+          () =>
+            `Interactive 3D coastal rings island representing ${townModel.totalContributions.toLocaleString()} contributions across ${townModel.years.length} years (${yearRangeLabel})`,
+        )
+        .with(
+          "almanac",
+          () =>
+            `Interactive 3D coastal almanac island combining ${townModel.totalContributions.toLocaleString()} contributions across ${townModel.years.length} years (${yearRangeLabel})`,
+        )
+        .with(
+          "metropolis",
+          () =>
+            `Interactive 3D coastal metropolis representing ${townModel.totalContributions.toLocaleString()} contributions across ${townModel.years.length} years (${yearRangeLabel})`,
+        )
+        .exhaustive(),
     )
     .otherwise(
       (year) =>
@@ -330,7 +404,7 @@ export function ContributionTown({
               </Link>
               <span
                 className={clsx(
-                  "h-4 w-px",
+                  "h-4 w-px transition-colors duration-700",
                   isDarkHud ? "bg-white/20" : "bg-[#122033]/15",
                 )}
                 aria-hidden="true"
@@ -348,7 +422,7 @@ export function ContributionTown({
                   />
                   <span
                     className={clsx(
-                      "hidden text-xs font-medium sm:inline",
+                      "hidden text-xs font-medium transition-colors duration-700 sm:inline",
                       mutedTextClass,
                     )}
                   >
@@ -358,7 +432,7 @@ export function ContributionTown({
               ) : isDemoMode ? (
                 <span
                   className={clsx(
-                    "rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                    "rounded-full px-2 py-0.5 text-[11px] font-semibold transition-colors duration-700",
                     isDarkHud
                       ? "bg-amber-400/20 text-amber-200"
                       : "bg-[#d94b2b]/12 text-[#a8351c]",
@@ -371,7 +445,7 @@ export function ContributionTown({
               {availableYears && availableYears.length > 1 && onSelectYear ? (
                 <select
                   aria-label="Select contribution year"
-                  value={selectionKey}
+                  value={String(resolvedSelection)}
                   onChange={(event) =>
                     onSelectYear(
                       event.target.value === "all"
@@ -380,7 +454,7 @@ export function ContributionTown({
                     )
                   }
                   className={clsx(
-                    "cursor-pointer rounded-lg border px-2 py-1 text-xs font-semibold outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b]",
+                    "cursor-pointer rounded-lg border px-2 py-1 text-xs font-semibold outline-none transition-colors duration-700 focus-visible:ring-2 focus-visible:ring-[#d94b2b]",
                     isDarkHud
                       ? "border-white/20 bg-slate-900/80 text-slate-100"
                       : "border-[#122033]/15 bg-white/80 text-[#122033]",
@@ -399,7 +473,7 @@ export function ContributionTown({
               ) : (
                 <span
                   className={clsx(
-                    "tabular-nums text-xs font-semibold",
+                    "tabular-nums text-xs font-semibold transition-colors duration-700",
                     mutedTextClass,
                   )}
                 >
@@ -411,7 +485,7 @@ export function ContributionTown({
 
               <span
                 className={clsx(
-                  "hidden tabular-nums text-xs font-medium md:inline",
+                  "hidden tabular-nums text-xs font-medium transition-colors duration-700 md:inline",
                   mutedTextClass,
                 )}
               >
@@ -421,6 +495,41 @@ export function ContributionTown({
             </div>
 
             <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-2">
+              {showCombineModeBar && onSelectCombineMode ? (
+                <fieldset
+                  aria-label="Combine all years mode"
+                  className={clsx(
+                    "flex items-center gap-0.5 rounded-full border p-1 shadow-sm backdrop-blur-md transition-colors duration-700",
+                    glassSurfaceClass,
+                  )}
+                >
+                  {COMBINE_MODE_OPTIONS.map((option) => {
+                    const isActive = combineMode === option.mode
+                    return (
+                      <button
+                        key={option.mode}
+                        type="button"
+                        onClick={() => onSelectCombineMode(option.mode)}
+                        aria-pressed={isActive}
+                        title={option.description}
+                        className={clsx(
+                          "cursor-pointer rounded-full px-2.5 py-1 text-xs font-semibold transition-colors duration-700",
+                          isActive
+                            ? isDarkHud
+                              ? "bg-amber-300 text-slate-950"
+                              : "bg-[#122033] text-[#fffaf2]"
+                            : isDarkHud
+                              ? "text-slate-200 hover:bg-white/10"
+                              : "text-[#2c445f] hover:bg-[#122033]/8",
+                        )}
+                      >
+                        {option.label}
+                      </button>
+                    )
+                  })}
+                </fieldset>
+              ) : null}
+
               <div
                 className={clsx(
                   "flex items-center gap-1 rounded-full border p-1 shadow-sm backdrop-blur-md transition-colors duration-700",
@@ -574,12 +683,16 @@ export function ContributionTown({
               <p className="font-display text-sm font-bold leading-tight">
                 {activeInspection.cell.buildingLabel}
                 {townModel.yearSelection === "all"
+                && townModel.combineMode !== "almanac"
                 && activeInspection.cell.islandYear !== null
                   ? ` · ${activeInspection.cell.islandYear}`
                   : ""}
               </p>
               <p
-                className={clsx("mt-0.5 tabular-nums text-xs", mutedTextClass)}
+                className={clsx(
+                  "mt-0.5 tabular-nums text-xs transition-colors duration-700",
+                  mutedTextClass,
+                )}
               >
                 {match(activeInspection.cell.period)
                   .with(
@@ -595,6 +708,17 @@ export function ContributionTown({
                       `${period.contributionCount} contribution${
                         period.contributionCount === 1 ? "" : "s"
                       } · Week of ${formatTooltipDate(period.startDate)}`,
+                  )
+                  .with(
+                    { granularity: "calendar-day" },
+                    (period) =>
+                      `${period.contributionCount} contribution${
+                        period.contributionCount === 1 ? "" : "s"
+                      } · ${formatCalendarMonthDay(period.monthDay)} (${period.startYear}–${period.endYear}${
+                        period.peakYear !== null
+                          ? ` · peak ${period.peakCount} in ${period.peakYear}`
+                          : ""
+                      })`,
                   )
                   .with(null, () =>
                     match(activeInspection.cell.kind)

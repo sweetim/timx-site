@@ -59,9 +59,53 @@ export const AllYearsArchipelago: Story = {
     yearsContributions: multiYearDemo,
     availableYears: multiYearAvailableYears,
     selectedYear: "all",
+    combineMode: "archipelago",
     disableInitialPopIn: true,
     isDemoMode: true,
     onSelectYear: () => undefined,
+    onSelectCombineMode: () => undefined,
+  },
+}
+
+export const AllYearsRings: Story = {
+  args: {
+    yearsContributions: multiYearDemo,
+    availableYears: multiYearAvailableYears,
+    selectedYear: "all",
+    combineMode: "rings",
+    staticTimeOfDay: "morning",
+    disableInitialPopIn: true,
+    isDemoMode: true,
+    onSelectYear: () => undefined,
+    onSelectCombineMode: () => undefined,
+  },
+}
+
+export const AllYearsAlmanac: Story = {
+  args: {
+    yearsContributions: multiYearDemo,
+    availableYears: multiYearAvailableYears,
+    selectedYear: "all",
+    combineMode: "almanac",
+    staticTimeOfDay: "golden-hour",
+    disableInitialPopIn: true,
+    isDemoMode: true,
+    onSelectYear: () => undefined,
+    onSelectCombineMode: () => undefined,
+  },
+}
+
+export const AllYearsMetropolis: Story = {
+  args: {
+    yearsContributions: multiYearDemo,
+    availableYears: multiYearAvailableYears,
+    selectedYear: "all",
+    combineMode: "metropolis",
+    staticTimeOfDay: "morning",
+    disableInitialPopIn: true,
+    isDemoMode: true,
+    onSelectYear: () => undefined,
+    onSelectCombineMode: () => undefined,
   },
 }
 
@@ -90,6 +134,7 @@ export const SignedInShareable: Story = {
     yearsContributions: multiYearDemo,
     availableYears: multiYearAvailableYears,
     selectedYear: "all",
+    combineMode: "archipelago",
     disableInitialPopIn: true,
     shareUsername: "octocat",
     user: {
@@ -98,6 +143,7 @@ export const SignedInShareable: Story = {
       avatarUrl: "https://github.com/octocat.png?size=160",
     },
     onSelectYear: () => undefined,
+    onSelectCombineMode: () => undefined,
     onSwitchToHeatmap: () => undefined,
     onSignOut: () => undefined,
   },

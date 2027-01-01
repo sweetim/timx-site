@@ -23,6 +23,12 @@ export type YearContributions = {
 
 export type YearSelection = "all" | number
 
+export type AllYearsCombineMode =
+  | "archipelago"
+  | "rings"
+  | "almanac"
+  | "metropolis"
+
 export type GithubData = {
   user: GithubUser
   years: YearContributions[]

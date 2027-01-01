@@ -59,6 +59,16 @@ function computeCentroid(vertices: Point2D[], indices: number[]): Point2D {
   return { x: sumX / divisor, z: sumZ / divisor }
 }
 
+export function computeHexRingCountForCells(
+  targetCellCount: number,
+  minimumRings = 4,
+  maximumRings = 26,
+): number {
+  const requiredGridCells = Math.ceil(targetCellCount * 1.24)
+  const estimatedRings = Math.ceil(Math.sqrt(requiredGridCells / 12.2))
+  return Math.min(maximumRings, Math.max(minimumRings, estimatedRings))
+}
+
 /**
  * Generates an organic irregular relaxed quad mesh inspired by Townscaper:
  * 1. Hexagonal equilateral triangle disc
@@ -291,7 +301,9 @@ export function generateTownGrid(
   const accumulateCount = new Uint16Array(vertices.length)
   const idealRadius = TARGET_QUAD_EDGE_LENGTH * Math.SQRT1_2
 
-  for (let iteration = 0; iteration < RELAXATION_ITERATIONS; iteration++) {
+  const relaxationIterations =
+    hexRingCount > 14 ? 14 : RELAXATION_ITERATIONS
+  for (let iteration = 0; iteration < relaxationIterations; iteration++) {
     accumulateX.fill(0)
     accumulateZ.fill(0)
     accumulateCount.fill(0)

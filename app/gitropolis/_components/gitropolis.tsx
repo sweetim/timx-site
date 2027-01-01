@@ -18,7 +18,7 @@ import { type GithubDataResult, getGithubData } from "../_lib/github"
 import { buildGitropolisShareUrl } from "../_lib/share"
 import { ContributionHeatmap } from "./contribution-heatmap"
 import { ContributionTown } from "./contribution-town"
-import type { GithubData, YearSelection } from "./types"
+import type { AllYearsCombineMode, GithubData, YearSelection } from "./types"
 
 type Phase =
   | { phase: "loading" }
@@ -69,7 +69,11 @@ export default function Gitropolis({
   const [demoCardDismissed, setDemoCardDismissed] = useState(false)
   const [viewMode, setViewMode] = useState<ViewMode>("town")
   const [selectedYear, setSelectedYear] = useState<YearSelection | null>(null)
+  const [combineMode, setCombineMode] =
+    useState<AllYearsCombineMode>("archipelago")
   const [demoSelectedYear, setDemoSelectedYear] = useState<YearSelection>("all")
+  const [demoCombineMode, setDemoCombineMode] =
+    useState<AllYearsCombineMode>("archipelago")
   const [heatmapShareCopied, setHeatmapShareCopied] = useState(false)
   const shareResetTimeoutRef = useRef<number | null>(null)
 
@@ -138,6 +142,7 @@ export default function Gitropolis({
       origin: window.location.origin,
       username,
       year: yearSelection,
+      combineMode,
     })
     let copied = false
     try {
@@ -193,6 +198,8 @@ export default function Gitropolis({
               availableYears={demoAvailableYears}
               selectedYear={demoSelectedYear}
               onSelectYear={setDemoSelectedYear}
+              combineMode={demoCombineMode}
+              onSelectCombineMode={setDemoCombineMode}
               isDemoMode
               hideChrome={!demoCardDismissed}
               headerRightSlot={
@@ -284,6 +291,8 @@ export default function Gitropolis({
                 availableYears={availableYears}
                 selectedYear={resolvedSelection}
                 onSelectYear={(selection) => setSelectedYear(selection)}
+                combineMode={combineMode}
+                onSelectCombineMode={setCombineMode}
                 shareUsername={data.user.login}
                 user={data.user}
                 onSwitchToHeatmap={() => setViewMode("heatmap")}
