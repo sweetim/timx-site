@@ -1,5 +1,6 @@
 import * as THREE from "three"
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js"
+import { match } from "ts-pattern"
 import { TownAudioController } from "../_lib/town-audio"
 import {
   buildRowboatGeometry,
@@ -11,11 +12,17 @@ import {
 import {
   buildCoastlineSignedDistanceField,
   type CoastlineSignedDistanceField,
+  createArchitecturalPanelBumpTexture,
   createLimestoneBumpTexture,
   createRoofTileBumpTexture,
   createStuccoBumpTexture,
 } from "../_lib/town-textures"
-import type { TimeOfDayPreset, TownCell, TownModel } from "../_lib/town-types"
+import type {
+  TimeOfDayPreset,
+  TownBuildingStyle,
+  TownCell,
+  TownModel,
+} from "../_lib/town-types"
 
 export type HoveredCellPayload = {
   cell: TownCell
@@ -162,7 +169,28 @@ type SharedTownUniforms = {
   uBounceTime: { value: number }
   uTime: { value: number }
   uTwilightAmount: { value: number }
+  uStyleMode: { value: number }
 }
+
+const STYLE_MODE_VALUES: Record<TownBuildingStyle, number> = {
+  coastal: 0,
+  kyoto: 1,
+  "neo-harbor": 2,
+}
+
+const KYOTO_WATER_SHALLOW_DAY = new THREE.Color("#48a59b")
+const KYOTO_WATER_SHALLOW_NIGHT = new THREE.Color("#225663")
+const KYOTO_WATER_DEEP_DAY = new THREE.Color("#1f5c73")
+const KYOTO_WATER_DEEP_NIGHT = new THREE.Color("#122a3d")
+
+const NEO_WATER_SHALLOW_DAY = new THREE.Color("#206478")
+const NEO_WATER_SHALLOW_NIGHT = new THREE.Color("#11374d")
+const NEO_WATER_DEEP_DAY = new THREE.Color("#122940")
+const NEO_WATER_DEEP_NIGHT = new THREE.Color("#091326")
+const NEO_SKY_ZENITH_DAY = new THREE.Color("#243b63")
+const NEO_SKY_ZENITH_NIGHT = new THREE.Color("#0d1429")
+const NEO_SKY_HORIZON_DAY = new THREE.Color("#b6ccd9")
+const NEO_SKY_HORIZON_NIGHT = new THREE.Color("#3b3054")
 
 type SeagullEntry = {
   group: THREE.Group
@@ -474,6 +502,7 @@ function attachTownVertexAnimation(
     shader.uniforms.uBounceTime = sharedUniforms.uBounceTime
     shader.uniforms.uTime = sharedUniforms.uTime
     shader.uniforms.uTwilightAmount = sharedUniforms.uTwilightAmount
+    shader.uniforms.uStyleMode = sharedUniforms.uStyleMode
 
     const vertexHeader = /* glsl */ `
 attribute float aCellIndex;
@@ -554,6 +583,7 @@ if (townLocalTime <= 0.0) {
         "#include <common>",
         `#include <common>
 uniform float uTwilightAmount;
+uniform float uStyleMode;
 varying float vWindowSeed;
 varying float vIsLamp;
 varying float vWindowHover;`,
@@ -562,18 +592,46 @@ varying float vWindowHover;`,
       shader.fragmentShader = shader.fragmentShader.replace(
         "#include <emissivemap_fragment>",
         `#include <emissivemap_fragment>
-if (vIsLamp >= 0.5) {
+if (vIsLamp >= 1.8) {
+  float neonIntensity = mix(0.85, 2.55, smoothstep(0.0, 1.0, uTwilightAmount));
+  totalEmissiveRadiance += vColor.rgb * neonIntensity;
+} else if (vIsLamp >= 1.35) {
+  float lanternIntensity = mix(0.42, 2.35, smoothstep(0.0, 1.0, uTwilightAmount));
+  totalEmissiveRadiance += mix(vColor.rgb, vec3(1.0, 0.72, 0.42), 0.35) * lanternIntensity;
+} else if (vIsLamp >= 0.5) {
   float lampIntensity = mix(0.28, 2.35, smoothstep(0.0, 1.0, uTwilightAmount));
   totalEmissiveRadiance += vec3(1.0, 0.78, 0.42) * lampIntensity;
 } else if (vIsLamp > 0.05 && vIsLamp < 0.35) {
-  // Bright fountain water catchlight
-  totalEmissiveRadiance += vec3(0.14, 0.32, 0.36) * mix(0.4, 0.9, uTwilightAmount);
-} else {
+  if (uStyleMode > 1.5) {
+    totalEmissiveRadiance += vColor.rgb * mix(0.55, 1.45, uTwilightAmount);
+  } else {
+    // Bright fountain / koi pond water catchlight
+    totalEmissiveRadiance += vec3(0.14, 0.32, 0.36) * mix(0.4, 0.9, uTwilightAmount);
+  }
+} else if (uStyleMode < 0.5) {
   float duskThreshold = mix(1.25, 0.15, uTwilightAmount);
   float litWindow = smoothstep(duskThreshold - 0.12, duskThreshold + 0.12, 1.0 - vWindowSeed);
   float glowStrength = litWindow * smoothstep(0.2, 0.85, uTwilightAmount) * 1.65;
   glowStrength += vWindowHover * 0.55;
   totalEmissiveRadiance += vec3(1.0, 0.74, 0.38) * glowStrength;
+} else if (uStyleMode < 1.5) {
+  float duskThreshold = mix(1.12, 0.12, uTwilightAmount);
+  float litWindow = smoothstep(duskThreshold - 0.12, duskThreshold + 0.12, 1.0 - vWindowSeed);
+  float glowStrength = litWindow * smoothstep(0.14, 0.82, uTwilightAmount) * 1.72;
+  glowStrength += vWindowHover * 0.55;
+  totalEmissiveRadiance += vec3(1.0, 0.8, 0.48) * glowStrength;
+} else {
+  float hueRoll = fract(vWindowSeed * 7.3);
+  vec3 neoTint = hueRoll < 0.42
+    ? vec3(0.28, 0.88, 1.0)
+    : hueRoll < 0.76
+      ? vec3(1.0, 0.72, 0.32)
+      : vec3(0.76, 0.9, 1.0);
+  float duskThreshold = mix(0.72, 0.08, uTwilightAmount);
+  float litWindow = smoothstep(duskThreshold - 0.1, duskThreshold + 0.1, 1.0 - vWindowSeed);
+  float glowStrength = mix(0.18, 1.55, smoothstep(0.05, 0.85, uTwilightAmount)) * litWindow;
+  glowStrength += vWindowHover * 0.65;
+  totalEmissiveRadiance += neoTint * glowStrength;
 }`,
       )
     }
@@ -582,7 +640,7 @@ if (vIsLamp >= 0.5) {
     options.isDepthMaterial
       ? "town-depth-popin-v1"
       : options.isWindowMaterial
-        ? "town-window-popin-glow-v1"
+        ? "town-window-popin-glow-v2"
         : "town-standard-popin-v1"
 }
 
@@ -605,11 +663,23 @@ export class TownSceneController {
     uBounceTime: { value: 2.0 },
     uTime: { value: 0 },
     uTwilightAmount: { value: 0 },
+    uStyleMode: { value: 0 },
   }
 
   private materials: Record<MaterialBucketName, THREE.MeshStandardMaterial>
   private sharedDepthMaterial: THREE.MeshDepthMaterial
   private textures: THREE.Texture[] = []
+  private stuccoBump: THREE.CanvasTexture
+  private roofBump: THREE.CanvasTexture
+  private limestoneBump: THREE.CanvasTexture
+  private panelBump: THREE.CanvasTexture
+  private seagullBodyMaterial: THREE.MeshStandardMaterial | null = null
+  private activeBuildingStyle: TownBuildingStyle = "coastal"
+  private tempSkyZenith = new THREE.Color()
+  private tempSkyHorizon = new THREE.Color()
+  private tempWaterShallow = new THREE.Color()
+  private tempWaterDeep = new THREE.Color()
+  private tempTargetColor = new THREE.Color()
 
   private townGroup = new THREE.Group()
   private ambientGroup = new THREE.Group()
@@ -803,10 +873,16 @@ export class TownSceneController {
     this.scene.add(this.fillLight)
 
     // Procedural bump textures
-    const stuccoBump = createStuccoBumpTexture()
-    const roofBump = createRoofTileBumpTexture()
-    const limestoneBump = createLimestoneBumpTexture()
-    this.textures.push(stuccoBump, roofBump, limestoneBump)
+    this.stuccoBump = createStuccoBumpTexture()
+    this.roofBump = createRoofTileBumpTexture()
+    this.limestoneBump = createLimestoneBumpTexture()
+    this.panelBump = createArchitecturalPanelBumpTexture()
+    this.textures.push(
+      this.stuccoBump,
+      this.roofBump,
+      this.limestoneBump,
+      this.panelBump,
+    )
 
     // Shared custom depth material keeps cast shadows synchronized with pop-in spring
     this.sharedDepthMaterial = new THREE.MeshDepthMaterial({
@@ -823,21 +899,21 @@ export class TownSceneController {
         vertexColors: true,
         roughness: 0.91,
         metalness: 0.0,
-        bumpMap: stuccoBump,
+        bumpMap: this.stuccoBump,
         bumpScale: 0.025,
       }),
       roof: new THREE.MeshStandardMaterial({
         vertexColors: true,
         roughness: 0.78,
         metalness: 0.02,
-        bumpMap: roofBump,
+        bumpMap: this.roofBump,
         bumpScale: 0.045,
       }),
       stone: new THREE.MeshStandardMaterial({
         vertexColors: true,
         roughness: 0.9,
         metalness: 0.0,
-        bumpMap: limestoneBump,
+        bumpMap: this.limestoneBump,
         bumpScale: 0.04,
       }),
       trim: new THREE.MeshStandardMaterial({
@@ -1075,6 +1151,7 @@ export class TownSceneController {
       metalness: 0,
       side: THREE.DoubleSide,
     })
+    this.seagullBodyMaterial = bodyMaterial
     // Slender swept-back tapered low-poly gull wing blade
     const wingGeometry = new THREE.BufferGeometry()
     wingGeometry.setAttribute(
@@ -1133,9 +1210,10 @@ export class TownSceneController {
     let startStop = CYCLE_STOPS[CYCLE_STOPS.length - 1]
     let endStop = CYCLE_STOPS[0]
     let span = 1 - startStop.progress + endStop.progress
-    let offset = wrapped >= startStop.progress
-      ? wrapped - startStop.progress
-      : 1 - startStop.progress + wrapped
+    let offset =
+      wrapped >= startStop.progress
+        ? wrapped - startStop.progress
+        : 1 - startStop.progress + wrapped
 
     for (let index = 0; index < CYCLE_STOPS.length - 1; index++) {
       const current = CYCLE_STOPS[index]
@@ -1150,8 +1228,7 @@ export class TownSceneController {
     }
 
     const rawFraction = span > 0 ? Math.max(0, Math.min(1, offset / span)) : 0
-    const smoothFraction =
-      rawFraction * rawFraction * (3 - 2 * rawFraction)
+    const smoothFraction = rawFraction * rawFraction * (3 - 2 * rawFraction)
     const first = this.resolveCyclePreset(startStop.name)
     const second = this.resolveCyclePreset(endStop.name)
 
@@ -1196,8 +1273,7 @@ export class TownSceneController {
       .copy(first.sunDiscColor)
       .lerp(second.sunDiscColor, smoothFraction)
     output.fogDensity =
-      first.fogDensity
-      + (second.fogDensity - first.fogDensity) * smoothFraction
+      first.fogDensity + (second.fogDensity - first.fogDensity) * smoothFraction
     output.twilightAmount =
       first.twilightAmount
       + (second.twilightAmount - first.twilightAmount) * smoothFraction
@@ -1263,8 +1339,65 @@ export class TownSceneController {
     for (const burst of this.poofBursts) burst.startTime = -10
   }
 
-  setTownModel(model: TownModel) {
+  private applyStyleMaterials(buildingStyle: TownBuildingStyle) {
+    const applyBump = (
+      material: THREE.MeshStandardMaterial,
+      bumpMap: THREE.Texture,
+      bumpScale: number,
+      roughness: number,
+      metalness: number,
+    ) => {
+      const changedMap = material.bumpMap !== bumpMap
+      material.bumpMap = bumpMap
+      material.bumpScale = bumpScale
+      material.roughness = roughness
+      material.metalness = metalness
+      if (changedMap) {
+        material.needsUpdate = true
+      }
+    }
+
+    match(buildingStyle)
+      .with("coastal", () => {
+        applyBump(this.materials.stucco, this.stuccoBump, 0.025, 0.91, 0.0)
+        applyBump(this.materials.roof, this.roofBump, 0.045, 0.78, 0.02)
+        applyBump(this.materials.stone, this.limestoneBump, 0.04, 0.9, 0.0)
+        this.materials.trim.roughness = 0.72
+        this.materials.trim.metalness = 0.08
+      })
+      .with("kyoto", () => {
+        applyBump(this.materials.stucco, this.stuccoBump, 0.022, 0.92, 0.0)
+        applyBump(this.materials.roof, this.roofBump, 0.05, 0.72, 0.06)
+        applyBump(this.materials.stone, this.limestoneBump, 0.042, 0.92, 0.0)
+        this.materials.trim.roughness = 0.78
+        this.materials.trim.metalness = 0.04
+      })
+      .with("neo-harbor", () => {
+        applyBump(this.materials.stucco, this.panelBump, 0.035, 0.62, 0.24)
+        applyBump(this.materials.roof, this.panelBump, 0.03, 0.48, 0.42)
+        applyBump(this.materials.stone, this.panelBump, 0.03, 0.76, 0.18)
+        this.materials.trim.roughness = 0.42
+        this.materials.trim.metalness = 0.55
+      })
+      .exhaustive()
+
+    if (this.seagullBodyMaterial) {
+      this.seagullBodyMaterial.color.set(
+        match(buildingStyle)
+          .with("coastal", () => "#f7f4ee")
+          .with("kyoto", () => "#f7f0e6")
+          .with("neo-harbor", () => "#253042")
+          .exhaustive(),
+      )
+    }
+  }
+
+  setTownModel(model: TownModel, options?: { preserveCamera?: boolean }) {
     this.currentModel = model
+    this.activeBuildingStyle = model.buildingStyle
+    this.sharedUniforms.uStyleMode.value =
+      STYLE_MODE_VALUES[model.buildingStyle]
+    this.applyStyleMaterials(model.buildingStyle)
 
     // Clean up previous town geometry & SDF
     if (this.currentBundle) {
@@ -1339,10 +1472,14 @@ export class TownSceneController {
     this.waterMaterial.uniforms.uMaxDistanceWorld.value =
       this.sdfData.maxDistanceWorld
 
-    // Bobbing pastel moored rowboats
+    // Bobbing moored boats / punts / harbor skiffs
     for (const boat of model.boats) {
       const boatGroup = new THREE.Group()
-      const geometry = buildRowboatGeometry(boat.hullHex, boat.stripeHex)
+      const geometry = buildRowboatGeometry(
+        boat.hullHex,
+        boat.stripeHex,
+        model.buildingStyle,
+      )
       const boatMesh = new THREE.Mesh(geometry, this.materials.trim)
       boatMesh.castShadow = true
       boatMesh.receiveShadow = true
@@ -1359,25 +1496,59 @@ export class TownSceneController {
       })
     }
 
-    // Rotating weathervanes atop bell spires
+    // Rotating weathervanes atop bell spires / radar scanner bars atop signal spires
+    const isNeoHarbor = model.buildingStyle === "neo-harbor"
     const vaneMaterial = new THREE.MeshStandardMaterial({
-      color: "#dfb868",
-      roughness: 0.4,
-      metalness: 0.65,
+      color: isNeoHarbor ? "#273244" : "#dfb868",
+      roughness: isNeoHarbor ? 0.36 : 0.4,
+      metalness: isNeoHarbor ? 0.72 : 0.65,
     })
+    const radarTipMaterial = isNeoHarbor
+      ? new THREE.MeshStandardMaterial({
+          color: "#22e6ff",
+          emissive: "#22e6ff",
+          emissiveIntensity: 1.4,
+          roughness: 0.2,
+          metalness: 0.1,
+        })
+      : null
     for (const anchor of bundle.exactWeathervaneAnchors) {
       const vaneGroup = new THREE.Group()
-      const mast = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.014, 0.014, 0.36, 5),
-        vaneMaterial,
-      )
-      mast.position.y = 0.14
-      const flag = new THREE.Mesh(
-        new THREE.BoxGeometry(0.32, 0.12, 0.02),
-        vaneMaterial,
-      )
-      flag.position.set(0.14, 0.24, 0)
-      vaneGroup.add(mast, flag)
+      if (isNeoHarbor && radarTipMaterial) {
+        const mast = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.016, 0.02, 0.24, 6),
+          vaneMaterial,
+        )
+        mast.position.y = 0.1
+        const scannerBar = new THREE.Mesh(
+          new THREE.BoxGeometry(0.46, 0.04, 0.05),
+          vaneMaterial,
+        )
+        scannerBar.position.y = 0.22
+        const tipLeft = new THREE.Mesh(
+          new THREE.BoxGeometry(0.06, 0.05, 0.06),
+          radarTipMaterial,
+        )
+        tipLeft.position.set(-0.23, 0.22, 0)
+        const tipRight = new THREE.Mesh(
+          new THREE.BoxGeometry(0.06, 0.05, 0.06),
+          radarTipMaterial,
+        )
+        tipRight.position.set(0.23, 0.22, 0)
+        vaneGroup.add(mast, scannerBar, tipLeft, tipRight)
+      } else {
+        const mast = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.014, 0.014, 0.36, 5),
+          vaneMaterial,
+        )
+        mast.position.y = 0.14
+        const flag = new THREE.Mesh(
+          new THREE.BoxGeometry(0.32, 0.12, 0.02),
+          vaneMaterial,
+        )
+        flag.position.set(0.14, 0.24, 0)
+        vaneGroup.add(mast, flag)
+      }
       vaneGroup.position.set(anchor.x, anchor.y, anchor.z)
       this.ambientGroup.add(vaneGroup)
       this.weathervaneMeshes.push({
@@ -1427,15 +1598,22 @@ export class TownSceneController {
 
     // Fit camera comfortably so sky dome, clouds, and horizon frame the spires
     const radius = Math.max(8, model.boundsRadius)
-    const distance = radius * 1.92
-    this.camera.position.set(
-      model.islandCenter.x + distance * 0.72,
-      distance * 0.44,
-      model.islandCenter.z + distance * 0.76,
-    )
-    this.controls.target.set(model.islandCenter.x, 2.0, model.islandCenter.z)
-    this.controls.maxDistance = radius * 3.8
-    this.controls.update()
+    if (!options?.preserveCamera) {
+      const distance = radius * 1.92
+      this.camera.position.set(
+        model.islandCenter.x + distance * 0.72,
+        distance * 0.44,
+        model.islandCenter.z + distance * 0.76,
+      )
+      this.controls.target.set(model.islandCenter.x, 2.0, model.islandCenter.z)
+      this.controls.maxDistance = radius * 3.8
+      this.controls.update()
+    } else {
+      this.controls.maxDistance = Math.max(
+        this.controls.maxDistance,
+        radius * 3.8,
+      )
+    }
 
     // Fit directional shadow frustum & fog distance tightly around the town or archipelago
     const shadowHalf = radius + 2.5
@@ -1490,6 +1668,45 @@ export class TownSceneController {
   private applyLightingToScene() {
     const preset = this.currentPreset
     const scaledFogDensity = preset.fogDensity * this.fogDistanceScale
+    const twilightMix = preset.twilightAmount
+
+    this.tempSkyZenith.copy(preset.skyZenith)
+    this.tempSkyHorizon.copy(preset.skyHorizon)
+    this.tempWaterShallow.copy(preset.waterShallow)
+    this.tempWaterDeep.copy(preset.waterDeep)
+
+    match(this.activeBuildingStyle)
+      .with("coastal", () => undefined)
+      .with("kyoto", () => {
+        this.tempTargetColor
+          .copy(KYOTO_WATER_SHALLOW_DAY)
+          .lerp(KYOTO_WATER_SHALLOW_NIGHT, twilightMix)
+        this.tempWaterShallow.lerp(this.tempTargetColor, 0.58)
+        this.tempTargetColor
+          .copy(KYOTO_WATER_DEEP_DAY)
+          .lerp(KYOTO_WATER_DEEP_NIGHT, twilightMix)
+        this.tempWaterDeep.lerp(this.tempTargetColor, 0.58)
+      })
+      .with("neo-harbor", () => {
+        this.tempTargetColor
+          .copy(NEO_WATER_SHALLOW_DAY)
+          .lerp(NEO_WATER_SHALLOW_NIGHT, twilightMix)
+        this.tempWaterShallow.lerp(this.tempTargetColor, 0.78)
+        this.tempTargetColor
+          .copy(NEO_WATER_DEEP_DAY)
+          .lerp(NEO_WATER_DEEP_NIGHT, twilightMix)
+        this.tempWaterDeep.lerp(this.tempTargetColor, 0.82)
+        this.tempTargetColor
+          .copy(NEO_SKY_ZENITH_DAY)
+          .lerp(NEO_SKY_ZENITH_NIGHT, twilightMix)
+        this.tempSkyZenith.lerp(this.tempTargetColor, 0.62)
+        this.tempTargetColor
+          .copy(NEO_SKY_HORIZON_DAY)
+          .lerp(NEO_SKY_HORIZON_NIGHT, twilightMix)
+        this.tempSkyHorizon.lerp(this.tempTargetColor, 0.52)
+      })
+      .exhaustive()
+
     this.sunLight.position
       .copy(preset.sunDirection)
       .multiplyScalar(this.sunDistance)
@@ -1501,21 +1718,21 @@ export class TownSceneController {
     this.fillLight.color.copy(preset.fillColor)
     this.fillLight.intensity = preset.fillIntensity
 
-    this.fog.color.copy(preset.skyHorizon)
+    this.fog.color.copy(this.tempSkyHorizon)
     this.fog.density = scaledFogDensity
-    this.scene.background = preset.skyHorizon
+    this.scene.background = this.tempSkyHorizon
     this.renderer.toneMappingExposure = preset.exposure
 
-    this.skyMaterial.uniforms.uSkyZenith.value.copy(preset.skyZenith)
+    this.skyMaterial.uniforms.uSkyZenith.value.copy(this.tempSkyZenith)
     this.skyMaterial.uniforms.uSkyMid.value.copy(preset.skyMid)
-    this.skyMaterial.uniforms.uSkyHorizon.value.copy(preset.skyHorizon)
+    this.skyMaterial.uniforms.uSkyHorizon.value.copy(this.tempSkyHorizon)
     this.skyMaterial.uniforms.uSunDirection.value.copy(preset.sunDirection)
     this.skyMaterial.uniforms.uSunDiscColor.value.copy(preset.sunDiscColor)
 
-    this.waterMaterial.uniforms.uWaterShallow.value.copy(preset.waterShallow)
-    this.waterMaterial.uniforms.uWaterDeep.value.copy(preset.waterDeep)
+    this.waterMaterial.uniforms.uWaterShallow.value.copy(this.tempWaterShallow)
+    this.waterMaterial.uniforms.uWaterDeep.value.copy(this.tempWaterDeep)
     this.waterMaterial.uniforms.uFoamColor.value.copy(preset.foamColor)
-    this.waterMaterial.uniforms.uHorizonColor.value.copy(preset.skyHorizon)
+    this.waterMaterial.uniforms.uHorizonColor.value.copy(this.tempSkyHorizon)
     this.waterMaterial.uniforms.uSunDirection.value.copy(preset.sunDirection)
     this.waterMaterial.uniforms.uSunColor.value.copy(preset.sunColor)
     this.waterMaterial.uniforms.uFogDensity.value = scaledFogDensity
@@ -1524,8 +1741,8 @@ export class TownSceneController {
     }
     if (this.smokeMaterial) {
       this.smokeMaterial.uniforms.uColor.value
-        .set("#f8f5ef")
-        .lerp(preset.skyHorizon, 0.32)
+        .set(this.activeBuildingStyle === "neo-harbor" ? "#b8c7d4" : "#f8f5ef")
+        .lerp(this.tempSkyHorizon, 0.32)
     }
 
     this.sharedUniforms.uTwilightAmount.value = preset.twilightAmount
@@ -1648,12 +1865,15 @@ export class TownSceneController {
       boat.group.rotation.x = Math.cos(time * 1.1 + boat.phase) * 0.035
     }
 
-    // Turning spire weathervanes
+    // Turning spire weathervanes / spinning radar scanners
     for (const vane of this.weathervaneMeshes) {
       const visible = buildTime >= vane.revealDelay
       vane.group.visible = visible
       if (!visible) continue
-      vane.group.rotation.y = Math.sin(time * 0.72 + vane.phase) * 0.45 + 0.3
+      vane.group.rotation.y =
+        this.activeBuildingStyle === "neo-harbor"
+          ? time * 1.45 + vane.phase
+          : Math.sin(time * 0.72 + vane.phase) * 0.45 + 0.3
     }
 
     // Rising soft dissolving chimney smoke

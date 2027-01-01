@@ -22,6 +22,7 @@ import type {
   Point2D,
   QuadCell,
   RoofStyle,
+  TownBuildingStyle,
   TownCell,
   TownCellPeriod,
   TownGrid,
@@ -114,12 +115,148 @@ const YEAR_ISLAND_PALETTES: [number, number][] = [
   [2, 7],
 ]
 
+const KYOTO_PALETTE: TownPaletteColor[] = [
+  {
+    name: "Charred Cedar",
+    wallHex: "#3d3532",
+    roofHex: "#2f363d",
+    shutterHex: "#b83c2c",
+  },
+  {
+    name: "Warm Cedar",
+    wallHex: "#6e523e",
+    roofHex: "#343b42",
+    shutterHex: "#2f4866",
+  },
+  {
+    name: "Shikkui Plaster",
+    wallHex: "#f0eadf",
+    roofHex: "#363d45",
+    shutterHex: "#2f4866",
+  },
+  {
+    name: "Aged Ivory",
+    wallHex: "#e6dccb",
+    roofHex: "#3a4148",
+    shutterHex: "#4c6b53",
+  },
+  {
+    name: "Misty Stone Plaster",
+    wallHex: "#cfd3ce",
+    roofHex: "#313840",
+    shutterHex: "#b83c2c",
+  },
+  {
+    name: "Vermilion Lacquer",
+    wallHex: "#b84331",
+    roofHex: "#2f363d",
+    shutterHex: "#e8dec9",
+  },
+  {
+    name: "Deep Indigo Plaster",
+    wallHex: "#3c4e63",
+    roofHex: "#323942",
+    shutterHex: "#e8dec9",
+  },
+  {
+    name: "Warm Clay Ochre",
+    wallHex: "#c69f74",
+    roofHex: "#383f47",
+    shutterHex: "#c28d48",
+  },
+]
+
+const NEO_HARBOR_PALETTE: TownPaletteColor[] = [
+  {
+    name: "Basalt Slate",
+    wallHex: "#2b3342",
+    roofHex: "#202733",
+    shutterHex: "#22e6ff",
+  },
+  {
+    name: "Gunmetal Steel",
+    wallHex: "#374151",
+    roofHex: "#262f3d",
+    shutterHex: "#ff3d9a",
+  },
+  {
+    name: "Titanium Navy",
+    wallHex: "#253047",
+    roofHex: "#1d2536",
+    shutterHex: "#ffb020",
+  },
+  {
+    name: "Weathered Concrete",
+    wallHex: "#4a5360",
+    roofHex: "#30394a",
+    shutterHex: "#36f5a3",
+  },
+  {
+    name: "Anodized Teal",
+    wallHex: "#243d47",
+    roofHex: "#1e2e38",
+    shutterHex: "#22e6ff",
+  },
+  {
+    name: "Smoked Plum Charcoal",
+    wallHex: "#362c42",
+    roofHex: "#272130",
+    shutterHex: "#ff3d9a",
+  },
+  {
+    name: "Carbon Graphite",
+    wallHex: "#262b33",
+    roofHex: "#1c2129",
+    shutterHex: "#b46bff",
+  },
+  {
+    name: "Oxidized Rust Slate",
+    wallHex: "#47383a",
+    roofHex: "#2e2629",
+    shutterHex: "#ffb020",
+  },
+]
+
 const BOAT_COLORS: { hullHex: string; stripeHex: string }[] = [
   { hullHex: "#f2e8d4", stripeHex: "#c7593e" },
   { hullHex: "#7ca5ba", stripeHex: "#f6efe2" },
   { hullHex: "#d97a64", stripeHex: "#f5ebd6" },
   { hullHex: "#8ab39e", stripeHex: "#f4ebda" },
 ]
+
+const KYOTO_BOAT_COLORS: { hullHex: string; stripeHex: string }[] = [
+  { hullHex: "#593e2e", stripeHex: "#b83c2c" },
+  { hullHex: "#473124", stripeHex: "#e8dec9" },
+  { hullHex: "#593e2e", stripeHex: "#2f4866" },
+  { hullHex: "#473124", stripeHex: "#c28d48" },
+]
+
+const NEO_HARBOR_BOAT_COLORS: { hullHex: string; stripeHex: string }[] = [
+  { hullHex: "#1e2633", stripeHex: "#22e6ff" },
+  { hullHex: "#283142", stripeHex: "#ff3d9a" },
+  { hullHex: "#1e2633", stripeHex: "#ffb020" },
+  { hullHex: "#283142", stripeHex: "#36f5a3" },
+]
+
+function resolvePaletteForStyle(
+  buildingStyle: TownBuildingStyle,
+): TownPaletteColor[] {
+  return match(buildingStyle)
+    .with("coastal", () => TOWN_PALETTE)
+    .with("kyoto", () => KYOTO_PALETTE)
+    .with("neo-harbor", () => NEO_HARBOR_PALETTE)
+    .exhaustive()
+}
+
+function resolveBoatColorsForStyle(
+  buildingStyle: TownBuildingStyle,
+): { hullHex: string; stripeHex: string }[] {
+  return match(buildingStyle)
+    .with("coastal", () => BOAT_COLORS)
+    .with("kyoto", () => KYOTO_BOAT_COLORS)
+    .with("neo-harbor", () => NEO_HARBOR_BOAT_COLORS)
+    .exhaustive()
+}
 
 type WeeklyAggregation = {
   year: number
@@ -189,20 +326,55 @@ function resolveBuildingLabel(
   storyCount: number,
   roofStyle: RoofStyle,
   courtyardFeature: CourtyardFeature,
+  buildingStyle: TownBuildingStyle,
 ): string {
-  if (kind === "water") return "Harbor Water"
-  if (kind === "courtyard") {
-    if (courtyardFeature === "fountain") return "Fountain Courtyard"
-    if (courtyardFeature === "garden-tree") return "Walled Garden"
-    return "Cobblestone Plaza"
-  }
-  if (roofStyle === "spire") return "Bell Spire"
-  if (roofStyle === "dome") return "Cupola Tower"
-  if (storyCount >= 5) return "Harbor Lighthouse Keep"
-  if (storyCount >= 3) return "Canal Townhouse"
-  if (storyCount === 2) return "Pastel Residence"
-  if (roofStyle === "terrace") return "Quay Terrace"
-  return "Harbor Cottage"
+  return match(buildingStyle)
+    .with("coastal", () => {
+      if (kind === "water") return "Harbor Water"
+      if (kind === "courtyard") {
+        if (courtyardFeature === "fountain") return "Fountain Courtyard"
+        if (courtyardFeature === "garden-tree") return "Walled Garden"
+        return "Cobblestone Plaza"
+      }
+      if (roofStyle === "spire") return "Bell Spire"
+      if (roofStyle === "dome") return "Cupola Tower"
+      if (storyCount >= 5) return "Harbor Lighthouse Keep"
+      if (storyCount >= 3) return "Canal Townhouse"
+      if (storyCount === 2) return "Pastel Residence"
+      if (roofStyle === "terrace") return "Quay Terrace"
+      return "Harbor Cottage"
+    })
+    .with("kyoto", () => {
+      if (kind === "water") return "Canal Water"
+      if (kind === "courtyard") {
+        if (courtyardFeature === "fountain") return "Koi Pond"
+        if (courtyardFeature === "garden-tree") return "Sakura Garden"
+        return "Lantern Courtyard"
+      }
+      if (roofStyle === "spire") return "Five-Tier Pagoda"
+      if (roofStyle === "dome") return "Castle Watchtower"
+      if (storyCount >= 5) return "Riverside Keep"
+      if (storyCount >= 3) return "Merchant Machiya"
+      if (storyCount === 2) return "Tea House"
+      if (roofStyle === "terrace") return "Engawa Pavilion"
+      return "Canal Cottage"
+    })
+    .with("neo-harbor", () => {
+      if (kind === "water") return "Dark Bay"
+      if (kind === "courtyard") {
+        if (courtyardFeature === "fountain") return "Holo-Plaza Core"
+        if (courtyardFeature === "garden-tree") return "Bio-Dome Planter"
+        return "Transit Deck"
+      }
+      if (roofStyle === "spire") return "Signal Spire"
+      if (roofStyle === "dome") return "Radar Geodesic"
+      if (storyCount >= 5) return "Arcology Tower"
+      if (storyCount >= 3) return "Mega-Block"
+      if (storyCount === 2) return "Container Stack"
+      if (roofStyle === "terrace") return "Helipad Deck"
+      return "Harbor Pod"
+    })
+    .exhaustive()
 }
 
 function parseMonthIndex(dateString: string): number {
@@ -211,15 +383,38 @@ function parseMonthIndex(dateString: string): number {
   return monthPart - 1
 }
 
-function estimatePeakY(storyCount: number, roofStyle: RoofStyle): number {
+function estimatePeakY(
+  storyCount: number,
+  roofStyle: RoofStyle,
+  buildingStyle: TownBuildingStyle = "coastal",
+): number {
   const wallTopY = DECK_TOP_Y + storyCount * STORY_HEIGHT
-  if (roofStyle === "spire") return wallTopY + 1.95
-  if (roofStyle === "dome") return wallTopY + 1.25
-  if (roofStyle === "gable" || roofStyle === "hip") return wallTopY + 0.88
-  return wallTopY + 0.25
+  return match(buildingStyle)
+    .with("coastal", () => {
+      if (roofStyle === "spire") return wallTopY + 1.95
+      if (roofStyle === "dome") return wallTopY + 1.25
+      if (roofStyle === "gable" || roofStyle === "hip") return wallTopY + 0.88
+      return wallTopY + 0.25
+    })
+    .with("kyoto", () => {
+      if (roofStyle === "spire") return wallTopY + 2.55
+      if (roofStyle === "dome") return wallTopY + 1.45
+      if (roofStyle === "gable" || roofStyle === "hip") return wallTopY + 0.95
+      return wallTopY + 0.32
+    })
+    .with("neo-harbor", () => {
+      if (roofStyle === "spire") return wallTopY + 2.45
+      if (roofStyle === "dome") return wallTopY + 1.28
+      if (roofStyle === "gable" || roofStyle === "hip") return wallTopY + 0.72
+      return wallTopY + 0.28
+    })
+    .exhaustive()
 }
 
-function promoteCourtyards(cells: TownCell[]) {
+function promoteCourtyards(
+  cells: TownCell[],
+  buildingStyle: TownBuildingStyle,
+) {
   const courtyardPromotions: number[] = []
   for (const cell of cells) {
     if (cell.kind !== "water") continue
@@ -250,6 +445,7 @@ function promoteCourtyards(cells: TownCell[]) {
       cell.storyCount,
       cell.roofStyle,
       cell.courtyardFeature,
+      buildingStyle,
     )
   }
 }
@@ -257,6 +453,7 @@ function promoteCourtyards(cells: TownCell[]) {
 function populateTownDetailsAndBuildModel(parameters: {
   yearSelection: YearSelection
   combineMode: AllYearsCombineMode | null
+  buildingStyle: TownBuildingStyle
   years: number[]
   totalContributions: number
   grid: TownGrid
@@ -267,6 +464,7 @@ function populateTownDetailsAndBuildModel(parameters: {
   const {
     yearSelection,
     combineMode,
+    buildingStyle,
     years,
     totalContributions,
     grid,
@@ -274,6 +472,7 @@ function populateTownDetailsAndBuildModel(parameters: {
     islandContributionsByYear,
     perIslandBudgets,
   } = parameters
+  const styleBoatColors = resolveBoatColorsForStyle(buildingStyle)
 
   const activeIslandCount = Math.max(1, islandContributionsByYear.size)
 
@@ -299,7 +498,11 @@ function populateTownDetailsAndBuildModel(parameters: {
         if (cornerRadius > maxIslandRadius) maxIslandRadius = cornerRadius
       }
       if (cell.kind === "building") {
-        const peak = estimatePeakY(cell.storyCount, cell.roofStyle)
+        const peak = estimatePeakY(
+          cell.storyCount,
+          cell.roofStyle,
+          buildingStyle,
+        )
         if (peak > maxHeight) maxHeight = peak
       }
 
@@ -436,14 +639,15 @@ function populateTownDetailsAndBuildModel(parameters: {
     }
 
     if (
-      (cell.roofStyle === "gable" || cell.roofStyle === "hip")
+      buildingStyle !== "kyoto"
+      && (cell.roofStyle === "gable" || cell.roofStyle === "hip")
       && localRandom() < 0.44
     ) {
       cell.hasChimney = true
       chimneyOutlets.push({
         cellIndex: cell.cellIndex,
         x: cell.quad.center.x,
-        y: estimatePeakY(cell.storyCount, cell.roofStyle) + 0.14,
+        y: estimatePeakY(cell.storyCount, cell.roofStyle, buildingStyle) + 0.14,
         z: cell.quad.center.z,
         revealOrder: cell.revealOrder,
         phase: localRandom() * Math.PI * 2,
@@ -497,11 +701,11 @@ function populateTownDetailsAndBuildModel(parameters: {
         ?? openEdgeIndices[Math.floor(localRandom() * openEdgeIndices.length)]
     }
 
-    if (cell.roofStyle === "spire") {
+    if (cell.roofStyle === "spire" && buildingStyle !== "kyoto") {
       weathervaneAnchors.push({
         cellIndex: cell.cellIndex,
         x: cell.quad.center.x,
-        y: estimatePeakY(cell.storyCount, cell.roofStyle) + 0.08,
+        y: estimatePeakY(cell.storyCount, cell.roofStyle, buildingStyle) + 0.08,
         z: cell.quad.center.z,
         revealOrder: cell.revealOrder,
         phase: localRandom() * Math.PI * 2,
@@ -626,7 +830,7 @@ function populateTownDetailsAndBuildModel(parameters: {
     }
     usedWaterCells.add(waterNeighborIndex)
     const waterCell = cells[waterNeighborIndex]
-    const boatPalette = BOAT_COLORS[boats.length % BOAT_COLORS.length]
+    const boatPalette = styleBoatColors[boats.length % styleBoatColors.length]
     const localRandom = createSeededRandom(cell.seed + 701)
     const angleToBuilding = Math.atan2(
       cell.quad.center.z - waterCell.quad.center.z,
@@ -666,7 +870,7 @@ function populateTownDetailsAndBuildModel(parameters: {
       )
       if (!edgeToOuterWater) continue
       usedWaterCells.add(cell.cellIndex)
-      const boatPalette = BOAT_COLORS[boats.length % BOAT_COLORS.length]
+      const boatPalette = styleBoatColors[boats.length % styleBoatColors.length]
       const localRandom = createSeededRandom(cell.seed + 911)
       boats.push({
         position: cell.quad.center,
@@ -697,7 +901,7 @@ function populateTownDetailsAndBuildModel(parameters: {
       )
       if (!edgeToOuterWater) continue
       usedWaterCells.add(cell.cellIndex)
-      const boatPalette = BOAT_COLORS[boats.length % BOAT_COLORS.length]
+      const boatPalette = styleBoatColors[boats.length % styleBoatColors.length]
       const localRandom = createSeededRandom(cell.seed + 911)
       boats.push({
         position: cell.quad.center,
@@ -714,6 +918,7 @@ function populateTownDetailsAndBuildModel(parameters: {
   return {
     yearSelection,
     combineMode,
+    buildingStyle,
     years,
     islands,
     totalContributions,
@@ -732,7 +937,9 @@ function populateTownDetailsAndBuildModel(parameters: {
 
 export function buildTownModel(
   yearContributions: YearContributions,
+  buildingStyle: TownBuildingStyle = "coastal",
 ): TownModel {
+  const stylePalette = resolvePaletteForStyle(buildingStyle)
   const gridSeed = 104729 + yearContributions.year * 7919
   const grid = generateTownGrid(gridSeed)
   const random = createSeededRandom(gridSeed * 3 + 17)
@@ -794,8 +1001,8 @@ export function buildTownModel(
         ? pair[0]
         : paletteRoll < 0.84
           ? pair[1]
-          : Math.floor(cellRandom() * TOWN_PALETTE.length)
-    const palette = TOWN_PALETTE[paletteIndex] ?? TOWN_PALETTE[0]
+          : Math.floor(cellRandom() * stylePalette.length)
+    const palette = stylePalette[paletteIndex] ?? stylePalette[0]
     const roofStyle = resolveRoofStyle(storyCount, cellRandom)
 
     const edgeLengthZero = computeEdgeLength(quad.corners, 0)
@@ -843,14 +1050,20 @@ export function buildTownModel(
       hasPier: false,
       pierEdgeIndex: null,
       courtyardFeature: "plaza",
-      buildingLabel: resolveBuildingLabel(kind, storyCount, roofStyle, "plaza"),
+      buildingLabel: resolveBuildingLabel(
+        kind,
+        storyCount,
+        roofStyle,
+        "plaza",
+        buildingStyle,
+      ),
       roofAxis,
       domeUseCopper: cellRandom() < 0.62,
       seed: cellSeed,
     }
   })
 
-  promoteCourtyards(cells)
+  promoteCourtyards(cells, buildingStyle)
 
   const islandContributionsByYear = new Map<number, number>([
     [yearContributions.year, yearContributions.totalContributions],
@@ -859,6 +1072,7 @@ export function buildTownModel(
   return populateTownDetailsAndBuildModel({
     yearSelection: yearContributions.year,
     combineMode: null,
+    buildingStyle,
     years: [yearContributions.year],
     totalContributions: yearContributions.totalContributions,
     grid,
@@ -896,7 +1110,9 @@ function aggregateYearIntoWeeks(
     })
   }
 
-  entries.sort((first, second) => first.startDate.localeCompare(second.startDate))
+  entries.sort((first, second) =>
+    first.startDate.localeCompare(second.startDate),
+  )
   return entries
 }
 
@@ -912,9 +1128,7 @@ function computePercentileValue(
   return sortedValues[index]
 }
 
-function placeArchipelagoIslands(
-  radii: number[],
-): Point2D[] {
+function placeArchipelagoIslands(radii: number[]): Point2D[] {
   const count = radii.length
   if (count === 0) return []
   if (count === 1) return [{ x: 0, z: 0 }]
@@ -956,15 +1170,17 @@ function placeArchipelagoIslands(
 
       // Compute exact minimum radial distance along this ray without colliding with any placed island
       let minimumDistance = 0
-      for (let placedIndex = 0; placedIndex < placements.length; placedIndex++) {
+      for (
+        let placedIndex = 0;
+        placedIndex < placements.length;
+        placedIndex++
+      ) {
         const placed = placements[placedIndex]
         const requiredSeparation =
           currentRadius + radii[placedIndex] + ARCHIPELAGO_CHANNEL_GAP
         const projection = placed.x * directionX + placed.z * directionZ
         const perpSquared =
-          placed.x * placed.x
-          + placed.z * placed.z
-          - projection * projection
+          placed.x * placed.x + placed.z * placed.z - projection * projection
         const sepSquared = requiredSeparation * requiredSeparation
         if (perpSquared < sepSquared) {
           const hitDistance =
@@ -1019,14 +1235,16 @@ function placeArchipelagoIslands(
 
 export function buildArchipelagoTownModel(
   yearsContributions: YearContributions[],
+  buildingStyle: TownBuildingStyle = "coastal",
 ): TownModel {
+  const stylePalette = resolvePaletteForStyle(buildingStyle)
   const sortedYearsData = [...yearsContributions].sort(
     (first, second) => first.year - second.year,
   )
   const allYearNumbers = sortedYearsData.map((entry) => entry.year)
 
   if (sortedYearsData.length === 1) {
-    return buildTownModel(sortedYearsData[0])
+    return buildTownModel(sortedYearsData[0], buildingStyle)
   }
 
   const activeYearsData = sortedYearsData.filter(
@@ -1041,6 +1259,7 @@ export function buildArchipelagoTownModel(
     return {
       yearSelection: "all",
       combineMode: "archipelago",
+      buildingStyle,
       years: allYearNumbers,
       islands: [],
       totalContributions,
@@ -1138,9 +1357,9 @@ export function buildArchipelagoTownModel(
         }
       }
 
-      const islandPalettePair =
-        YEAR_ISLAND_PALETTES[islandIndex % YEAR_ISLAND_PALETTES.length]
-        ?? [0, 2]
+      const islandPalettePair = YEAR_ISLAND_PALETTES[
+        islandIndex % YEAR_ISLAND_PALETTES.length
+      ] ?? [0, 2]
 
       const cells: TownCell[] = islandGrid.cells.map((quad) => {
         const cellSeed = Math.floor(random() * 1_000_000)
@@ -1172,8 +1391,8 @@ export function buildArchipelagoTownModel(
             ? islandPalettePair[0]
             : paletteRoll < 0.84
               ? islandPalettePair[1]
-              : Math.floor(cellRandom() * TOWN_PALETTE.length)
-        const palette = TOWN_PALETTE[paletteIndex] ?? TOWN_PALETTE[0]
+              : Math.floor(cellRandom() * stylePalette.length)
+        const palette = stylePalette[paletteIndex] ?? stylePalette[0]
         const roofStyle = resolveRoofStyle(storyCount, cellRandom)
 
         const edgeLengthZero = computeEdgeLength(quad.corners, 0)
@@ -1235,6 +1454,7 @@ export function buildArchipelagoTownModel(
             storyCount,
             roofStyle,
             "plaza",
+            buildingStyle,
           ),
           roofAxis,
           domeUseCopper: cellRandom() < 0.62,
@@ -1242,7 +1462,7 @@ export function buildArchipelagoTownModel(
         }
       })
 
-      promoteCourtyards(cells)
+      promoteCourtyards(cells, buildingStyle)
 
       let sumX = 0
       let sumZ = 0
@@ -1379,6 +1599,7 @@ export function buildArchipelagoTownModel(
   return populateTownDetailsAndBuildModel({
     yearSelection: "all",
     combineMode: "archipelago",
+    buildingStyle,
     years: localIslands.map((island) => island.year),
     totalContributions,
     grid: mergedGrid,
@@ -1392,10 +1613,12 @@ function createEmptyCombinedModel(
   combineMode: AllYearsCombineMode,
   years: number[],
   totalContributions: number,
+  buildingStyle: TownBuildingStyle,
 ): TownModel {
   return {
     yearSelection: "all",
     combineMode,
+    buildingStyle,
     years,
     islands: [],
     totalContributions,
@@ -1429,9 +1652,7 @@ function trimOuterInactiveYears(
   return sortedYears.slice(firstActiveIndex, lastActiveIndex + 1)
 }
 
-function assignGlobalIntensityLevels(
-  positiveValues: number[],
-): {
+function assignGlobalIntensityLevels(positiveValues: number[]): {
   thresholdLevelOne: number
   thresholdLevelTwo: number
   thresholdLevelThree: number
@@ -1460,12 +1681,14 @@ function assignGlobalIntensityLevels(
 
 export function buildRingsTownModel(
   yearsContributions: YearContributions[],
+  buildingStyle: TownBuildingStyle = "coastal",
 ): TownModel {
+  const stylePalette = resolvePaletteForStyle(buildingStyle)
   const sortedYearsData = [...yearsContributions].sort(
     (first, second) => first.year - second.year,
   )
   if (sortedYearsData.length === 1) {
-    return buildTownModel(sortedYearsData[0])
+    return buildTownModel(sortedYearsData[0], buildingStyle)
   }
 
   const allYearNumbers = sortedYearsData.map((entry) => entry.year)
@@ -1475,7 +1698,12 @@ export function buildRingsTownModel(
   )
   const trimmedYears = trimOuterInactiveYears(sortedYearsData)
   if (trimmedYears.length === 0) {
-    return createEmptyCombinedModel("rings", allYearNumbers, totalContributions)
+    return createEmptyCombinedModel(
+      "rings",
+      allYearNumbers,
+      totalContributions,
+      buildingStyle,
+    )
   }
 
   type RingWeeklyEntry = WeeklyAggregation & { yearIndex: number }
@@ -1566,8 +1794,8 @@ export function buildRingsTownModel(
         ? pair[0]
         : paletteRoll < 0.84
           ? pair[1]
-          : Math.floor(cellRandom() * TOWN_PALETTE.length)
-    const palette = TOWN_PALETTE[paletteIndex] ?? TOWN_PALETTE[0]
+          : Math.floor(cellRandom() * stylePalette.length)
+    const palette = stylePalette[paletteIndex] ?? stylePalette[0]
     const roofStyle = resolveRoofStyle(storyCount, cellRandom)
 
     const edgeLengthZero = computeEdgeLength(quad.corners, 0)
@@ -1615,18 +1843,25 @@ export function buildRingsTownModel(
       hasPier: false,
       pierEdgeIndex: null,
       courtyardFeature: "plaza",
-      buildingLabel: resolveBuildingLabel(kind, storyCount, roofStyle, "plaza"),
+      buildingLabel: resolveBuildingLabel(
+        kind,
+        storyCount,
+        roofStyle,
+        "plaza",
+        buildingStyle,
+      ),
       roofAxis,
       domeUseCopper: cellRandom() < 0.62,
       seed: cellSeed,
     }
   })
 
-  promoteCourtyards(cells)
+  promoteCourtyards(cells, buildingStyle)
 
   return populateTownDetailsAndBuildModel({
     yearSelection: "all",
     combineMode: "rings",
+    buildingStyle,
     years: trimmedYears.map((entry) => entry.year),
     totalContributions,
     grid,
@@ -1638,12 +1873,14 @@ export function buildRingsTownModel(
 
 export function buildAlmanacTownModel(
   yearsContributions: YearContributions[],
+  buildingStyle: TownBuildingStyle = "coastal",
 ): TownModel {
+  const stylePalette = resolvePaletteForStyle(buildingStyle)
   const sortedYearsData = [...yearsContributions].sort(
     (first, second) => first.year - second.year,
   )
   if (sortedYearsData.length === 1) {
-    return buildTownModel(sortedYearsData[0])
+    return buildTownModel(sortedYearsData[0], buildingStyle)
   }
 
   const allYearNumbers = sortedYearsData.map((entry) => entry.year)
@@ -1656,6 +1893,7 @@ export function buildAlmanacTownModel(
       "almanac",
       allYearNumbers,
       totalContributions,
+      buildingStyle,
     )
   }
 
@@ -1775,8 +2013,8 @@ export function buildAlmanacTownModel(
         ? pair[0]
         : paletteRoll < 0.84
           ? pair[1]
-          : Math.floor(cellRandom() * TOWN_PALETTE.length)
-    const palette = TOWN_PALETTE[paletteIndex] ?? TOWN_PALETTE[0]
+          : Math.floor(cellRandom() * stylePalette.length)
+    const palette = stylePalette[paletteIndex] ?? stylePalette[0]
     const roofStyle = resolveRoofStyle(storyCount, cellRandom)
 
     const edgeLengthZero = computeEdgeLength(quad.corners, 0)
@@ -1824,18 +2062,25 @@ export function buildAlmanacTownModel(
       hasPier: false,
       pierEdgeIndex: null,
       courtyardFeature: "plaza",
-      buildingLabel: resolveBuildingLabel(kind, storyCount, roofStyle, "plaza"),
+      buildingLabel: resolveBuildingLabel(
+        kind,
+        storyCount,
+        roofStyle,
+        "plaza",
+        buildingStyle,
+      ),
       roofAxis,
       domeUseCopper: cellRandom() < 0.62,
       seed: cellSeed,
     }
   })
 
-  promoteCourtyards(cells)
+  promoteCourtyards(cells, buildingStyle)
 
   return populateTownDetailsAndBuildModel({
     yearSelection: "all",
     combineMode: "almanac",
+    buildingStyle,
     years: allYearNumbers,
     totalContributions,
     grid,
@@ -1847,12 +2092,14 @@ export function buildAlmanacTownModel(
 
 export function buildMetropolisTownModel(
   yearsContributions: YearContributions[],
+  buildingStyle: TownBuildingStyle = "coastal",
 ): TownModel {
+  const stylePalette = resolvePaletteForStyle(buildingStyle)
   const sortedYearsData = [...yearsContributions].sort(
     (first, second) => first.year - second.year,
   )
   if (sortedYearsData.length === 1) {
-    return buildTownModel(sortedYearsData[0])
+    return buildTownModel(sortedYearsData[0], buildingStyle)
   }
 
   const allYearNumbers = sortedYearsData.map((entry) => entry.year)
@@ -1866,6 +2113,7 @@ export function buildMetropolisTownModel(
       "metropolis",
       allYearNumbers,
       totalContributions,
+      buildingStyle,
     )
   }
 
@@ -1952,8 +2200,9 @@ export function buildMetropolisTownModel(
     const kind: CellKind = storyCount > 0 ? "building" : "water"
 
     const pair = entry
-      ? (YEAR_ISLAND_PALETTES[entry.yearIndex % YEAR_ISLAND_PALETTES.length]
-        ?? [0, 2])
+      ? (YEAR_ISLAND_PALETTES[
+          entry.yearIndex % YEAR_ISLAND_PALETTES.length
+        ] ?? [0, 2])
       : [0, 2]
     const paletteRoll = cellRandom()
     const paletteIndex =
@@ -1961,8 +2210,8 @@ export function buildMetropolisTownModel(
         ? pair[0]
         : paletteRoll < 0.84
           ? pair[1]
-          : Math.floor(cellRandom() * TOWN_PALETTE.length)
-    const palette = TOWN_PALETTE[paletteIndex] ?? TOWN_PALETTE[0]
+          : Math.floor(cellRandom() * stylePalette.length)
+    const palette = stylePalette[paletteIndex] ?? stylePalette[0]
     const roofStyle = resolveRoofStyle(storyCount, cellRandom)
 
     const edgeLengthZero = computeEdgeLength(quad.corners, 0)
@@ -2010,18 +2259,25 @@ export function buildMetropolisTownModel(
       hasPier: false,
       pierEdgeIndex: null,
       courtyardFeature: "plaza",
-      buildingLabel: resolveBuildingLabel(kind, storyCount, roofStyle, "plaza"),
+      buildingLabel: resolveBuildingLabel(
+        kind,
+        storyCount,
+        roofStyle,
+        "plaza",
+        buildingStyle,
+      ),
       roofAxis,
       domeUseCopper: cellRandom() < 0.62,
       seed: cellSeed,
     }
   })
 
-  promoteCourtyards(cells)
+  promoteCourtyards(cells, buildingStyle)
 
   return populateTownDetailsAndBuildModel({
     yearSelection: "all",
     combineMode: "metropolis",
+    buildingStyle,
     years: trimmedYears.map((entry) => entry.year),
     totalContributions,
     grid,
@@ -2035,14 +2291,19 @@ export function buildTownModelForSelection(
   years: YearContributions[],
   selection: YearSelection,
   combineMode: AllYearsCombineMode = "archipelago",
+  buildingStyle: TownBuildingStyle = "coastal",
 ): TownModel {
   return match(selection)
     .with("all", () =>
       match(combineMode)
-        .with("archipelago", () => buildArchipelagoTownModel(years))
-        .with("rings", () => buildRingsTownModel(years))
-        .with("almanac", () => buildAlmanacTownModel(years))
-        .with("metropolis", () => buildMetropolisTownModel(years))
+        .with("archipelago", () =>
+          buildArchipelagoTownModel(years, buildingStyle),
+        )
+        .with("rings", () => buildRingsTownModel(years, buildingStyle))
+        .with("almanac", () => buildAlmanacTownModel(years, buildingStyle))
+        .with("metropolis", () =>
+          buildMetropolisTownModel(years, buildingStyle),
+        )
         .exhaustive(),
     )
     .otherwise((targetYear) => {
@@ -2053,8 +2314,8 @@ export function buildTownModelForSelection(
         sortedNewestFirst.find((entry) => entry.year === targetYear)
         ?? sortedNewestFirst[0]
       if (!matchedYear) {
-        return createEmptyCombinedModel(combineMode, [], 0)
+        return createEmptyCombinedModel(combineMode, [], 0, buildingStyle)
       }
-      return buildTownModel(matchedYear)
+      return buildTownModel(matchedYear, buildingStyle)
     })
 }

@@ -32,6 +32,8 @@ export type TownGrid = {
 
 export type TimeOfDayPreset = "morning" | "golden-hour" | "twilight"
 
+export type TownBuildingStyle = "coastal" | "kyoto" | "neo-harbor"
+
 export type RoofStyle = "gable" | "hip" | "terrace" | "dome" | "spire"
 
 export type CellKind = "water" | "courtyard" | "building"
@@ -154,6 +156,7 @@ export type WeathervaneAnchor = {
 export type TownModel = {
   yearSelection: YearSelection
   combineMode: AllYearsCombineMode | null
+  buildingStyle: TownBuildingStyle
   years: number[]
   islands: ArchipelagoIsland[]
   totalContributions: number

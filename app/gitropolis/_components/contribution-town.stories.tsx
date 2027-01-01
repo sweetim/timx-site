@@ -135,6 +135,7 @@ export const SignedInShareable: Story = {
     availableYears: multiYearAvailableYears,
     selectedYear: "all",
     combineMode: "archipelago",
+    buildingStyle: "coastal",
     disableInitialPopIn: true,
     shareUsername: "octocat",
     user: {
@@ -144,7 +145,52 @@ export const SignedInShareable: Story = {
     },
     onSelectYear: () => undefined,
     onSelectCombineMode: () => undefined,
+    onSelectBuildingStyle: () => undefined,
     onSwitchToHeatmap: () => undefined,
     onSignOut: () => undefined,
+  },
+}
+
+export const KyotoMorning: Story = {
+  args: {
+    yearContributions: createContributionPreset("balanced", 4099, 2026),
+    buildingStyle: "kyoto",
+    staticTimeOfDay: "morning",
+    disableInitialPopIn: true,
+    isDemoMode: true,
+    onSelectBuildingStyle: () => undefined,
+  },
+}
+
+export const KyotoTwilight: Story = {
+  args: {
+    yearContributions: createContributionPreset("balanced", 4099, 2026),
+    buildingStyle: "kyoto",
+    staticTimeOfDay: "twilight",
+    disableInitialPopIn: true,
+    isDemoMode: true,
+    onSelectBuildingStyle: () => undefined,
+  },
+}
+
+export const NeoHarborMorning: Story = {
+  args: {
+    yearContributions: createContributionPreset("balanced", 4099, 2026),
+    buildingStyle: "neo-harbor",
+    staticTimeOfDay: "morning",
+    disableInitialPopIn: true,
+    isDemoMode: true,
+    onSelectBuildingStyle: () => undefined,
+  },
+}
+
+export const NeoHarborTwilight: Story = {
+  args: {
+    yearContributions: createContributionPreset("balanced", 4099, 2026),
+    buildingStyle: "neo-harbor",
+    staticTimeOfDay: "twilight",
+    disableInitialPopIn: true,
+    isDemoMode: true,
+    onSelectBuildingStyle: () => undefined,
   },
 }

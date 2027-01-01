@@ -15,11 +15,12 @@ import type {
 import type { PublicGithubProfileData } from "../../_lib/public-github"
 import { fetchPublicGithubYearAction } from "../../_lib/public-github-actions"
 import { buildGitropolisShareUrl } from "../../_lib/share"
-import type { TimeOfDayPreset } from "../../_lib/town-types"
+import type { TimeOfDayPreset, TownBuildingStyle } from "../../_lib/town-types"
 
 type SharedGitropolisProps = {
   initialData: PublicGithubProfileData
   initialCombineMode?: AllYearsCombineMode
+  initialBuildingStyle?: TownBuildingStyle
   initialTimeOfDay: TimeOfDayPreset
 }
 
@@ -28,6 +29,7 @@ type ViewMode = "town" | "heatmap"
 export function SharedGitropolis({
   initialData,
   initialCombineMode = "archipelago",
+  initialBuildingStyle = "coastal",
   initialTimeOfDay,
 }: SharedGitropolisProps) {
   const [user] = useState(initialData.user)
@@ -42,6 +44,8 @@ export function SharedGitropolis({
   )
   const [combineMode, setCombineMode] =
     useState<AllYearsCombineMode>(initialCombineMode)
+  const [buildingStyle, setBuildingStyle] =
+    useState<TownBuildingStyle>(initialBuildingStyle)
   const [viewMode, setViewMode] = useState<ViewMode>("town")
   const [loadingSelection, setLoadingSelection] =
     useState<YearSelection | null>(null)
@@ -79,6 +83,7 @@ export function SharedGitropolis({
       username: user.login,
       year: selectedYear,
       combineMode,
+      buildingStyle,
     })
     const parsedUrl = new URL(shareUrl)
     window.history.replaceState(
@@ -86,7 +91,7 @@ export function SharedGitropolis({
       "",
       `${parsedUrl.pathname}${parsedUrl.search}`,
     )
-  }, [combineMode, selectedYear, user.login])
+  }, [buildingStyle, combineMode, selectedYear, user.login])
 
   useEffect(() => {
     return () => {
@@ -146,6 +151,7 @@ export function SharedGitropolis({
       username: user.login,
       year: selectedYear,
       combineMode,
+      buildingStyle,
     })
     let copied = false
     try {
@@ -200,6 +206,8 @@ export function SharedGitropolis({
               onSelectYear={handleSelectYear}
               combineMode={combineMode}
               onSelectCombineMode={setCombineMode}
+              buildingStyle={buildingStyle}
+              onSelectBuildingStyle={setBuildingStyle}
               initialTimeOfDay={initialTimeOfDay}
               shareUsername={user.login}
               user={user}

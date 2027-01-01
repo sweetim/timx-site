@@ -167,6 +167,69 @@ export function createLimestoneBumpTexture(): THREE.CanvasTexture {
   return texture
 }
 
+export function createArchitecturalPanelBumpTexture(): THREE.CanvasTexture {
+  const size = 256
+  const canvas = document.createElement("canvas")
+  canvas.width = size
+  canvas.height = size
+  const context = canvas.getContext("2d")
+  if (!context) {
+    throw new Error("Could not create architectural panel bump canvas context")
+  }
+
+  // Deep recessed metallic panel seams
+  context.fillStyle = "#343434"
+  context.fillRect(0, 0, size, size)
+
+  const random = createSeededRandom(55903)
+  const rowCount = 4
+  const columnCount = 4
+  const rowHeight = size / rowCount
+  const columnWidth = size / columnCount
+
+  for (let row = 0; row < rowCount; row++) {
+    for (let column = 0; column < columnCount; column++) {
+      const x = column * columnWidth
+      const y = row * rowHeight
+      const tone = 158 + Math.floor((random() - 0.5) * 34)
+      context.fillStyle = `rgb(${tone}, ${tone}, ${tone})`
+      context.fillRect(x + 2, y + 2, columnWidth - 4, rowHeight - 4)
+
+      // Subtle beveled top edge catchlight
+      context.fillStyle = `rgb(${Math.min(255, tone + 28)}, ${Math.min(255, tone + 28)}, ${Math.min(255, tone + 28)})`
+      context.fillRect(x + 3, y + 3, columnWidth - 6, 3)
+
+      // Fine ribbed architectural ventilation / seam striations
+      context.fillStyle = `rgb(${Math.max(40, tone - 24)}, ${Math.max(40, tone - 24)}, ${Math.max(40, tone - 24)})`
+      if ((row + column) % 3 === 0) {
+        for (
+          let ventOffset = 14;
+          ventOffset < rowHeight - 10;
+          ventOffset += 8
+        ) {
+          context.fillRect(x + 8, y + ventOffset, columnWidth - 16, 2)
+        }
+      } else {
+        context.fillRect(x + 4, y + rowHeight * 0.5, columnWidth - 8, 2)
+      }
+
+      // Corner fastener rivets
+      context.fillStyle = `rgb(${Math.min(255, tone + 40)}, ${Math.min(255, tone + 40)}, ${Math.min(255, tone + 40)})`
+      context.fillRect(x + 6, y + 6, 3, 3)
+      context.fillRect(x + columnWidth - 9, y + 6, 3, 3)
+      context.fillRect(x + 6, y + rowHeight - 9, 3, 3)
+      context.fillRect(x + columnWidth - 9, y + rowHeight - 9, 3, 3)
+    }
+  }
+
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.wrapS = THREE.RepeatWrapping
+  texture.wrapT = THREE.RepeatWrapping
+  texture.repeat.set(1.5, 1.5)
+  texture.needsUpdate = true
+  return texture
+}
+
 function isPointInsideQuad(
   pointX: number,
   pointZ: number,

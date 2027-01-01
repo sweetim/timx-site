@@ -23,9 +23,12 @@ import {
   useSyncExternalStore,
 } from "react"
 import { match } from "ts-pattern"
-import { buildGitropolisShareUrl } from "../_lib/share"
+import {
+  buildGitropolisShareUrl,
+  formatBuildingStyleLabel,
+} from "../_lib/share"
 import { buildTownModelForSelection } from "../_lib/town-grammar"
-import type { TimeOfDayPreset } from "../_lib/town-types"
+import type { TimeOfDayPreset, TownBuildingStyle } from "../_lib/town-types"
 import { type HoveredCellPayload, TownSceneController } from "./town-scene"
 import type {
   AllYearsCombineMode,
@@ -42,6 +45,8 @@ type ContributionTownProps = {
   onSelectYear?: (selection: YearSelection) => void
   combineMode?: AllYearsCombineMode
   onSelectCombineMode?: (mode: AllYearsCombineMode) => void
+  buildingStyle?: TownBuildingStyle
+  onSelectBuildingStyle?: (style: TownBuildingStyle) => void
   initialTimeOfDay?: TimeOfDayPreset
   staticTimeOfDay?: TimeOfDayPreset
   disableInitialPopIn?: boolean
@@ -81,6 +86,28 @@ const COMBINE_MODE_OPTIONS: readonly {
   },
 ]
 
+const BUILDING_STYLE_OPTIONS: readonly {
+  style: TownBuildingStyle
+  label: string
+  description: string
+}[] = [
+  {
+    style: "coastal",
+    label: "Coastal",
+    description: "Mediterranean & Nordic pastel harbor",
+  },
+  {
+    style: "kyoto",
+    label: "Kyoto",
+    description: "Historic Japanese canal town & pagodas",
+  },
+  {
+    style: "neo-harbor",
+    label: "Neo-Harbor",
+    description: "Cyberpunk neon megastructure harbor",
+  },
+]
+
 let cachedWebGlSupport: boolean | null = null
 
 function detectWebGlSupport(): boolean {
@@ -110,6 +137,8 @@ export function ContributionTown({
   onSelectYear,
   combineMode = "archipelago",
   onSelectCombineMode,
+  buildingStyle = "coastal",
+  onSelectBuildingStyle,
   initialTimeOfDay = "morning",
   staticTimeOfDay,
   disableInitialPopIn = false,
@@ -143,8 +172,10 @@ export function ContributionTown({
       : (resolvedYears[0]?.year ?? new Date().getUTCFullYear())
 
   const resolvedSelection: YearSelection = selectedYear ?? defaultSelection
-  const selectionKey = `${resolvedSelection}-${combineMode}`
+  const layoutKey = `${resolvedSelection}-${combineMode}-${resolvedYears.map((entry) => entry.year).join(",")}`
+  const selectionKey = `${layoutKey}-${buildingStyle}`
   const activeSelectionKeyRef = useRef(selectionKey)
+  const previousLayoutKeyRef = useRef<string | null>(null)
 
   const [isDarkHud, setIsDarkHud] = useState(
     (staticTimeOfDay ?? initialTimeOfDay) === "twilight",
@@ -166,8 +197,9 @@ export function ContributionTown({
         resolvedYears,
         resolvedSelection,
         combineMode,
+        buildingStyle,
       ),
-    [resolvedYears, resolvedSelection, combineMode],
+    [resolvedYears, resolvedSelection, combineMode, buildingStyle],
   )
 
   useEffect(() => {
@@ -197,16 +229,22 @@ export function ContributionTown({
       onDarkThemeChange: (isDark) => setIsDarkHud(isDark),
     })
     controllerRef.current = controller
+    previousLayoutKeyRef.current = null
 
     return () => {
       controller.dispose()
       controllerRef.current = null
+      previousLayoutKeyRef.current = null
     }
   }, [disableInitialPopIn, initialTimeOfDay, staticTimeOfDay, webGlSupported])
 
   useEffect(() => {
-    controllerRef.current?.setTownModel(townModel)
-  }, [townModel])
+    const controller = controllerRef.current
+    if (!controller) return
+    const preserveCamera = previousLayoutKeyRef.current === layoutKey
+    previousLayoutKeyRef.current = layoutKey
+    controller.setTownModel(townModel, { preserveCamera })
+  }, [townModel, layoutKey])
 
   useEffect(() => {
     controllerRef.current?.setStaticTimeOfDay(staticTimeOfDay)
@@ -247,9 +285,13 @@ export function ContributionTown({
     const dataUrl = controller.exportPngDataUrl()
     const link = document.createElement("a")
     link.href = dataUrl
+    const styleSuffix = buildingStyle === "coastal" ? "" : `-${buildingStyle}`
     link.download = match(townModel.yearSelection)
-      .with("all", () => `gitropolis-all-years-${combineMode}.png`)
-      .otherwise((year) => `gitropolis-${year}.png`)
+      .with(
+        "all",
+        () => `gitropolis-all-years-${combineMode}${styleSuffix}.png`,
+      )
+      .otherwise((year) => `gitropolis-${year}${styleSuffix}.png`)
     link.click()
   }
 
@@ -263,6 +305,7 @@ export function ContributionTown({
       username: shareUsername ?? user?.login,
       year: resolvedSelection,
       combineMode,
+      buildingStyle,
     })
 
     let copied = false
@@ -324,34 +367,39 @@ export function ContributionTown({
     && resolvedYears.length > 1
     && Boolean(onSelectCombineMode)
 
+  const styleDescriptor =
+    buildingStyle === "coastal"
+      ? "coastal"
+      : `${formatBuildingStyleLabel(buildingStyle)}-style`
+
   const ariaSummary = match(townModel.yearSelection)
     .with("all", () =>
       match(combineMode)
         .with(
           "archipelago",
           () =>
-            `Interactive 3D coastal archipelago representing ${townModel.totalContributions.toLocaleString()} contributions across ${townModel.years.length} years (${yearRangeLabel})`,
+            `Interactive 3D ${styleDescriptor} archipelago representing ${townModel.totalContributions.toLocaleString()} contributions across ${townModel.years.length} years (${yearRangeLabel})`,
         )
         .with(
           "rings",
           () =>
-            `Interactive 3D coastal rings island representing ${townModel.totalContributions.toLocaleString()} contributions across ${townModel.years.length} years (${yearRangeLabel})`,
+            `Interactive 3D ${styleDescriptor} rings island representing ${townModel.totalContributions.toLocaleString()} contributions across ${townModel.years.length} years (${yearRangeLabel})`,
         )
         .with(
           "almanac",
           () =>
-            `Interactive 3D coastal almanac island combining ${townModel.totalContributions.toLocaleString()} contributions across ${townModel.years.length} years (${yearRangeLabel})`,
+            `Interactive 3D ${styleDescriptor} almanac island combining ${townModel.totalContributions.toLocaleString()} contributions across ${townModel.years.length} years (${yearRangeLabel})`,
         )
         .with(
           "metropolis",
           () =>
-            `Interactive 3D coastal metropolis representing ${townModel.totalContributions.toLocaleString()} contributions across ${townModel.years.length} years (${yearRangeLabel})`,
+            `Interactive 3D ${styleDescriptor} metropolis representing ${townModel.totalContributions.toLocaleString()} contributions across ${townModel.years.length} years (${yearRangeLabel})`,
         )
         .exhaustive(),
     )
     .otherwise(
       (year) =>
-        `Interactive 3D coastal town representing ${townModel.totalContributions.toLocaleString()} contributions in ${year}`,
+        `Interactive 3D ${styleDescriptor} town representing ${townModel.totalContributions.toLocaleString()} contributions in ${year}`,
     )
 
   if (!webGlSupported) {
@@ -495,6 +543,41 @@ export function ContributionTown({
             </div>
 
             <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-2">
+              {onSelectBuildingStyle ? (
+                <fieldset
+                  aria-label="Building style"
+                  className={clsx(
+                    "flex items-center gap-0.5 rounded-full border p-1 shadow-sm backdrop-blur-md transition-colors duration-700",
+                    glassSurfaceClass,
+                  )}
+                >
+                  {BUILDING_STYLE_OPTIONS.map((option) => {
+                    const isActive = buildingStyle === option.style
+                    return (
+                      <button
+                        key={option.style}
+                        type="button"
+                        onClick={() => onSelectBuildingStyle(option.style)}
+                        aria-pressed={isActive}
+                        title={option.description}
+                        className={clsx(
+                          "cursor-pointer rounded-full px-2.5 py-1 text-xs font-semibold transition-colors duration-700",
+                          isActive
+                            ? isDarkHud
+                              ? "bg-amber-300 text-slate-950"
+                              : "bg-[#122033] text-[#fffaf2]"
+                            : isDarkHud
+                              ? "text-slate-200 hover:bg-white/10"
+                              : "text-[#2c445f] hover:bg-[#122033]/8",
+                        )}
+                      >
+                        {option.label}
+                      </button>
+                    )
+                  })}
+                </fieldset>
+              ) : null}
+
               {showCombineModeBar && onSelectCombineMode ? (
                 <fieldset
                   aria-label="Combine all years mode"
