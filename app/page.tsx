@@ -10,7 +10,9 @@ import {
   SiStackoverflow,
   SiStackoverflowHex,
 } from "@icons-pack/react-simple-icons"
+import { Building2 } from "lucide-react"
 import type { Metadata } from "next"
+import Link from "next/link"
 import { ItemListJsonLd, PersonJsonLd } from "@/app/_components/json-ld"
 import Profile, {
   type ProfileFeaturedLink,
@@ -31,20 +33,31 @@ const featuredToolSlugs = [
   "openapi-viewer",
 ]
 
+const spotlightWork: ProfileFeaturedLink = {
+  title: "Gitropolis",
+  description:
+    "Turn your GitHub contribution history into an interactive 3D isometric city.",
+  href: "/gitropolis",
+  icon: Building2,
+  category: "project",
+  badge: "Interactive 3D",
+}
+
 function getFeaturedToolLinks(): ProfileFeaturedLink[] {
-  const toolMap = new Map(tools.map((t) => [t.slug, t]))
-  return featuredToolSlugs
-    .map((slug) => {
-      const tool = toolMap.get(slug)
-      if (!tool) return null
-      return {
-        title: tool.name,
-        description: tool.description,
-        href: `/developer/${tool.slug}`,
-        icon: tool.icon,
-      }
+  const toolBySlug = new Map(tools.map((tool) => [tool.slug, tool]))
+  const links: ProfileFeaturedLink[] = []
+  for (const slug of featuredToolSlugs) {
+    const tool = toolBySlug.get(slug)
+    if (!tool) continue
+    links.push({
+      title: tool.name,
+      description: tool.description,
+      href: `/developer/${tool.slug}`,
+      icon: tool.icon,
+      category: tool.category,
     })
-    .filter(Boolean) as ProfileFeaturedLink[]
+  }
+  return links
 }
 
 export const metadata: Metadata = {
@@ -73,11 +86,10 @@ function getProfile(): ProfileProps {
   return {
     title: "Hi, I'm Tim.",
     description:
-      "I build and scale autonomous ecosystems. My expertise spans pioneering a nation’s first public-road delivery robots , scaling international engineering teams from zero , and architecting enterprise GenAI frameworks for massive productivity gains.",
-    location: "Tokyo, Japan",
+      "I build and scale autonomous ecosystems. My expertise spans pioneering a nation’s first public-road delivery robots, scaling international engineering teams from zero, and architecting enterprise GenAI frameworks for massive productivity gains.",
     imageUrl: "/profile-image.webp",
     craftAreas: ["Embedded", "Mobile", "Cloud", "AI", "Robotics", "Blockchain"],
-    linkUrl: [
+    socialLinks: [
       {
         icon: SiGitlab,
         color: SiGitlabHex,
@@ -112,15 +124,17 @@ function getProfile(): ProfileProps {
         color: SiStackoverflowHex,
         linkUrl: "https://stackoverflow.com/users/2297825/tim",
         label: "Stack Overflow",
-        isRounded: false,
       },
     ],
     featuredToolLinks: getFeaturedToolLinks(),
+    spotlightWork,
+    totalToolCount: tools.length,
   }
 }
 
 export default function Home() {
-  const featuredToolLinks = getFeaturedToolLinks()
+  const profile = getProfile()
+  const listedWork = [spotlightWork, ...profile.featuredToolLinks]
 
   return (
     <>
@@ -150,14 +164,48 @@ export default function Home() {
       <ItemListJsonLd
         name="Free developer tools by Tim"
         description="A collection of free browser-based tools for developers."
-        items={featuredToolLinks.map(({ title, href, description }) => ({
+        items={listedWork.map(({ title, href, description }) => ({
           name: title,
           url: `${siteUrl}${href}`,
           description,
         }))}
       />
-      <div className="maker-profile-background flex min-h-full items-center justify-center px-5 py-20">
-        <Profile {...getProfile()} />
+      <div className="relative isolate flex min-h-full flex-col">
+        <div
+          className="maker-profile-background pointer-events-none fixed inset-0 -z-10"
+          aria-hidden="true"
+        />
+        <main className="flex flex-1 items-center justify-center px-4 py-8 sm:px-6 sm:py-14">
+          <Profile {...profile} />
+        </main>
+        <div className="px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6">
+          <footer className="mx-auto flex w-full max-w-2xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/75 bg-white/75 px-5 py-3 text-xs font-medium text-slate-600 shadow-xs ring-1 ring-slate-900/5 backdrop-blur-md">
+            <nav
+              aria-label="Footer links"
+              className="flex flex-wrap items-center gap-4"
+            >
+              <Link
+                href="/developer"
+                className="rounded transition-colors hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+              >
+                Developer Tools
+              </Link>
+              <Link
+                href="/privacy"
+                className="rounded transition-colors hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+              >
+                Privacy
+              </Link>
+              <Link
+                href="/terms"
+                className="rounded transition-colors hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+              >
+                Terms
+              </Link>
+            </nav>
+            <span>&copy; {new Date().getFullYear()} Tim</span>
+          </footer>
+        </div>
       </div>
     </>
   )

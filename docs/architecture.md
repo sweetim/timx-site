@@ -52,10 +52,10 @@ All tool routes are static (no dynamic segments). The LLM Pricing tool fetches O
 
 ### Home page (`/`)
 
-1. `app/page.tsx` renders a centered maker `Profile` component with profile copy, a responsive icon craft-card grid, social connect links, and selected work cards derived from the tool registry.
-2. The page exports homepage-specific metadata, Open Graph metadata, Twitter metadata, Person JSON-LD, and ItemList JSON-LD for the highlighted tools.
-3. The selected-work cards link to static developer tool routes, clamp card descriptions to two lines, and a "View all tools" link goes to `/developer`.
-4. Social links render as crawlable external anchors in the connect section with CSS-only hover animation.
+1. `app/page.tsx` renders a fixed backdrop layer (`maker-profile-background`), a `<main>` landmark wrapping the centered maker `Profile` component, and a compact frosted `<footer>` with links to `/developer`, `/privacy`, `/terms`, and copyright.
+2. The `Profile` component groups content into frosted glass surfaces over the doodle backdrop: a hero card (responsive portrait, scramble headline, bio, non-clickable inline craft-area pills, and primary CTA to `/developer`), a `Connect` grid of interactive social links, and a `Things I've Built` showcase with a spotlight card for Gitropolis (`/gitropolis`), category-tinted featured tool cards derived from the tool registry, and a dynamic `View all <N> tools` CTA.
+3. The page exports homepage-specific metadata, Open Graph metadata, Twitter metadata, Person JSON-LD, and ItemList JSON-LD covering both the spotlight project and highlighted tools.
+4. `ScrambleText` animates the hero heading while preserving spaces, stabilizing character widths in proportional font, starting at full opacity on SSR, and skipping animation when `prefers-reduced-motion: reduce` is active.
 
 ### Developer tools (`/developer/*`)
 
@@ -215,16 +215,15 @@ Generated or dependency-managed directories such as `.next/`, `node_modules/`, `
 | File | Purpose |
 |---|---|
 | `app/layout.tsx` | Root layout (Mali font, global CSS, Google Analytics) |
-| `app/page.tsx` | Home page - maker profile landing page with homepage metadata, Person JSON-LD, ItemList JSON-LD, and selected developer-tool links |
+| `app/page.tsx` | Home page - maker profile landing page with fixed doodle backdrop, `<main>` and frosted `<footer>`, homepage metadata, Person JSON-LD, ItemList JSON-LD, Gitropolis spotlight, and selected developer-tool links |
 | `app/not-found.tsx` | Custom 404 page with "go home" link |
 | `app/robots.ts` | robots.txt generation (allows all, references sitemap) |
 | `app/sitemap.ts` | XML sitemap listing all static pages, including developer tools |
-| `app/globals.css` | Tailwind import, theme tokens, scrollbar styles, maker profile background image styling, profile tool-card line clamp, social link animations, and global button bounce (hover scale scoped to `@media (hover: hover)`) |
+| `app/globals.css` | Tailwind import, theme tokens, scrollbar styles, maker profile background image styling (paired with a fixed backdrop element), profile tool-card line clamp, and global button bounce (hover scale scoped to `@media (hover: hover)`) |
 | `app/privacy/page.tsx` | Privacy policy page |
 | `app/terms/page.tsx` | Terms of service page |
-| `app/_components/Profile.tsx` | Centered maker profile landing component with avatar, hero text, responsive icon craft-card grid, connect links, and selected work cards |
-| `app/_components/ProfileLink.tsx` | Social link button with CSS-only blob hover animation |
-| `app/_components/ScrambleText.tsx` | Client component that scrambles text characters and resolves them from center outward using motion |
+| `app/_components/Profile.tsx` | Centered maker profile landing component with frosted hero card, inline craft-area pills, primary CTA, interactive social connect grid, Gitropolis spotlight card, and category-tinted featured tool cards |
+| `app/_components/ScrambleText.tsx` | Client component that scrambles text characters from center outward using motion, preserving spaces/widths and respecting `prefers-reduced-motion` |
 | `app/_components/json-ld.tsx` | JSON-LD structured data components (Person, ItemList, WebApplication, BreadcrumbList) |
 | `app/developer/layout.tsx` | Developer section layout with NavBar, `h-dvh` overflow containment, and scrollable `<main>` landmark |
 | `app/developer/page.tsx` | Developer tools index page with `ToolDirectory`, normal-flow footer, and full-catalog SEO metadata |
@@ -358,7 +357,7 @@ Generated or dependency-managed directories such as `.next/`, `node_modules/`, `
 | `app/api/github/callback/route.ts` | GitHub OAuth callback (validates state, exchanges code for token, sets token cookie, redirects) |
 | `app/api/github/logout/route.ts` | Clears the Gitropolis token cookie |
 
-Storybook stories are colocated with their UI components: `app/_components/Profile.stories.tsx`, `app/_components/ProfileLink.stories.tsx`, `app/developer/_components/nav-bar.stories.tsx`, `app/developer/_components/tool-directory.stories.tsx`, `app/developer/_components/number-input.stories.tsx`, `app/developer/_components/button-click-feedback.stories.tsx`, `app/developer/json-viewer/_components/json-viewer.stories.tsx`, `app/developer/markdown-formatter/_components/markdown-formatter.stories.tsx`, `app/developer/openapi-viewer/_components/endpoint-sidebar.stories.tsx`, `app/developer/openapi-viewer/_components/security-section.stories.tsx`, `app/developer/image-editor/_components/image-editor.stories.tsx`, `app/developer/image-editor/_components/background-remover/index.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/compute-progress.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/download-progress.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/error-state.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/result-view.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/static-color-removal-controls.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/upload-zone.stories.ts`, `app/developer/image-editor/_components/background-remover/checkerboard-pattern.stories.tsx`, `app/developer/image-editor/_components/background-remover/image-comparison-slider.stories.tsx`, `app/developer/image-editor/_components/image-cropper/index.stories.tsx`, `app/developer/image-editor/_components/image-stitch/index.stories.tsx`, `app/developer/image-editor/_components/image-scaler/index.stories.tsx`, `app/developer/image-editor/_components/image-exporter/index.stories.tsx`, `app/developer/llm-usage/_components/provider-section.stories.tsx`, `app/developer/llm-usage/_components/cost-calculator-dialog.stories.tsx`, `app/developer/og-preview/_components/og-preview.stories.tsx`, `app/developer/black-screen/_components/black-screen-button.stories.tsx`, `app/gitropolis/_components/contribution-heatmap.stories.tsx`, `app/gitropolis/_components/contribution-city.stories.tsx`, and `app/developer/qr-stream/_components/qr-stream.stories.tsx`.
+Storybook stories are colocated with their UI components: `app/_components/Profile.stories.tsx`, `app/developer/_components/nav-bar.stories.tsx`, `app/developer/_components/tool-directory.stories.tsx`, `app/developer/_components/number-input.stories.tsx`, `app/developer/_components/button-click-feedback.stories.tsx`, `app/developer/json-viewer/_components/json-viewer.stories.tsx`, `app/developer/markdown-formatter/_components/markdown-formatter.stories.tsx`, `app/developer/openapi-viewer/_components/endpoint-sidebar.stories.tsx`, `app/developer/openapi-viewer/_components/security-section.stories.tsx`, `app/developer/image-editor/_components/image-editor.stories.tsx`, `app/developer/image-editor/_components/background-remover/index.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/compute-progress.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/download-progress.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/error-state.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/result-view.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/static-color-removal-controls.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/upload-zone.stories.ts`, `app/developer/image-editor/_components/background-remover/checkerboard-pattern.stories.tsx`, `app/developer/image-editor/_components/background-remover/image-comparison-slider.stories.tsx`, `app/developer/image-editor/_components/image-cropper/index.stories.tsx`, `app/developer/image-editor/_components/image-stitch/index.stories.tsx`, `app/developer/image-editor/_components/image-scaler/index.stories.tsx`, `app/developer/image-editor/_components/image-exporter/index.stories.tsx`, `app/developer/llm-usage/_components/provider-section.stories.tsx`, `app/developer/llm-usage/_components/cost-calculator-dialog.stories.tsx`, `app/developer/og-preview/_components/og-preview.stories.tsx`, `app/developer/black-screen/_components/black-screen-button.stories.tsx`, `app/gitropolis/_components/contribution-heatmap.stories.tsx`, `app/gitropolis/_components/contribution-city.stories.tsx`, and `app/developer/qr-stream/_components/qr-stream.stories.tsx`.
 
 ### `app/` assets
 
@@ -475,14 +474,16 @@ type Tool = {
 ### `ProfileProps` (app/_components/Profile.tsx)
 
 ```typescript
-type ProfileProps = {
-  title: string
-  description: string
-  location: string
-  imageUrl: string
-  linkUrl: ProfileLinkProps[]
-  craftAreas: ProfileCraftArea[]
-  featuredToolLinks: ProfileFeaturedLink[]
+type ProfileSocialLink = {
+  icon?: ComponentType<{
+    size?: number
+    color?: string
+    "aria-hidden"?: boolean
+  }>
+  color?: string
+  imageUrl?: string
+  linkUrl: string
+  label: string
 }
 
 type ProfileCraftArea =
@@ -493,25 +494,26 @@ type ProfileCraftArea =
   | "Robotics"
   | "Blockchain"
 
+type ProfileFeaturedWorkCategory = ToolCategory | "project"
+
 type ProfileFeaturedLink = {
   title: string
   description: string
   href: string
   icon?: LucideIcon
+  category: ProfileFeaturedWorkCategory
+  badge?: string
 }
-```
 
-### `ProfileLinkProps` (app/_components/ProfileLink.tsx)
-
-```typescript
-type ProfileLinkProps = {
-  icon?: ComponentType<{ size?: number; color?: string }>
-  color?: string
-  imageUrl?: string
-  linkUrl: string
-  label: string
-  isRounded?: boolean
-  index?: number
+type ProfileProps = {
+  title: string
+  description: string
+  imageUrl: string
+  socialLinks: ProfileSocialLink[]
+  craftAreas: ProfileCraftArea[]
+  featuredToolLinks: ProfileFeaturedLink[]
+  spotlightWork?: ProfileFeaturedLink
+  totalToolCount: number
 }
 ```
 
