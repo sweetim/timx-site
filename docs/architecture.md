@@ -16,6 +16,7 @@ timx-site is a personal portfolio and developer tools site built with Next.js 16
 | Icons | lucide-react, @icons-pack/react-simple-icons |
 | Virtual list | @tanstack/react-virtual |
 | Animation | motion 12 |
+| 3D rendering | three 0.188 (@types/three) |
 | Utilities | clsx, date-fns |
 | Markdown rendering | react-markdown, remark-gfm |
 | Code editor | CodeMirror 6 (@codemirror/view, @codemirror/state, @codemirror/lang-sql, @codemirror/commands, @codemirror/autocomplete) |
@@ -29,7 +30,7 @@ timx-site is a personal portfolio and developer tools site built with Next.js 16
 /                          → Profile page (home)
 /privacy                   → Privacy policy
 /terms                     → Terms of service
-/gitropolis                → Gitropolis (GitHub contribution heatmap)
+/gitropolis                → Gitropolis (Townscaper-style 3D GitHub contribution town & heatmap)
 /developer                 → Developer tools index
 /developer/bitwise-visualizer  → Bitwise Visualizer tool
 /developer/json-viewer     → JSON Viewer tool
@@ -174,11 +175,11 @@ All tool routes are static (no dynamic segments). The LLM Pricing tool fetches O
 
 1. `/gitropolis` renders a server-rendered `LandingSection` (H1, feature cards) passed into the `Gitropolis` client component, plus breadcrumb and WebApplication JSON-LD.
 2. On mount, the client component calls the `getGithubData` server action, which reads the `gitropolis_token` httpOnly cookie. With no token it returns `unauthenticated`; otherwise it makes two GitHub GraphQL calls — first `viewer { login name avatarUrl createdAt }` to learn the account's first year, then one query with an aliased `contributionsCollection` (Jan 1 – Dec 31) per year from that first year to the current year — and returns the viewer profile plus one `YearContributions` entry per year. Intensity level is derived server-side as `colors.indexOf(day.color)`. The access token never leaves the server.
-3. The `unauthenticated` phase renders the landing section, an optional error banner (decoded from the `?error=` query parameter set by the callback route), and a "Sign in with GitHub" link to `/api/github/login`.
+3. The `unauthenticated` phase renders the live interactive demo island (`ContributionTown` with deterministic `createDemoYearContributions`) full-bleed behind a frosted-glass welcome overlay (`landingContent`, optional decoded `?error=` banner, `"Sign in with GitHub"` link to `/api/github/login`, and an `"Explore demo town"` button that dismisses the card so visitors can orbit and inspect freely with a top-right sign-in pill).
 4. `GET /api/github/login` generates a random `state`, stores it in a short-lived `gitropolis_oauth_state` httpOnly cookie, and redirects to GitHub's authorize URL with the `read:user` scope and a `redirect_uri` derived from the request origin.
 5. GitHub redirects back to `GET /api/github/callback?code=...&state=...`, which validates the `state` against the cookie, exchanges the code for an access token at GitHub's token endpoint (using the server-side `GITHUB_CLIENT_SECRET`), stores the token in a `gitropolis_token` httpOnly cookie, and redirects to `/gitropolis`. Failures (state mismatch, exchange error, denied access, missing config) redirect with a descriptive `?error=` code.
-6. The `ready` phase renders **only the current year** as a full-bleed isometric city that fills the content area below the nav bar. `ContributionCity` mounts an R3F `<Canvas>` rendering `CityScene`: the year's contribution days are reflowed into a near-square town grid where each day is an isometric building whose **height** maps to its `intensityLevel` (color is freed for a Townscaper-style pastel look with deterministic per-tile hue jitter), rendered as rounded blocks with varied rooftops (flat/chimney/dome/gable) sitting on a calm reflective water plane (MeshReflectorMaterial) under an in-scene Sky, with soft warm lighting, sky-tinted fog, a smooth anti-aliased render, an auto-fit orthographic camera at the iso angle, OrbitControls (rotate/zoom), a hover tooltip (count + date), and PNG export via the preserved WebGL drawing buffer. A "Drag to rotate · scroll to zoom" hint and a PNG export button float over the canvas corners. The per-year list, City/Heatmap toggle, user card, and sign-out control are no longer surfaced in the `ready` phase.
-7. Signing out is still available via `POST /api/github/logout` (which deletes the token cookie), but it is no longer surfaced from the `ready` phase.
+6. The `ready` phase defaults to the full-bleed Townscaper-style 3D view (`ContributionTown`) for the selected year (defaulting to the newest year). `town-grid.ts` generates a deterministic irregular relaxed quad mesh (hex triangle disc → greedy triangle-to-quad pairing → midpoint subdivision → 24 squarifying Laplacian iterations) and selects a multi-lobe coastal island ordered in alternating radial rings. `town-grammar.ts` maps days to story counts, monthly pastel neighborhood palettes, enclosed garden/fountain/plaza courtyards, canal arch bridges, alley clotheslines, waterfront piers, moored rowboats, dormers, striped awnings, chimneys, and spire weathervanes. `town-mesh.ts` cage-deforms watertight clay-wobble architecture with baked analytical alley/eave vertex AO and mossy seawall weathering into 6 batched `BufferGeometry` buckets plus a raycast picking mesh.
+7. `TownSceneController` (`town-scene.ts`) renders with vanilla `three` (telephoto `PerspectiveCamera(30)`, damped `OrbitControls`, procedural stucco/roof-tile/limestone bump maps, 3-stop sky dome with drifting clouds, 256×256 exact EDT coastline-SDF turquoise water shader with pulsing concentric white shoreline foam rings, GPU squash-and-stretch pop-in + synchronized `customDepthMaterial` shadows + click spring bounce + breeze sway, staggered Twilight glowing windows, custom cool-periwinkle depth contact AO pass with direct-render fallback, circling seagulls, rising chimney smoke, bobbing rowboats, rotating weathervanes, and pop-in water ripples/cloud poofs). Floating frosted-glass HUD controls provide Year selection, Morning/Golden Hour/Twilight presets, Town ↔ Heatmap toggle (reusing `ContributionHeatmap`), muted-by-default Web Audio plop sound toggle, Replay Build, PNG snapshot export, hover/click inspection tooltip, and Sign Out (`POST /api/github/logout`).
 
 ## Key design decisions
 
@@ -356,21 +357,25 @@ Generated or dependency-managed directories such as `.next/`, `node_modules/`, `
 | `app/developer/qr-stream/_components/decoder.tsx` | QR Stream decoder (live camera and video-file scanning via jsqr, frame collection, progress, file reassembly and download) |
 | `app/developer/qr-stream/_lib/qr-protocol.ts` | QR Stream frame protocol (chunking, JSON envelopes, base64 helpers, frame parsing, file assembly) |
 | `app/gitropolis/page.tsx` | Gitropolis route page (metadata, JSON-LD, SEO content, client orchestrator) |
-| `app/gitropolis/_components/gitropolis.tsx` | Gitropolis client orchestrator (auth phase machine, login; `ready` phase renders the current year's full-bleed isometric city) |
-| `app/gitropolis/_components/contribution-city.tsx` | Isometric contribution city client component (R3F Canvas, hover tooltip, PNG export, smooth anti-aliased render with an in-scene Sky background; fills its container with floating controls) |
-| `app/gitropolis/_components/city-scene.tsx` | Three.js scene for the contribution city (in-scene Sky, reflective calm water via MeshReflectorMaterial, soft warm lighting with fog, auto-fit orthographic camera, OrbitControls, buildings) |
-| `app/gitropolis/_components/building.tsx` | Single Townscaper-style building block by intensity tier (rounded pastel mesh, deterministic rooftop variant: flat/chimney/dome/gable) |
+| `app/gitropolis/_components/gitropolis.tsx` | Gitropolis client orchestrator (auth phase machine, demo town overlay/dismiss, year switcher, Town ↔ Heatmap view toggle, sign-out) |
+| `app/gitropolis/_components/contribution-town.tsx` | Full-bleed Townscaper-style 3D coastal town client component with frosted-glass HUD (year selector, time-of-day, sound, replay, PNG export, tooltip, WebGL fallback) |
+| `app/gitropolis/_components/town-scene.ts` | Vanilla Three.js scene controller (sky dome, coastline-SDF foam water, GPU pop-in/bounce/sway shaders + depth pass, Twilight window glow, depth contact AO pass, seagulls, smoke, boats, weathervanes, ripples/poofs, picking) |
 | `app/gitropolis/_components/contribution-heatmap.tsx` | GitHub-style contribution calendar heatmap (months, weekday gutter, intensity levels, legend) |
-| `app/gitropolis/_components/landing-section.tsx` | Server-rendered landing section with feature cards for SEO |
+| `app/gitropolis/_components/landing-section.tsx` | Server-rendered landing section with feature cards over the frosted-glass demo island card |
 | `app/gitropolis/_components/types.ts` | Gitropolis shared types (ContributionDay/Week, GithubUser, YearContributions, GithubData) |
-| `app/gitropolis/_lib/iso-types.ts` | Isometric city shared types (BuildingType, CityTile, CityPalette, CityModel) |
-| `app/gitropolis/_lib/city-build.ts` | Pure mapping from contribution days to city tiles (reflowed into a near-square footprint; heights, building types, grid positions, deterministic pastel hue jitter per tile) |
+| `app/gitropolis/_lib/town-types.ts` | Procedural town shared types (Point2D, QuadCell, TownGrid, TimeOfDayPreset, RoofStyle, CellKind, CourtyardFeature, TownPaletteColor, TownCell, CanalBridge, AlleyClothesline, MooredBoat, ChimneyOutlet, WeathervaneAnchor, TownModel) |
+| `app/gitropolis/_lib/town-grid.ts` | Deterministic irregular relaxed quad mesh generator (hex disc, triangle pairing, midpoint subdivision, squarifying Laplacian relaxation, organic coastal island cell ordering) |
+| `app/gitropolis/_lib/town-grammar.ts` | Neighbor-aware architectural grammar mapping `YearContributions` to `TownModel` (story heights, district palettes, courtyards, bridges, piers, awnings, clotheslines, boats, reveal wave order) |
+| `app/gitropolis/_lib/town-textures.ts` | Procedural canvas bump maps (stucco, roof tile, limestone) and 256×256 exact 2D EDT coastline signed distance field texture generator |
+| `app/gitropolis/_lib/town-mesh.ts` | Quad-cage deformed watertight architectural mesh builder with clay micro-wobble, baked alley/eave vertex AO, mossy seawall weathering, 6 batched GPU buckets, picking mesh, and rowboat geometry builder |
+| `app/gitropolis/_lib/town-audio.ts` | Muted-by-default Web Audio pentatonic marimba/woodblock plop synthesizer |
+| `app/gitropolis/_lib/demo-contributions.ts` | Deterministic contribution preset generator (`balanced`, `active`, `sparse`) for the unauthenticated demo island and Storybook stories |
 | `app/gitropolis/_lib/github.ts` | Server action reading the token cookie and fetching every contribution year via GitHub GraphQL |
 | `app/api/github/login/route.ts` | GitHub OAuth authorize redirect (generates and stores CSRF state, redirects to GitHub) |
 | `app/api/github/callback/route.ts` | GitHub OAuth callback (validates state, exchanges code for token, sets token cookie, redirects) |
 | `app/api/github/logout/route.ts` | Clears the Gitropolis token cookie |
 
-Storybook stories are colocated with their UI components: `app/_components/Profile.stories.tsx`, `app/developer/_components/nav-bar.stories.tsx`, `app/developer/_components/tool-directory.stories.tsx`, `app/developer/_components/number-input.stories.tsx`, `app/developer/_components/button-click-feedback.stories.tsx`, `app/developer/bitwise-visualizer/_components/bitwise-visualizer-impl.stories.tsx`, `app/developer/json-viewer/_components/json-viewer.stories.tsx`, `app/developer/markdown-formatter/_components/markdown-formatter.stories.tsx`, `app/developer/db-explorer/_components/table-sidebar.stories.tsx`, `app/developer/openapi-viewer/_components/endpoint-sidebar.stories.tsx`, `app/developer/openapi-viewer/_components/security-section.stories.tsx`, `app/developer/image-editor/_components/image-editor.stories.tsx`, `app/developer/image-editor/_components/background-remover/index.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/compute-progress.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/download-progress.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/error-state.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/result-view.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/static-color-removal-controls.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/upload-zone.stories.ts`, `app/developer/image-editor/_components/background-remover/checkerboard-pattern.stories.tsx`, `app/developer/image-editor/_components/background-remover/image-comparison-slider.stories.tsx`, `app/developer/image-editor/_components/image-cropper/index.stories.tsx`, `app/developer/image-editor/_components/image-stitch/index.stories.tsx`, `app/developer/image-editor/_components/image-scaler/index.stories.tsx`, `app/developer/image-editor/_components/image-exporter/index.stories.tsx`, `app/developer/llm-usage/_components/provider-section.stories.tsx`, `app/developer/llm-usage/_components/cost-calculator-dialog.stories.tsx`, `app/developer/og-preview/_components/og-preview.stories.tsx`, `app/developer/black-screen/_components/black-screen-button.stories.tsx`, `app/gitropolis/_components/contribution-heatmap.stories.tsx`, `app/gitropolis/_components/contribution-city.stories.tsx`, and `app/developer/qr-stream/_components/qr-stream.stories.tsx`.
+Storybook stories are colocated with their UI components: `app/_components/Profile.stories.tsx`, `app/developer/_components/nav-bar.stories.tsx`, `app/developer/_components/tool-directory.stories.tsx`, `app/developer/_components/number-input.stories.tsx`, `app/developer/_components/button-click-feedback.stories.tsx`, `app/developer/bitwise-visualizer/_components/bitwise-visualizer-impl.stories.tsx`, `app/developer/json-viewer/_components/json-viewer.stories.tsx`, `app/developer/markdown-formatter/_components/markdown-formatter.stories.tsx`, `app/developer/db-explorer/_components/table-sidebar.stories.tsx`, `app/developer/openapi-viewer/_components/endpoint-sidebar.stories.tsx`, `app/developer/openapi-viewer/_components/security-section.stories.tsx`, `app/developer/image-editor/_components/image-editor.stories.tsx`, `app/developer/image-editor/_components/background-remover/index.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/compute-progress.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/download-progress.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/error-state.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/result-view.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/static-color-removal-controls.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/upload-zone.stories.ts`, `app/developer/image-editor/_components/background-remover/checkerboard-pattern.stories.tsx`, `app/developer/image-editor/_components/background-remover/image-comparison-slider.stories.tsx`, `app/developer/image-editor/_components/image-cropper/index.stories.tsx`, `app/developer/image-editor/_components/image-stitch/index.stories.tsx`, `app/developer/image-editor/_components/image-scaler/index.stories.tsx`, `app/developer/image-editor/_components/image-exporter/index.stories.tsx`, `app/developer/llm-usage/_components/provider-section.stories.tsx`, `app/developer/llm-usage/_components/cost-calculator-dialog.stories.tsx`, `app/developer/og-preview/_components/og-preview.stories.tsx`, `app/developer/black-screen/_components/black-screen-button.stories.tsx`, `app/gitropolis/_components/contribution-heatmap.stories.tsx`, `app/gitropolis/_components/contribution-town.stories.tsx`, and `app/developer/qr-stream/_components/qr-stream.stories.tsx`.
 
 ### `app/` assets
 
@@ -1028,32 +1033,51 @@ type GithubDataResult =
   | { status: "error"; message: string }
 ```
 
-### Isometric city types (app/gitropolis/_lib/iso-types.ts)
+### Procedural town types (app/gitropolis/_lib/town-types.ts)
 
 ```typescript
-type BuildingType = "ground" | "low" | "mid" | "tall" | "skyscraper"
+type Point2D = { x: number; z: number }
+type TimeOfDayPreset = "morning" | "golden-hour" | "twilight"
+type RoofStyle = "gable" | "hip" | "terrace" | "dome" | "spire"
+type CellKind = "water" | "courtyard" | "building"
+type CourtyardFeature = "garden-tree" | "fountain" | "plaza"
 
-type CityTile = {
-  week: number
-  weekday: number
-  x: number
-  z: number
-  height: number
-  type: BuildingType
-  color: string
-  date: string
-  contributionCount: number
+type TownPaletteColor = {
+  name: string
+  wallHex: string
+  roofHex: string
+  shutterHex: string
 }
 
-type CityPalette = {
-  ground: string
-  levels: [string, string, string, string, string]
+type QuadCell = {
+  cellIndex: number
+  cornerIndices: [number, number, number, number]
+  corners: [Point2D, Point2D, Point2D, Point2D]
+  center: Point2D
+  neighborCellIndices: [number | null, number | null, number | null, number | null]
+  radiusFromCenter: number
+  angleFromCenter: number
 }
 
-type CityModel = {
-  tiles: CityTile[]
-  gridWidth: number
-  gridDepth: number
+type TownGrid = {
+  vertices: Point2D[]
+  cells: QuadCell[]
+  boundsRadius: number
+}
+
+type TownModel = {
+  year: number
+  totalContributions: number
+  grid: TownGrid
+  cells: TownCell[]
+  bridges: CanalBridge[]
+  clotheslines: AlleyClothesline[]
+  boats: MooredBoat[]
+  chimneyOutlets: ChimneyOutlet[]
+  weathervaneAnchors: WeathervaneAnchor[]
+  boundsRadius: number
+  islandCenter: Point2D
+  maxHeight: number
 }
 ```
 

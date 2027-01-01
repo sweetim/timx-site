@@ -1,0 +1,380 @@
+import * as THREE from "three"
+import { createSeededRandom } from "./town-grid"
+import type { Point2D, TownModel } from "./town-types"
+
+const SIGNED_DISTANCE_MAX_WORLD = 9.0
+
+export type CoastlineSignedDistanceField = {
+  texture: THREE.DataTexture
+  worldHalfExtent: number
+  maxDistanceWorld: number
+  resolution: number
+}
+
+function hash2D(x: number, y: number, seed: number): number {
+  let value =
+    Math.imul(x, 374761393)
+    + Math.imul(y, 668265263)
+    + Math.imul(seed, 1442695041)
+  value = (value ^ (value >>> 13)) >>> 0
+  value = Math.imul(value, 1274126177) >>> 0
+  return ((value ^ (value >>> 16)) >>> 0) / 4294967296
+}
+
+export function createStuccoBumpTexture(): THREE.CanvasTexture {
+  const size = 256
+  const canvas = document.createElement("canvas")
+  canvas.width = size
+  canvas.height = size
+  const context = canvas.getContext("2d")
+  if (!context) {
+    throw new Error("Could not create stucco bump canvas context")
+  }
+
+  const imageData = context.createImageData(size, size)
+  const pixels = imageData.data
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const coarse = hash2D(Math.floor(x / 8), Math.floor(y / 8), 11)
+      const medium = hash2D(Math.floor(x / 3), Math.floor(y / 3), 29)
+      const fine = hash2D(x, y, 71)
+      const wave =
+        0.5 + 0.5 * Math.sin(x * 0.11 + y * 0.07) * Math.cos(y * 0.09)
+      const height = coarse * 0.34 + medium * 0.28 + fine * 0.2 + wave * 0.18
+      const byteValue = Math.max(0, Math.min(255, Math.round(height * 255)))
+      const offset = (y * size + x) * 4
+      pixels[offset] = byteValue
+      pixels[offset + 1] = byteValue
+      pixels[offset + 2] = byteValue
+      pixels[offset + 3] = 255
+    }
+  }
+  context.putImageData(imageData, 0, 0)
+
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.wrapS = THREE.RepeatWrapping
+  texture.wrapT = THREE.RepeatWrapping
+  texture.repeat.set(1.5, 1.5)
+  texture.needsUpdate = true
+  return texture
+}
+
+export function createRoofTileBumpTexture(): THREE.CanvasTexture {
+  const size = 256
+  const canvas = document.createElement("canvas")
+  canvas.width = size
+  canvas.height = size
+  const context = canvas.getContext("2d")
+  if (!context) {
+    throw new Error("Could not create roof tile bump canvas context")
+  }
+
+  context.fillStyle = "#484848"
+  context.fillRect(0, 0, size, size)
+
+  const random = createSeededRandom(31337)
+  const rowCount = 12
+  const columnCount = 12
+  const rowHeight = size / rowCount
+  const columnWidth = size / columnCount
+
+  for (let row = 0; row < rowCount; row++) {
+    const offsetX = row % 2 === 0 ? 0 : columnWidth * 0.5
+    for (let column = -1; column <= columnCount; column++) {
+      const centerX = column * columnWidth + offsetX
+      const centerY = row * rowHeight
+      const shade = 155 + Math.floor((random() - 0.5) * 42)
+      const gradient = context.createLinearGradient(
+        centerX,
+        centerY,
+        centerX,
+        centerY + rowHeight,
+      )
+      gradient.addColorStop(
+        0,
+        `rgb(${shade - 55}, ${shade - 55}, ${shade - 55})`,
+      )
+      gradient.addColorStop(
+        0.7,
+        `rgb(${shade + 24}, ${shade + 24}, ${shade + 24})`,
+      )
+      gradient.addColorStop(
+        1,
+        `rgb(${shade - 70}, ${shade - 70}, ${shade - 70})`,
+      )
+      context.fillStyle = gradient
+      context.beginPath()
+      context.roundRect(
+        centerX + 1,
+        centerY + 1,
+        columnWidth - 2,
+        rowHeight - 1.5,
+        [2, 2, 6, 6],
+      )
+      context.fill()
+    }
+  }
+
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.wrapS = THREE.RepeatWrapping
+  texture.wrapT = THREE.RepeatWrapping
+  texture.repeat.set(1.3, 1.3)
+  texture.needsUpdate = true
+  return texture
+}
+
+export function createLimestoneBumpTexture(): THREE.CanvasTexture {
+  const size = 256
+  const canvas = document.createElement("canvas")
+  canvas.width = size
+  canvas.height = size
+  const context = canvas.getContext("2d")
+  if (!context) {
+    throw new Error("Could not create limestone bump canvas context")
+  }
+
+  context.fillStyle = "#525252"
+  context.fillRect(0, 0, size, size)
+
+  const random = createSeededRandom(8201)
+  const rowCount = 8
+  const rowHeight = size / rowCount
+
+  for (let row = 0; row < rowCount; row++) {
+    let cursorX = row % 2 === 0 ? 0 : -20
+    while (cursorX < size + 24) {
+      const blockWidth = 34 + random() * 28
+      const tone = 165 + Math.floor((random() - 0.5) * 48)
+      context.fillStyle = `rgb(${tone}, ${tone}, ${tone})`
+      context.beginPath()
+      context.roundRect(
+        cursorX + 2,
+        row * rowHeight + 2,
+        blockWidth - 4,
+        rowHeight - 4,
+        3,
+      )
+      context.fill()
+      cursorX += blockWidth
+    }
+  }
+
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.wrapS = THREE.RepeatWrapping
+  texture.wrapT = THREE.RepeatWrapping
+  texture.repeat.set(1.4, 1.4)
+  texture.needsUpdate = true
+  return texture
+}
+
+function isPointInsideQuad(
+  pointX: number,
+  pointZ: number,
+  corners: [Point2D, Point2D, Point2D, Point2D],
+): boolean {
+  let hasPositive = false
+  let hasNegative = false
+  for (let edgeIndex = 0; edgeIndex < 4; edgeIndex++) {
+    const start = corners[edgeIndex]
+    const end = corners[(edgeIndex + 1) % 4]
+    const cross =
+      (end.x - start.x) * (pointZ - start.z)
+      - (end.z - start.z) * (pointX - start.x)
+    if (cross > 0) hasPositive = true
+    if (cross < 0) hasNegative = true
+    if (hasPositive && hasNegative) return false
+  }
+  return true
+}
+
+/**
+ * Exact 1D squared Euclidean distance transform (Felzenszwalb-Huttenlocher)
+ * used in two passes for an exact O(N^2) 2D signed distance field.
+ */
+function transformDistance1D(
+  input: Float32Array,
+  length: number,
+  output: Float32Array,
+  parabolaIndices: Int32Array,
+  boundaries: Float32Array,
+) {
+  let parabolaCount = 0
+  parabolaIndices[0] = 0
+  boundaries[0] = -1e20
+  boundaries[1] = 1e20
+
+  for (let index = 1; index < length; index++) {
+    let intersection = 0
+    while (true) {
+      const top = parabolaIndices[parabolaCount]
+      intersection =
+        (input[index] + index * index - (input[top] + top * top))
+        / (2 * index - 2 * top)
+      if (intersection > boundaries[parabolaCount] || parabolaCount === 0) {
+        break
+      }
+      parabolaCount -= 1
+    }
+    parabolaCount += 1
+    parabolaIndices[parabolaCount] = index
+    boundaries[parabolaCount] = intersection
+    boundaries[parabolaCount + 1] = 1e20
+  }
+
+  let cursor = 0
+  for (let index = 0; index < length; index++) {
+    while (boundaries[cursor + 1] < index) {
+      cursor += 1
+    }
+    const delta = index - parabolaIndices[cursor]
+    output[index] = delta * delta + input[parabolaIndices[cursor]]
+  }
+}
+
+function computeDistanceField2D(
+  gridMask: Uint8Array,
+  targetValue: number,
+  resolution: number,
+): Float32Array {
+  const infinite = 1e12
+  const total = resolution * resolution
+  const field = new Float32Array(total)
+  for (let index = 0; index < total; index++) {
+    field[index] = gridMask[index] === targetValue ? 0 : infinite
+  }
+
+  const lineInput = new Float32Array(resolution)
+  const lineOutput = new Float32Array(resolution)
+  const parabolaIndices = new Int32Array(resolution)
+  const boundaries = new Float32Array(resolution + 1)
+
+  for (let x = 0; x < resolution; x++) {
+    for (let y = 0; y < resolution; y++) {
+      lineInput[y] = field[y * resolution + x]
+    }
+    transformDistance1D(
+      lineInput,
+      resolution,
+      lineOutput,
+      parabolaIndices,
+      boundaries,
+    )
+    for (let y = 0; y < resolution; y++) {
+      field[y * resolution + x] = lineOutput[y]
+    }
+  }
+
+  for (let y = 0; y < resolution; y++) {
+    const rowOffset = y * resolution
+    for (let x = 0; x < resolution; x++) {
+      lineInput[x] = field[rowOffset + x]
+    }
+    transformDistance1D(
+      lineInput,
+      resolution,
+      lineOutput,
+      parabolaIndices,
+      boundaries,
+    )
+    for (let x = 0; x < resolution; x++) {
+      field[rowOffset + x] = Math.sqrt(lineOutput[x])
+    }
+  }
+
+  return field
+}
+
+export function buildCoastlineSignedDistanceField(
+  model: TownModel,
+  resolution = 256,
+): CoastlineSignedDistanceField {
+  const worldHalfExtent = Math.ceil(model.boundsRadius + 6.5)
+  const worldSpan = worldHalfExtent * 2
+  const cellWorldSize = worldSpan / resolution
+  const landMask = new Uint8Array(resolution * resolution)
+
+  for (const cell of model.cells) {
+    if (cell.kind === "water") continue
+    let minX = Infinity
+    let maxX = -Infinity
+    let minZ = Infinity
+    let maxZ = -Infinity
+    for (const corner of cell.quad.corners) {
+      if (corner.x < minX) minX = corner.x
+      if (corner.x > maxX) maxX = corner.x
+      if (corner.z < minZ) minZ = corner.z
+      if (corner.z > maxZ) maxZ = corner.z
+    }
+
+    const startPixelX = Math.max(
+      0,
+      Math.floor(((minX + worldHalfExtent) / worldSpan) * resolution) - 1,
+    )
+    const endPixelX = Math.min(
+      resolution - 1,
+      Math.ceil(((maxX + worldHalfExtent) / worldSpan) * resolution) + 1,
+    )
+    const startPixelZ = Math.max(
+      0,
+      Math.floor(((minZ + worldHalfExtent) / worldSpan) * resolution) - 1,
+    )
+    const endPixelZ = Math.min(
+      resolution - 1,
+      Math.ceil(((maxZ + worldHalfExtent) / worldSpan) * resolution) + 1,
+    )
+
+    for (let pixelZ = startPixelZ; pixelZ <= endPixelZ; pixelZ++) {
+      const worldZ = ((pixelZ + 0.5) / resolution) * worldSpan - worldHalfExtent
+      const rowOffset = pixelZ * resolution
+      for (let pixelX = startPixelX; pixelX <= endPixelX; pixelX++) {
+        if (landMask[rowOffset + pixelX] === 1) continue
+        const worldX =
+          ((pixelX + 0.5) / resolution) * worldSpan - worldHalfExtent
+        if (isPointInsideQuad(worldX, worldZ, cell.quad.corners)) {
+          landMask[rowOffset + pixelX] = 1
+        }
+      }
+    }
+  }
+
+  const outsideDistancePixels = computeDistanceField2D(landMask, 1, resolution)
+  const insideDistancePixels = computeDistanceField2D(landMask, 0, resolution)
+
+  const rgba = new Uint8Array(resolution * resolution * 4)
+  for (let index = 0; index < resolution * resolution; index++) {
+    const signedWorld =
+      landMask[index] === 1
+        ? -insideDistancePixels[index] * cellWorldSize
+        : outsideDistancePixels[index] * cellWorldSize
+    const normalized = Math.max(
+      0,
+      Math.min(1, 0.5 + signedWorld / (2 * SIGNED_DISTANCE_MAX_WORLD)),
+    )
+    const byteValue = Math.round(normalized * 255)
+    const pixelOffset = index * 4
+    rgba[pixelOffset] = byteValue
+    rgba[pixelOffset + 1] = byteValue
+    rgba[pixelOffset + 2] = byteValue
+    rgba[pixelOffset + 3] = 255
+  }
+
+  const texture = new THREE.DataTexture(
+    rgba,
+    resolution,
+    resolution,
+    THREE.RGBAFormat,
+  )
+  texture.minFilter = THREE.LinearFilter
+  texture.magFilter = THREE.LinearFilter
+  texture.wrapS = THREE.ClampToEdgeWrapping
+  texture.wrapT = THREE.ClampToEdgeWrapping
+  texture.flipY = false
+  texture.needsUpdate = true
+
+  return {
+    texture,
+    worldHalfExtent,
+    maxDistanceWorld: SIGNED_DISTANCE_MAX_WORLD,
+    resolution,
+  }
+}
