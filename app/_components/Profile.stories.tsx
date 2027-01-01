@@ -45,11 +45,14 @@ const defaultArgs: Story["args"] = {
   spotlightWork: {
     title: "Gitropolis",
     description:
-      "Turn your GitHub contribution history into an interactive 3D isometric city.",
+      "Turn a year of your GitHub commits into a sunlit 3D coastal town you can orbit, share, and export.",
     href: "/gitropolis",
     icon: Building2,
     category: "project",
     badge: "Interactive 3D",
+    imageUrl: "/gitropolis-preview.webp",
+    imageAlt:
+      "Gitropolis 3D sunlit pastel coastal town built from GitHub contributions",
   },
   featuredToolLinks: [
     {
@@ -101,7 +104,8 @@ const defaultArgs: Story["args"] = {
         "Building hardware, microcontrollers, and early autonomous shuttles and delivery prototypes.",
       highlights: ["Embedded", "Microcontrollers", "Autonomous Shuttles"],
       imageUrl: "/journey/chapter-embedded.webp",
-      imageAlt: "Miniature embedded circuit board and prototype autonomous shuttle",
+      imageAlt:
+        "Miniature embedded circuit board and prototype autonomous shuttle",
       imageFit: "cover",
     },
     {

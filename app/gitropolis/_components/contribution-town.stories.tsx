@@ -65,3 +65,22 @@ export const SparseArchipelago: Story = {
     isDemoMode: true,
   },
 }
+
+export const SignedInShareable: Story = {
+  args: {
+    yearContributions: createContributionPreset("active", 7723, 2026),
+    availableYears: [2026, 2025, 2024],
+    selectedYear: 2026,
+    initialTimeOfDay: "morning",
+    disableInitialPopIn: true,
+    shareUsername: "octocat",
+    user: {
+      login: "octocat",
+      name: "The Octocat",
+      avatarUrl: "https://github.com/octocat.png?size=160",
+    },
+    onSelectYear: () => undefined,
+    onSwitchToHeatmap: () => undefined,
+    onSignOut: () => undefined,
+  },
+}

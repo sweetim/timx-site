@@ -38,11 +38,14 @@ const featuredToolSlugs = [
 const spotlightWork: ProfileFeaturedLink = {
   title: "Gitropolis",
   description:
-    "Turn a year of your GitHub commits into a sunlit isometric harbor city you can orbit, zoom, and export.",
+    "Turn a year of your GitHub commits into a sunlit 3D coastal town you can orbit, share, and export.",
   href: "/gitropolis",
   icon: Building2,
   category: "project",
   badge: "Interactive 3D",
+  imageUrl: "/gitropolis-preview.webp",
+  imageAlt:
+    "Gitropolis 3D sunlit pastel coastal town built from GitHub contributions",
 }
 
 const journeyChapters: DoodleJourneyChapter[] = [

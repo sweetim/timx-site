@@ -31,6 +31,7 @@ timx-site is a personal portfolio and developer tools site built with Next.js 16
 /privacy                   → Privacy policy
 /terms                     → Terms of service
 /gitropolis                → Gitropolis (Townscaper-style 3D GitHub contribution town & heatmap)
+/gitropolis/[username]     → Public shareable Gitropolis town & heatmap for a GitHub username
 /developer                 → Developer tools index
 /developer/bitwise-visualizer  → Bitwise Visualizer tool
 /developer/json-viewer     → JSON Viewer tool
@@ -45,9 +46,10 @@ timx-site is a personal portfolio and developer tools site built with Next.js 16
 /api/github/login          → GitHub OAuth authorize redirect (sets state cookie)
 /api/github/callback       → GitHub OAuth token exchange (sets token cookie)
 /api/github/logout         → Clears the Gitropolis token cookie
+/api/gitropolis/og         → Dynamic 1200×630 isometric OpenGraph image (`ImageResponse`) for Gitropolis shares
 ```
 
-All tool routes are static (no dynamic segments). The LLM Pricing tool fetches OpenRouter data client-side, the OG Preview tool uses a server action for server-side URL fetching, the DB Explorer tool uses sql.js (WASM) in a Web Worker to parse SQLite files off the main thread, and the Gitropolis tool uses GitHub OAuth route handlers plus a server action that calls the GitHub GraphQL API.
+All developer tool routes are static (no dynamic segments). The LLM Pricing tool fetches OpenRouter data client-side, the OG Preview tool uses a server action for server-side URL fetching, the DB Explorer tool uses sql.js (WASM) in a Web Worker to parse SQLite files off the main thread, and the Gitropolis tool uses GitHub OAuth route handlers, server actions for authenticated and public GitHub contribution access, a dynamic `/gitropolis/[username]` share route, and an OpenGraph `ImageResponse` route handler.
 
 ## Execution flow
 
@@ -58,7 +60,7 @@ All tool routes are static (no dynamic segments). The LLM Pricing tool fetches O
 3. `Profile` stays a Server Component and wraps its 4-act open Sunlit Studio Stage in `CinematicMotionProvider` (`MotionConfig reducedMotion="user"`):
    - **Act I — Opening Sunlit Stage (`min-h-dvh`)**: a minimal top studio masthead (`timx Tokyo`) and primary navigation (`Journey`, `Work`, `Tools`, `Connect`), a centered unboxed floating robot diorama (`HeroDioramaStage` with scroll-linked camera dolly and desktop mouse-only spring parallax tilt above a grounded elliptical shadow), a feathered bottom horizon mist veil (`.cinematic-horizon-veil`), and open cinema typography featuring a pure-CSS masked baseline title reveal (`Bricolage Grotesque` display font), bio, inline craft-area icons, primary terracotta-hover CTA to `/developer`, secondary `Follow the journey` anchor, and a fading `ScrollCue` targeting `#journey`.
    - **Act II — Starlight Blueprint & Ring-Style Inscription (`DoodleJourney`, `#journey`)**: a sticky full-viewport stage (`min-h-[540dvh]` when scroll pinning is active) that opens directly in deep architectural cobalt-navy twilight blueprint (`#0a182e`–`#193861`) zoomed onto Chapter I (`2008–2012`) with Chapters II–V dormant until scrolled, and dissolves through a brief golden dawn surge into the **original sky-blue → warm-peach palette** (`/bg.webp` on desktop, `/bg-mobile.webp` on mobile, with white chalk strokes and coral-red `UNIQLO` accent) at the Finale. `StarlightJourneyCanvas` runs an unscaled full-viewport WebGL2-native camera fragment shader (zero CSS canvas scaling) over lossless 1× RGB Signed Distance Field textures (`public/journey/doodle-sdf-desktop.webp` / `public/journey/doodle-sdf-mobile.webp`, derived from 4×-supersampled exact EDT: R = tight SDF, G = wide unsigned distance for analytical exponential bloom, B = crisp `UNIQLO` red accent mask) plus the original backdrop textures (with automatic SVG fallback on context loss, unsupported WebGL2, or `prefers-reduced-motion`) alongside a Canvas 2D ambient starlight mote layer. A shared exact projection helper (`computeStageCameraMetrics` / `computeSvgViewBox` / `projectArtworkPointToStage`) keeps the WebGL2 canvas, ref-driven SVG `viewBox`, and fixed-size interactive signpost beacons pixel-locked across desktop zoom and full-width mobile vertical panning (`zoom: 1.0`). Segmented road trails distinguish pixel-traced `"drawn"` glowing roads from delicate masked dashed whitespace `"bridge"` connectors and fade out cleanly with the compass rose on the Finale. Includes an inscribed cinema chapter plate (inline `Cinzel` Roman numeral in the period badge + left-to-right `starlight-inscribe-title` reveal), Director's Cut auto-play pacing (~15s), keyboard navigation (`←`/`→`/`Space`), `IntersectionObserver` offscreen pause, and a `Skip to work` anchor.
-   - **Act III — `Things I've Built` (`max-w-6xl`)**: continuous warm sunlit ivory band with scroll-revealed (`CinematicBandReveal` with `amount: "some"`) asymmetric header, a widescreen Gitropolis feature stage (with a 3-plane sunlit pastel harbor skyline diorama featuring flat, gable, and dome rooftops and depth lift on hover), an editorial full-width tool ledger with tabular ordinals and category-tinted icon tiles derived from the tool registry, and a `View all <N> tools` CTA.
+   - **Act III — `Things I've Built` (`max-w-6xl`)**: continuous warm sunlit ivory band with scroll-revealed (`CinematicBandReveal` with `amount: "some"`) asymmetric header, a widescreen Gitropolis feature stage (featuring the captured live 3D Townscaper island image `/gitropolis-preview.webp` with subtle hover zoom), an editorial full-width tool ledger with tabular ordinals and category-tinted icon tiles derived from the tool registry, and a `View all <N> tools` CTA.
    - **Act IV — `Connect` (`max-w-6xl`)**: translucent sunlit horizon band with an asymmetric 12-column heading and 6-link responsive social dock where outer hit targets stay stationary on hover and inner rows shift subtly.
 4. The page exports homepage-specific metadata, Open Graph metadata, Twitter metadata, Person JSON-LD, and ItemList JSON-LD covering both the spotlight project and highlighted tools.
 5. `app/layout.tsx` loads `Bricolage_Grotesque` (`--font-bricolage`) and `Cinzel` (`--font-cinzel`) alongside `Mali` (`--font-mali`) so `--font-display` powers homepage display headlines, `--font-inscription` styles inline Roman numerals on the journey timeline, and `Mali` remains the default site-wide body font.
@@ -179,7 +181,8 @@ All tool routes are static (no dynamic segments). The LLM Pricing tool fetches O
 4. `GET /api/github/login` generates a random `state`, stores it in a short-lived `gitropolis_oauth_state` httpOnly cookie, and redirects to GitHub's authorize URL with the `read:user` scope and a `redirect_uri` derived from the request origin.
 5. GitHub redirects back to `GET /api/github/callback?code=...&state=...`, which validates the `state` against the cookie, exchanges the code for an access token at GitHub's token endpoint (using the server-side `GITHUB_CLIENT_SECRET`), stores the token in a `gitropolis_token` httpOnly cookie, and redirects to `/gitropolis`. Failures (state mismatch, exchange error, denied access, missing config) redirect with a descriptive `?error=` code.
 6. The `ready` phase defaults to the full-bleed Townscaper-style 3D view (`ContributionTown`) for the selected year (defaulting to the newest year). `town-grid.ts` generates a deterministic irregular relaxed quad mesh (hex triangle disc → greedy triangle-to-quad pairing → midpoint subdivision → 24 squarifying Laplacian iterations) and selects a multi-lobe coastal island ordered in alternating radial rings. `town-grammar.ts` maps days to story counts, monthly pastel neighborhood palettes, enclosed garden/fountain/plaza courtyards, canal arch bridges, alley clotheslines, waterfront piers, moored rowboats, dormers, striped awnings, chimneys, and spire weathervanes. `town-mesh.ts` cage-deforms watertight clay-wobble architecture with baked analytical alley/eave vertex AO and mossy seawall weathering into 6 batched `BufferGeometry` buckets plus a raycast picking mesh.
-7. `TownSceneController` (`town-scene.ts`) renders with vanilla `three` (telephoto `PerspectiveCamera(30)`, damped `OrbitControls`, procedural stucco/roof-tile/limestone bump maps, 3-stop sky dome with drifting clouds, 256×256 exact EDT coastline-SDF turquoise water shader with pulsing concentric white shoreline foam rings, GPU squash-and-stretch pop-in + synchronized `customDepthMaterial` shadows + click spring bounce + breeze sway, staggered Twilight glowing windows, custom cool-periwinkle depth contact AO pass with direct-render fallback, circling seagulls, rising chimney smoke, bobbing rowboats, rotating weathervanes, and pop-in water ripples/cloud poofs). Floating frosted-glass HUD controls provide Year selection, Morning/Golden Hour/Twilight presets, Town ↔ Heatmap toggle (reusing `ContributionHeatmap`), muted-by-default Web Audio plop sound toggle, Replay Build, PNG snapshot export, hover/click inspection tooltip, and Sign Out (`POST /api/github/logout`).
+7. `TownSceneController` (`town-scene.ts`) renders with vanilla `three` (telephoto `PerspectiveCamera(30)`, damped `OrbitControls`, procedural stucco/roof-tile/limestone bump maps, 3-stop sky dome with drifting clouds, 256×256 exact EDT coastline-SDF turquoise water shader with pulsing concentric white shoreline foam rings, GPU squash-and-stretch pop-in + synchronized `customDepthMaterial` shadows + click spring bounce + breeze sway, staggered Twilight glowing windows, custom cool-periwinkle depth contact AO pass with direct-render fallback, circling seagulls, rising chimney smoke, bobbing rowboats, rotating weathervanes, and pop-in water ripples/cloud poofs). Floating frosted-glass HUD controls provide Year selection, Morning/Golden Hour/Twilight presets, Town ↔ Heatmap toggle (reusing `ContributionHeatmap`), muted-by-default Web Audio plop sound toggle, Replay Build, PNG snapshot export, Share link copy (with brief `"Copied"` feedback), hover/click inspection tooltip, and Sign Out (`POST /api/github/logout`).
+8. Sharing & OpenGraph: clicking **Share** (in the 3D HUD or Heatmap view) copies a canonical URL built by `buildGitropolisShareUrl` — `/gitropolis/[username]?year=YYYY&time=golden-hour|twilight` for signed-in or shared towns (omitting `time` for default `morning`), or `/gitropolis` in demo mode. The dynamic `/gitropolis/[username]` route loads public contributions via `fetchPublicGithubContributions` (GitHub GraphQL when optional `GITHUB_TOKEN` is set, otherwise falling back to GitHub's public `/users/<username>/contributions` HTML calendar cached for 1 hour with `revalidate: 3600`), supports interactive year switching via the `fetchPublicGithubYearAction` server action without remounting the WebGL canvas, syncs query params with `window.history.replaceState`, and displays a `"Build yours"` CTA linking to `/gitropolis`. Its `generateMetadata` outputs personalized OpenGraph and Twitter Card tags pointing to `GET /api/gitropolis/og?username=...&year=...&time=...`, which renders a 1200×630 `ImageResponse` card containing the user's avatar (or monogram), contribution stats, and a pure-TypeScript 2.5D isometric SVG rendering (`town-og-svg.ts`) of that user's actual island styled for Morning, Golden Hour, or Twilight. The root `/gitropolis` route uses the static `public/gitropolis-og.jpg` snapshot for its OpenGraph and Twitter cards.
 
 ## Key design decisions
 
@@ -356,13 +359,19 @@ Generated or dependency-managed directories such as `.next/`, `node_modules/`, `
 | `app/developer/qr-stream/_components/encoder.tsx` | QR Stream encoder (file upload, chunked QR frames, playback controls, WebM export via MediaRecorder) |
 | `app/developer/qr-stream/_components/decoder.tsx` | QR Stream decoder (live camera and video-file scanning via jsqr, frame collection, progress, file reassembly and download) |
 | `app/developer/qr-stream/_lib/qr-protocol.ts` | QR Stream frame protocol (chunking, JSON envelopes, base64 helpers, frame parsing, file assembly) |
-| `app/gitropolis/page.tsx` | Gitropolis route page (metadata, JSON-LD, SEO content, client orchestrator) |
-| `app/gitropolis/_components/gitropolis.tsx` | Gitropolis client orchestrator (auth phase machine, demo town overlay/dismiss, year switcher, Town ↔ Heatmap view toggle, sign-out) |
-| `app/gitropolis/_components/contribution-town.tsx` | Full-bleed Townscaper-style 3D coastal town client component with frosted-glass HUD (year selector, time-of-day, sound, replay, PNG export, tooltip, WebGL fallback) |
+| `app/gitropolis/page.tsx` | Gitropolis route page (metadata with static OG/Twitter image, JSON-LD, SEO content, client orchestrator) |
+| `app/gitropolis/[username]/page.tsx` | Dynamic public share page for a GitHub user's Gitropolis town with personalized `generateMetadata`, Breadcrumb JSON-LD, 404 handling, and transient error recovery |
+| `app/gitropolis/[username]/_components/shared-gitropolis.tsx` | Public share client orchestrator (cached/on-demand year switching, URL param sync, lighting preset, Town ↔ Heatmap toggle, Share link copy, `"Build yours"` CTA) |
+| `app/gitropolis/_components/gitropolis.tsx` | Gitropolis client orchestrator (auth phase machine, demo town overlay/dismiss, year switcher, active lighting tracking, Share button in Heatmap, Town ↔ Heatmap view toggle, sign-out) |
+| `app/gitropolis/_components/contribution-town.tsx` | Full-bleed Townscaper-style 3D coastal town client component with frosted-glass HUD (year selector, time-of-day, sound, replay, PNG export, Share link copy, tooltip, WebGL fallback) |
 | `app/gitropolis/_components/town-scene.ts` | Vanilla Three.js scene controller (sky dome, coastline-SDF foam water, GPU pop-in/bounce/sway shaders + depth pass, Twilight window glow, depth contact AO pass, seagulls, smoke, boats, weathervanes, ripples/poofs, picking) |
 | `app/gitropolis/_components/contribution-heatmap.tsx` | GitHub-style contribution calendar heatmap (months, weekday gutter, intensity levels, legend) |
 | `app/gitropolis/_components/landing-section.tsx` | Server-rendered landing section with feature cards over the frosted-glass demo island card |
 | `app/gitropolis/_components/types.ts` | Gitropolis shared types (ContributionDay/Week, GithubUser, YearContributions, GithubData) |
+| `app/gitropolis/_lib/share.ts` | Pure share URL helpers and strict validators for GitHub usernames, years, and lighting presets |
+| `app/gitropolis/_lib/public-github.ts` | Server-side public GitHub contributions fetcher (optional `GITHUB_TOKEN` GraphQL primary + public `/users/<username>/contributions` HTML fallback, wrapped with React `cache`) |
+| `app/gitropolis/_lib/public-github-actions.ts` | Server action exposing `fetchPublicGithubYearAction` for client-side year switching on shared towns |
+| `app/gitropolis/_lib/town-og-svg.ts` | Pure-TypeScript 2.5D isometric town projector returning typed SVG primitives and stats for OpenGraph `ImageResponse` cards |
 | `app/gitropolis/_lib/town-types.ts` | Procedural town shared types (Point2D, QuadCell, TownGrid, TimeOfDayPreset, RoofStyle, CellKind, CourtyardFeature, TownPaletteColor, TownCell, CanalBridge, AlleyClothesline, MooredBoat, ChimneyOutlet, WeathervaneAnchor, TownModel) |
 | `app/gitropolis/_lib/town-grid.ts` | Deterministic irregular relaxed quad mesh generator (hex disc, triangle pairing, midpoint subdivision, squarifying Laplacian relaxation, organic coastal island cell ordering) |
 | `app/gitropolis/_lib/town-grammar.ts` | Neighbor-aware architectural grammar mapping `YearContributions` to `TownModel` (story heights, district palettes, courtyards, bridges, piers, awnings, clotheslines, boats, reveal wave order) |
@@ -374,6 +383,7 @@ Generated or dependency-managed directories such as `.next/`, `node_modules/`, `
 | `app/api/github/login/route.ts` | GitHub OAuth authorize redirect (generates and stores CSRF state, redirects to GitHub) |
 | `app/api/github/callback/route.ts` | GitHub OAuth callback (validates state, exchanges code for token, sets token cookie, redirects) |
 | `app/api/github/logout/route.ts` | Clears the Gitropolis token cookie |
+| `app/api/gitropolis/og/route.tsx` | Dynamic 1200×630 OpenGraph `ImageResponse` generator rendering a personalized isometric Gitropolis card |
 
 Storybook stories are colocated with their UI components: `app/_components/Profile.stories.tsx`, `app/developer/_components/nav-bar.stories.tsx`, `app/developer/_components/tool-directory.stories.tsx`, `app/developer/_components/number-input.stories.tsx`, `app/developer/_components/button-click-feedback.stories.tsx`, `app/developer/bitwise-visualizer/_components/bitwise-visualizer-impl.stories.tsx`, `app/developer/json-viewer/_components/json-viewer.stories.tsx`, `app/developer/markdown-formatter/_components/markdown-formatter.stories.tsx`, `app/developer/db-explorer/_components/table-sidebar.stories.tsx`, `app/developer/openapi-viewer/_components/endpoint-sidebar.stories.tsx`, `app/developer/openapi-viewer/_components/security-section.stories.tsx`, `app/developer/image-editor/_components/image-editor.stories.tsx`, `app/developer/image-editor/_components/background-remover/index.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/compute-progress.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/download-progress.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/error-state.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/result-view.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/static-color-removal-controls.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/upload-zone.stories.ts`, `app/developer/image-editor/_components/background-remover/checkerboard-pattern.stories.tsx`, `app/developer/image-editor/_components/background-remover/image-comparison-slider.stories.tsx`, `app/developer/image-editor/_components/image-cropper/index.stories.tsx`, `app/developer/image-editor/_components/image-stitch/index.stories.tsx`, `app/developer/image-editor/_components/image-scaler/index.stories.tsx`, `app/developer/image-editor/_components/image-exporter/index.stories.tsx`, `app/developer/llm-usage/_components/provider-section.stories.tsx`, `app/developer/llm-usage/_components/cost-calculator-dialog.stories.tsx`, `app/developer/og-preview/_components/og-preview.stories.tsx`, `app/developer/black-screen/_components/black-screen-button.stories.tsx`, `app/gitropolis/_components/contribution-heatmap.stories.tsx`, `app/gitropolis/_components/contribution-town.stories.tsx`, and `app/developer/qr-stream/_components/qr-stream.stories.tsx`.
 
@@ -408,6 +418,8 @@ Storybook stories are colocated with their UI components: `app/_components/Profi
 | `public/black-screen-og.jpg` | Open Graph image for Black Screen tool |
 | `public/openapi-viewer-og.jpg` | Open Graph image for OpenAPI Viewer tool |
 | `public/markdown-formatter-og.jpg` | Open Graph image for Markdown Formatter tool |
+| `public/gitropolis-og.jpg` | Static 1200×630 Open Graph snapshot of the 3D Gitropolis coastal town |
+| `public/gitropolis-preview.webp` | Captured 3D Gitropolis coastal town preview image for the homepage spotlight card |
 
 ## Dependencies
 
@@ -473,6 +485,7 @@ This application uses the following environment variables:
 | `NEXT_PUBLIC_GA_MEASUREMENT_ID` | Google Analytics measurement ID (e.g. `G-XXXXXXXXXX`). Optional; if unset, the GA script is not loaded. |
 | `GITHUB_CLIENT_ID` | GitHub OAuth app client ID. Required for Gitropolis sign-in. The matching `redirect_uri` (`<origin>/api/github/callback`, e.g. `http://localhost:3000/api/github/callback` in dev and `https://timx.co/api/github/callback` in prod) must be registered on the GitHub OAuth app. |
 | `GITHUB_CLIENT_SECRET` | GitHub OAuth app client secret. Required for Gitropolis sign-in. Server-side only; never exposed to the client. |
+| `GITHUB_TOKEN` | Optional server-side GitHub token enabling GraphQL queries for shared `/gitropolis/[username]` pages and `/api/gitropolis/og` cards. When unset, Gitropolis falls back to GitHub's public contributions calendar HTML. |
 
 ## Types
 
@@ -1030,6 +1043,30 @@ type GithubData = {
 type GithubDataResult =
   | { status: "unauthenticated" }
   | { status: "ok"; data: GithubData }
+  | { status: "error"; message: string }
+```
+
+### Gitropolis share & public profile types (`app/gitropolis/_lib/share.ts`, `app/gitropolis/_lib/public-github.ts`)
+
+```typescript
+type GitropolisShareParameters = {
+  origin: string
+  username?: string | null
+  year?: number | null
+  timeOfDay?: TimeOfDayPreset | null
+}
+
+type PublicGithubProfileData = {
+  user: GithubUser
+  selectedYear: YearContributions
+  availableYears: number[]
+  yearsByNumber: Record<number, YearContributions>
+}
+
+type PublicGithubDataResult =
+  | { status: "ok"; data: PublicGithubProfileData }
+  | { status: "not-found" }
+  | { status: "invalid-username" }
   | { status: "error"; message: string }
 ```
 

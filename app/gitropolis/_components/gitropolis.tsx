@@ -1,12 +1,22 @@
 "use client"
 
 import { SiGithub } from "@icons-pack/react-simple-icons"
-import { AlertCircle, Building2, Compass, Loader2, LogOut } from "lucide-react"
+import {
+  AlertCircle,
+  Building2,
+  Check,
+  Compass,
+  Loader2,
+  LogOut,
+  Share2,
+} from "lucide-react"
 import Image from "next/image"
-import { type ReactNode, useEffect, useMemo, useState } from "react"
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import { match } from "ts-pattern"
 import { createDemoYearContributions } from "../_lib/demo-contributions"
 import { type GithubDataResult, getGithubData } from "../_lib/github"
+import { buildGitropolisShareUrl } from "../_lib/share"
+import type { TimeOfDayPreset } from "../_lib/town-types"
 import { ContributionHeatmap } from "./contribution-heatmap"
 import { ContributionTown } from "./contribution-town"
 import type { GithubData } from "./types"
@@ -60,6 +70,18 @@ export default function Gitropolis({
   const [demoCardDismissed, setDemoCardDismissed] = useState(false)
   const [viewMode, setViewMode] = useState<ViewMode>("town")
   const [selectedYear, setSelectedYear] = useState<number | null>(null)
+  const [activeTimeOfDay, setActiveTimeOfDay] =
+    useState<TimeOfDayPreset>("morning")
+  const [heatmapShareCopied, setHeatmapShareCopied] = useState(false)
+  const shareResetTimeoutRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (shareResetTimeoutRef.current !== null) {
+        window.clearTimeout(shareResetTimeoutRef.current)
+      }
+    }
+  }, [])
 
   const demoYearContributions = useMemo(
     () => createDemoYearContributions(2026),
@@ -104,6 +126,49 @@ export default function Gitropolis({
   const handleLogout = async () => {
     await fetch("/api/github/logout", { method: "POST" })
     window.location.assign(DESTINATION)
+  }
+
+  const handleCopyShareLink = async (username: string, year: number) => {
+    const shareUrl = buildGitropolisShareUrl({
+      origin: window.location.origin,
+      username,
+      year,
+      timeOfDay: activeTimeOfDay,
+    })
+    let copied = false
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareUrl)
+        copied = true
+      }
+    } catch {
+      copied = false
+    }
+    if (!copied) {
+      try {
+        const temporaryInput = document.createElement("textarea")
+        temporaryInput.value = shareUrl
+        temporaryInput.setAttribute("readonly", "true")
+        temporaryInput.style.position = "fixed"
+        temporaryInput.style.opacity = "0"
+        document.body.appendChild(temporaryInput)
+        temporaryInput.select()
+        copied = document.execCommand("copy")
+        document.body.removeChild(temporaryInput)
+      } catch {
+        copied = false
+      }
+    }
+    if (copied) {
+      setHeatmapShareCopied(true)
+      if (shareResetTimeoutRef.current !== null) {
+        window.clearTimeout(shareResetTimeoutRef.current)
+      }
+      shareResetTimeoutRef.current = window.setTimeout(() => {
+        setHeatmapShareCopied(false)
+        shareResetTimeoutRef.current = null
+      }, 2000)
+    }
   }
 
   return (
@@ -212,6 +277,9 @@ export default function Gitropolis({
                 availableYears={availableYears}
                 selectedYear={activeYear.year}
                 onSelectYear={(year) => setSelectedYear(year)}
+                initialTimeOfDay={activeTimeOfDay}
+                onTimeOfDayChange={setActiveTimeOfDay}
+                shareUsername={data.user.login}
                 user={data.user}
                 onSwitchToHeatmap={() => setViewMode("heatmap")}
                 onSignOut={handleLogout}
@@ -239,7 +307,26 @@ export default function Gitropolis({
                         </p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleCopyShareLink(data.user.login, activeYear.year)
+                        }
+                        className="flex cursor-pointer items-center gap-2 rounded-md bg-dev-button px-3 py-2 text-sm font-medium text-dev-text transition-colors hover:bg-dev-button-hover"
+                      >
+                        {heatmapShareCopied ? (
+                          <>
+                            <Check className="size-4 text-dev-accent-green" />
+                            Copied!
+                          </>
+                        ) : (
+                          <>
+                            <Share2 className="size-4" />
+                            Share
+                          </>
+                        )}
+                      </button>
                       <button
                         type="button"
                         onClick={() => setViewMode("town")}
