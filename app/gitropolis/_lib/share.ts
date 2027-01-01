@@ -1,4 +1,5 @@
 import { match } from "ts-pattern"
+import type { AllYearsCombineMode, YearSelection } from "../_components/types"
 import type { TimeOfDayPreset } from "./town-types"
 
 export const GITROPOLIS_SITE_ORIGIN = "https://timx.co"
@@ -8,11 +9,18 @@ export const VALID_TIME_OF_DAY_PRESETS: readonly TimeOfDayPreset[] = [
   "golden-hour",
   "twilight",
 ]
+export const VALID_COMBINE_MODES: readonly AllYearsCombineMode[] = [
+  "archipelago",
+  "rings",
+  "almanac",
+  "metropolis",
+]
 
 export type GitropolisShareParameters = {
   origin: string
   username?: string | null
-  year?: number | null
+  year?: YearSelection | null
+  combineMode?: AllYearsCombineMode | null
   timeOfDay?: TimeOfDayPreset | null
 }
 
@@ -51,6 +59,16 @@ export function parseShareYear(
   return fallbackYear ?? null
 }
 
+export function parseShareYearSelection(
+  rawYear: string | string[] | null | undefined,
+): YearSelection | null {
+  const firstValue = getFirstValue(rawYear)?.trim().toLowerCase() ?? null
+  if (firstValue === "all") {
+    return "all"
+  }
+  return parseShareYear(rawYear)
+}
+
 export function parseTimeOfDayPreset(
   rawTime: string | string[] | null | undefined,
   fallback: TimeOfDayPreset = "morning",
@@ -72,6 +90,29 @@ export function formatTimeOfDayLabel(timeOfDay: TimeOfDayPreset): string {
     .exhaustive()
 }
 
+export function parseCombineMode(
+  rawMode: string | string[] | null | undefined,
+  fallback: AllYearsCombineMode = "archipelago",
+): AllYearsCombineMode {
+  const normalizedValue = getFirstValue(rawMode)?.trim().toLowerCase() ?? null
+
+  return match(normalizedValue)
+    .with("archipelago", () => "archipelago" as const)
+    .with("rings", () => "rings" as const)
+    .with("almanac", () => "almanac" as const)
+    .with("metropolis", () => "metropolis" as const)
+    .otherwise(() => fallback)
+}
+
+export function formatCombineModeLabel(mode: AllYearsCombineMode): string {
+  return match(mode)
+    .with("archipelago", () => "Archipelago")
+    .with("rings", () => "Rings")
+    .with("almanac", () => "Almanac")
+    .with("metropolis", () => "Metropolis")
+    .exhaustive()
+}
+
 export function buildGitropolisShareUrl(
   parameters: GitropolisShareParameters,
 ): string {
@@ -85,13 +126,19 @@ export function buildGitropolisShareUrl(
   const searchParameters = new URLSearchParams()
   const currentYear = new Date().getUTCFullYear()
 
-  if (
+  const isNumericYear =
     typeof parameters.year === "number"
     && Number.isInteger(parameters.year)
     && parameters.year >= MINIMUM_GITHUB_YEAR
     && parameters.year <= currentYear
-  ) {
+
+  if (isNumericYear) {
     searchParameters.set("year", String(parameters.year))
+  } else if (
+    parameters.combineMode
+    && parameters.combineMode !== "archipelago"
+  ) {
+    searchParameters.set("mode", parameters.combineMode)
   }
 
   if (parameters.timeOfDay && parameters.timeOfDay !== "morning") {
@@ -106,13 +153,23 @@ export function buildGitropolisShareUrl(
 
 export function buildGitropolisOpenGraphImageUrl(parameters: {
   username: string
-  year: number
-  timeOfDay: TimeOfDayPreset
+  year: YearSelection
+  combineMode?: AllYearsCombineMode
+  timeOfDay?: TimeOfDayPreset
 }): string {
   const searchParameters = new URLSearchParams({
     username: parameters.username,
     year: String(parameters.year),
-    time: parameters.timeOfDay,
   })
+  if (
+    parameters.year === "all"
+    && parameters.combineMode
+    && parameters.combineMode !== "archipelago"
+  ) {
+    searchParameters.set("mode", parameters.combineMode)
+  }
+  if (parameters.timeOfDay) {
+    searchParameters.set("time", parameters.timeOfDay)
+  }
   return `/api/gitropolis/og?${searchParameters.toString()}`
 }

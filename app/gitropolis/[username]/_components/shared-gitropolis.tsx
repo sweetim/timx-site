@@ -3,11 +3,15 @@
 import { Building2, Check, Loader2, Share2, Sparkles } from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { match } from "ts-pattern"
 import { ContributionHeatmap } from "../../_components/contribution-heatmap"
 import { ContributionTown } from "../../_components/contribution-town"
-import type { YearContributions } from "../../_components/types"
+import type {
+  AllYearsCombineMode,
+  YearContributions,
+  YearSelection,
+} from "../../_components/types"
 import type { PublicGithubProfileData } from "../../_lib/public-github"
 import { fetchPublicGithubYearAction } from "../../_lib/public-github-actions"
 import { buildGitropolisShareUrl } from "../../_lib/share"
@@ -15,6 +19,7 @@ import type { TimeOfDayPreset } from "../../_lib/town-types"
 
 type SharedGitropolisProps = {
   initialData: PublicGithubProfileData
+  initialCombineMode?: AllYearsCombineMode
   initialTimeOfDay: TimeOfDayPreset
 }
 
@@ -22,6 +27,7 @@ type ViewMode = "town" | "heatmap"
 
 export function SharedGitropolis({
   initialData,
+  initialCombineMode = "archipelago",
   initialTimeOfDay,
 }: SharedGitropolisProps) {
   const [user] = useState(initialData.user)
@@ -31,24 +37,48 @@ export function SharedGitropolis({
   const [yearsByNumber, setYearsByNumber] = useState<
     Record<number, YearContributions>
   >(initialData.yearsByNumber)
-  const [selectedYear, setSelectedYear] = useState(
-    initialData.selectedYear.year,
+  const [selectedYear, setSelectedYear] = useState<YearSelection>(
+    initialData.selectedYearSelection,
   )
-  const [timeOfDay, setTimeOfDay] = useState<TimeOfDayPreset>(initialTimeOfDay)
+  const [combineMode, setCombineMode] =
+    useState<AllYearsCombineMode>(initialCombineMode)
   const [viewMode, setViewMode] = useState<ViewMode>("town")
-  const [loadingYear, setLoadingYear] = useState<number | null>(null)
+  const [loadingSelection, setLoadingSelection] =
+    useState<YearSelection | null>(null)
   const [yearError, setYearError] = useState<string | null>(null)
   const [shareCopied, setShareCopied] = useState(false)
   const shareResetTimeoutRef = useRef<number | null>(null)
 
-  const activeYearData = yearsByNumber[selectedYear] ?? initialData.selectedYear
+  const loadedYearsNewestFirst = useMemo(
+    () =>
+      Object.values(yearsByNumber).sort(
+        (first, second) => second.year - first.year,
+      ),
+    [yearsByNumber],
+  )
+
+  const activeYearData =
+    typeof selectedYear === "number"
+      ? (yearsByNumber[selectedYear] ?? initialData.selectedYear)
+      : initialData.selectedYear
+
+  const heatmapYears = useMemo(() => {
+    if (selectedYear === "all") return loadedYearsNewestFirst
+    return [activeYearData]
+  }, [activeYearData, loadedYearsNewestFirst, selectedYear])
+
+  const heatmapTotalContributions = useMemo(
+    () =>
+      heatmapYears.reduce((sum, entry) => sum + entry.totalContributions, 0),
+    [heatmapYears],
+  )
 
   useEffect(() => {
     const shareUrl = buildGitropolisShareUrl({
       origin: window.location.origin,
       username: user.login,
       year: selectedYear,
-      timeOfDay,
+      combineMode,
     })
     const parsedUrl = new URL(shareUrl)
     window.history.replaceState(
@@ -56,7 +86,7 @@ export function SharedGitropolis({
       "",
       `${parsedUrl.pathname}${parsedUrl.search}`,
     )
-  }, [selectedYear, timeOfDay, user.login])
+  }, [combineMode, selectedYear, user.login])
 
   useEffect(() => {
     return () => {
@@ -66,16 +96,24 @@ export function SharedGitropolis({
     }
   }, [])
 
-  const handleSelectYear = async (year: number) => {
+  const handleSelectYear = async (selection: YearSelection) => {
     setYearError(null)
-    if (yearsByNumber[year]) {
-      setSelectedYear(year)
+    if (selection === "all") {
+      const hasAllYears = availableYears.every((year) =>
+        Boolean(yearsByNumber[year]),
+      )
+      if (hasAllYears) {
+        setSelectedYear("all")
+        return
+      }
+    } else if (yearsByNumber[selection]) {
+      setSelectedYear(selection)
       return
     }
 
-    setLoadingYear(year)
-    const result = await fetchPublicGithubYearAction(user.login, year)
-    setLoadingYear(null)
+    setLoadingSelection(selection)
+    const result = await fetchPublicGithubYearAction(user.login, selection)
+    setLoadingSelection(null)
 
     match(result)
       .with({ status: "ok" }, ({ data }) => {
@@ -84,7 +122,11 @@ export function SharedGitropolis({
           ...data.yearsByNumber,
         }))
         setAvailableYears(data.availableYears)
-        setSelectedYear(data.selectedYear.year)
+        setSelectedYear(
+          selection === "all"
+            ? data.selectedYearSelection
+            : data.selectedYear.year,
+        )
       })
       .with({ status: "error" }, ({ message }) => {
         setYearError(message)
@@ -103,7 +145,7 @@ export function SharedGitropolis({
       origin: window.location.origin,
       username: user.login,
       year: selectedYear,
-      timeOfDay,
+      combineMode,
     })
     let copied = false
     try {
@@ -141,18 +183,24 @@ export function SharedGitropolis({
     }
   }
 
+  const loadingLabel = match(loadingSelection)
+    .with("all", () => "Loading all years…")
+    .with(null, () => "")
+    .otherwise((year) => `Loading ${year}…`)
+
   return (
     <div className="relative h-dvh w-full overflow-hidden bg-[#a8d6f5] text-[#122033]">
       {match(viewMode)
         .with("town", () => (
           <>
             <ContributionTown
-              yearContributions={activeYearData}
+              yearsContributions={loadedYearsNewestFirst}
               availableYears={availableYears}
               selectedYear={selectedYear}
               onSelectYear={handleSelectYear}
-              initialTimeOfDay={timeOfDay}
-              onTimeOfDayChange={setTimeOfDay}
+              combineMode={combineMode}
+              onSelectCombineMode={setCombineMode}
+              initialTimeOfDay={initialTimeOfDay}
               shareUsername={user.login}
               user={user}
               onSwitchToHeatmap={() => setViewMode("heatmap")}
@@ -170,11 +218,11 @@ export function SharedGitropolis({
               }
             />
 
-            {loadingYear !== null ? (
+            {loadingSelection !== null ? (
               <div className="pointer-events-none absolute top-18 left-1/2 z-30 -translate-x-1/2">
                 <div className="flex items-center gap-2 rounded-full border border-[#122033]/12 bg-[#fffaf2]/88 px-4 py-1.5 text-xs font-semibold text-[#122033] shadow-md backdrop-blur-md">
                   <Loader2 className="size-3.5 animate-spin text-[#d94b2b]" />
-                  Loading {loadingYear}…
+                  {loadingLabel}
                 </div>
               </div>
             ) : null}
@@ -206,8 +254,14 @@ export function SharedGitropolis({
                     </p>
                     <p className="text-xs text-dev-text-secondary">
                       @{user.login} ·{" "}
-                      {activeYearData.totalContributions.toLocaleString()}{" "}
-                      contributions in {activeYearData.year}
+                      {heatmapTotalContributions.toLocaleString()} contribution
+                      {heatmapTotalContributions === 1 ? "" : "s"}{" "}
+                      {match(selectedYear)
+                        .with(
+                          "all",
+                          () => `across ${heatmapYears.length} years`,
+                        )
+                        .otherwise((year) => `in ${year}`)}
                     </p>
                   </div>
                 </div>
@@ -215,12 +269,19 @@ export function SharedGitropolis({
                 <div className="flex flex-wrap items-center gap-2">
                   <select
                     aria-label="Select contribution year"
-                    value={selectedYear}
+                    value={String(selectedYear)}
                     onChange={(event) =>
-                      handleSelectYear(Number(event.target.value))
+                      handleSelectYear(
+                        event.target.value === "all"
+                          ? "all"
+                          : Number(event.target.value),
+                      )
                     }
                     className="cursor-pointer rounded-md border border-dev-border bg-dev-surface px-2.5 py-2 text-xs font-semibold text-dev-text outline-none focus-visible:ring-2 focus-visible:ring-dev-accent-blue"
                   >
+                    {availableYears.length > 1 ? (
+                      <option value="all">All years</option>
+                    ) : null}
                     {availableYears.map((year) => (
                       <option
                         key={year}
@@ -268,15 +329,39 @@ export function SharedGitropolis({
                 </div>
               </div>
 
-              {loadingYear !== null ? (
+              {loadingSelection !== null ? (
                 <div className="mb-4 flex items-center gap-2 text-xs text-dev-text-secondary">
                   <Loader2 className="size-3.5 animate-spin" />
-                  Loading {loadingYear}…
+                  {loadingLabel}
                 </div>
               ) : null}
 
-              <div className="rounded-lg border border-dev-border bg-dev-surface p-4 sm:p-6">
-                <ContributionHeatmap weeks={activeYearData.weeks} />
+              {yearError ? (
+                <div className="mb-4 rounded-md border border-dev-accent-red/40 bg-dev-accent-red/10 px-3 py-2 text-xs text-dev-text">
+                  {yearError}
+                </div>
+              ) : null}
+
+              <div className="space-y-6">
+                {heatmapYears.map((yearEntry) => (
+                  <div key={yearEntry.year}>
+                    {selectedYear === "all" ? (
+                      <div className="mb-2 flex items-baseline gap-2">
+                        <h2 className="text-sm font-semibold text-dev-text">
+                          {yearEntry.year}
+                        </h2>
+                        <span className="text-xs text-dev-text-secondary">
+                          {yearEntry.totalContributions.toLocaleString()}{" "}
+                          contribution
+                          {yearEntry.totalContributions === 1 ? "" : "s"}
+                        </span>
+                      </div>
+                    ) : null}
+                    <div className="rounded-lg border border-dev-border bg-dev-surface p-4 sm:p-6">
+                      <ContributionHeatmap weeks={yearEntry.weeks} />
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           </div>

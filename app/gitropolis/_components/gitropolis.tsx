@@ -13,13 +13,12 @@ import {
 import Image from "next/image"
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import { match } from "ts-pattern"
-import { createDemoYearContributions } from "../_lib/demo-contributions"
+import { createDemoMultiYearContributions } from "../_lib/demo-contributions"
 import { type GithubDataResult, getGithubData } from "../_lib/github"
 import { buildGitropolisShareUrl } from "../_lib/share"
-import type { TimeOfDayPreset } from "../_lib/town-types"
 import { ContributionHeatmap } from "./contribution-heatmap"
 import { ContributionTown } from "./contribution-town"
-import type { GithubData } from "./types"
+import type { AllYearsCombineMode, GithubData, YearSelection } from "./types"
 
 type Phase =
   | { phase: "loading" }
@@ -69,9 +68,12 @@ export default function Gitropolis({
   const [phase, setPhase] = useState<Phase>({ phase: "loading" })
   const [demoCardDismissed, setDemoCardDismissed] = useState(false)
   const [viewMode, setViewMode] = useState<ViewMode>("town")
-  const [selectedYear, setSelectedYear] = useState<number | null>(null)
-  const [activeTimeOfDay, setActiveTimeOfDay] =
-    useState<TimeOfDayPreset>("morning")
+  const [selectedYear, setSelectedYear] = useState<YearSelection | null>(null)
+  const [combineMode, setCombineMode] =
+    useState<AllYearsCombineMode>("archipelago")
+  const [demoSelectedYear, setDemoSelectedYear] = useState<YearSelection>("all")
+  const [demoCombineMode, setDemoCombineMode] =
+    useState<AllYearsCombineMode>("archipelago")
   const [heatmapShareCopied, setHeatmapShareCopied] = useState(false)
   const shareResetTimeoutRef = useRef<number | null>(null)
 
@@ -83,9 +85,13 @@ export default function Gitropolis({
     }
   }, [])
 
-  const demoYearContributions = useMemo(
-    () => createDemoYearContributions(2026),
+  const demoYearsContributions = useMemo(
+    () => [...createDemoMultiYearContributions(2026)].sort((a, b) => b.year - a.year),
     [],
+  )
+  const demoAvailableYears = useMemo(
+    () => demoYearsContributions.map((entry) => entry.year),
+    [demoYearsContributions],
   )
 
   useEffect(() => {
@@ -106,11 +112,11 @@ export default function Gitropolis({
           setPhase({ phase: "unauthenticated", error: initialError }),
         )
         .with({ status: "ok" }, ({ data }) => {
-          const newestYear = data.years.reduce(
-            (latest, entry) => Math.max(latest, entry.year),
-            data.years[0]?.year ?? new Date().getUTCFullYear(),
-          )
-          setSelectedYear(newestYear)
+          const initialSelection: YearSelection =
+            data.years.length > 1
+              ? "all"
+              : (data.years[0]?.year ?? new Date().getUTCFullYear())
+          setSelectedYear(initialSelection)
           setPhase({ phase: "ready", data })
         })
         .with({ status: "error" }, ({ message }) =>
@@ -128,12 +134,15 @@ export default function Gitropolis({
     window.location.assign(DESTINATION)
   }
 
-  const handleCopyShareLink = async (username: string, year: number) => {
+  const handleCopyShareLink = async (
+    username: string,
+    yearSelection: YearSelection,
+  ) => {
     const shareUrl = buildGitropolisShareUrl({
       origin: window.location.origin,
       username,
-      year,
-      timeOfDay: activeTimeOfDay,
+      year: yearSelection,
+      combineMode,
     })
     let copied = false
     try {
@@ -185,7 +194,12 @@ export default function Gitropolis({
         .with({ phase: "unauthenticated" }, ({ error }) => (
           <div className="relative h-full w-full">
             <ContributionTown
-              yearContributions={demoYearContributions}
+              yearsContributions={demoYearsContributions}
+              availableYears={demoAvailableYears}
+              selectedYear={demoSelectedYear}
+              onSelectYear={setDemoSelectedYear}
+              combineMode={demoCombineMode}
+              onSelectCombineMode={setDemoCombineMode}
               isDemoMode
               hideChrome={!demoCardDismissed}
               headerRightSlot={
@@ -236,7 +250,7 @@ export default function Gitropolis({
         .with({ phase: "error" }, ({ message }) => (
           <div className="relative flex h-full w-full items-center justify-center p-6">
             <ContributionTown
-              yearContributions={demoYearContributions}
+              yearsContributions={demoYearsContributions}
               isDemoMode
               hideChrome
             />
@@ -254,15 +268,15 @@ export default function Gitropolis({
         .with({ phase: "ready" }, ({ data }) => {
           const yearsByNewest = [...data.years].sort((a, b) => b.year - a.year)
           const availableYears = yearsByNewest.map((entry) => entry.year)
-          const activeYear =
-            yearsByNewest.find((entry) => entry.year === selectedYear)
-            ?? yearsByNewest[0]
+          const resolvedSelection: YearSelection =
+            selectedYear
+            ?? (yearsByNewest.length > 1 ? "all" : (yearsByNewest[0]?.year ?? 0))
           const total = data.years.reduce(
             (sum, year) => sum + year.totalContributions,
             0,
           )
 
-          if (!activeYear) {
+          if (yearsByNewest.length === 0) {
             return (
               <div className="flex h-full items-center justify-center bg-[#a8d6f5] text-sm font-semibold text-[#122033]">
                 No contribution history found for @{data.user.login}.
@@ -273,12 +287,12 @@ export default function Gitropolis({
           return match(viewMode)
             .with("town", () => (
               <ContributionTown
-                yearContributions={activeYear}
+                yearsContributions={yearsByNewest}
                 availableYears={availableYears}
-                selectedYear={activeYear.year}
-                onSelectYear={(year) => setSelectedYear(year)}
-                initialTimeOfDay={activeTimeOfDay}
-                onTimeOfDayChange={setActiveTimeOfDay}
+                selectedYear={resolvedSelection}
+                onSelectYear={(selection) => setSelectedYear(selection)}
+                combineMode={combineMode}
+                onSelectCombineMode={setCombineMode}
                 shareUsername={data.user.login}
                 user={data.user}
                 onSwitchToHeatmap={() => setViewMode("heatmap")}
@@ -311,7 +325,7 @@ export default function Gitropolis({
                       <button
                         type="button"
                         onClick={() =>
-                          handleCopyShareLink(data.user.login, activeYear.year)
+                          handleCopyShareLink(data.user.login, resolvedSelection)
                         }
                         className="flex cursor-pointer items-center gap-2 rounded-md bg-dev-button px-3 py-2 text-sm font-medium text-dev-text transition-colors hover:bg-dev-button-hover"
                       >

@@ -79,11 +79,14 @@ The rule: every implementation change must include a corresponding doc change. D
 - New UI components should ship with stories.
 - Existing components with changed behavior or states should have their stories updated to match.
 
-## 7. Pull Request Asset Branches
+## 7. Git Workflow & Pull Requests
 
-**Prevent Vercel preview deployments on orphan `pr-assets/*` branches.**
+**Isolate every change in a fresh worktree from `main` and ship it via a pull request.**
 
-- When creating or updating an orphan `pr-assets/*` branch for pull request screenshots or GIFs, include a root `vercel.json` containing `{"git":{"deploymentEnabled":false}}` in the branch commit so Vercel skips creating a deployment altogether (Vercel reads `vercel.json` from the pushed branch, not `main`).
+- Before starting any change, fetch the latest `origin/main` and create a new `git worktree` (e.g., `../timx-site-<short-name>`) on a new branch based on `origin/main`.
+- Open a pull request against `main` for every change (do not commit directly to `main`).
+- Include **screenshots** in the PR description for any UI change, and **GIFs** for any animation or motion change.
+- Host PR screenshots and GIFs on an orphan `pr-assets/<branch-name>` branch, and include a root `vercel.json` containing `{"git":{"deploymentEnabled":false}}` in the branch commit so Vercel skips creating a preview deployment (Vercel reads `vercel.json` from the pushed branch, not `main`).
 
 # Coding Rules
 

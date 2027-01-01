@@ -1,15 +1,20 @@
 import { ImageResponse } from "next/og"
 import type { NextRequest } from "next/server"
 import { match } from "ts-pattern"
-import { createDemoYearContributions } from "@/app/gitropolis/_lib/demo-contributions"
+import {
+  createDemoMultiYearContributions,
+  createDemoYearContributions,
+} from "@/app/gitropolis/_lib/demo-contributions"
 import { fetchPublicGithubContributions } from "@/app/gitropolis/_lib/public-github"
 import {
+  formatCombineModeLabel,
   formatTimeOfDayLabel,
   isValidGithubUsername,
-  parseShareYear,
+  parseCombineMode,
+  parseShareYearSelection,
   parseTimeOfDayPreset,
 } from "@/app/gitropolis/_lib/share"
-import { buildTownModel } from "@/app/gitropolis/_lib/town-grammar"
+import { buildTownModelForSelection } from "@/app/gitropolis/_lib/town-grammar"
 import { buildTownOpenGraphScene } from "@/app/gitropolis/_lib/town-og-svg"
 import type { TimeOfDayPreset } from "@/app/gitropolis/_lib/town-types"
 
@@ -103,8 +108,14 @@ export async function GET(request: NextRequest) {
   const searchParameters = request.nextUrl.searchParams
   const rawUsername = searchParameters.get("username")?.trim() ?? ""
   const currentYear = new Date().getUTCFullYear()
-  const year =
-    parseShareYear(searchParameters.get("year"), currentYear) ?? currentYear
+  const requestedSelection = parseShareYearSelection(
+    searchParameters.get("year"),
+  )
+  const combineMode = parseCombineMode(
+    searchParameters.get("mode"),
+    "archipelago",
+  )
+  const hasExplicitTime = Boolean(searchParameters.get("time"))
   const timeOfDay = parseTimeOfDayPreset(
     searchParameters.get("time"),
     "morning",
@@ -116,12 +127,20 @@ export async function GET(request: NextRequest) {
   let handleLabel = "Explore your commits in 3D"
   let footerPath = "timx.co/gitropolis"
   let avatarDataUrl: string | null = null
-  let yearContributions = createDemoYearContributions(year)
+  let resolvedSelection = requestedSelection ?? "all"
+  let yearsContributions =
+    typeof requestedSelection === "number"
+      ? [createDemoYearContributions(requestedSelection)]
+      : createDemoMultiYearContributions(currentYear)
 
   if (hasValidUsername) {
-    const result = await fetchPublicGithubContributions(rawUsername, year)
+    const result = await fetchPublicGithubContributions(
+      rawUsername,
+      requestedSelection,
+    )
     if (result.status === "ok") {
-      yearContributions = result.data.selectedYear
+      yearsContributions = Object.values(result.data.yearsByNumber)
+      resolvedSelection = result.data.selectedYearSelection
       displayName = result.data.user.name ?? `@${result.data.user.login}`
       handleLabel = result.data.user.name
         ? `@${result.data.user.login}`
@@ -135,7 +154,17 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  const townModel = buildTownModel(yearContributions)
+  const townModel = buildTownModelForSelection(
+    yearsContributions,
+    resolvedSelection,
+    combineMode,
+  )
+  const isCombinedMultiYear =
+    townModel.yearSelection === "all" && townModel.years.length > 1
+  const yearRangeLabel =
+    townModel.years.length > 1
+      ? `${townModel.years[0]}–${townModel.years[townModel.years.length - 1]}`
+      : String(townModel.years[0] ?? currentYear)
   const scene = buildTownOpenGraphScene(
     townModel,
     timeOfDay,
@@ -144,6 +173,23 @@ export async function GET(request: NextRequest) {
   )
   const theme = getCardTheme(timeOfDay)
   const timeOfDayLabel = formatTimeOfDayLabel(timeOfDay)
+  const badgeSegments = [yearRangeLabel]
+  if (isCombinedMultiYear) {
+    badgeSegments.push(formatCombineModeLabel(combineMode))
+  }
+  if (hasExplicitTime) {
+    badgeSegments.push(timeOfDayLabel)
+  }
+  const badgeText = badgeSegments.join(" · ")
+  const contributionSubtitle = isCombinedMultiYear
+    ? `contribution${scene.statistics.totalContributions === 1 ? "" : "s"} across ${townModel.years.length} years`
+    : `contribution${scene.statistics.totalContributions === 1 ? "" : "s"} in ${yearRangeLabel}`
+  const isArchipelagoStats =
+    isCombinedMultiYear && combineMode === "archipelago"
+  const primaryStatValue = isArchipelagoStats
+    ? scene.statistics.islandCount
+    : scene.statistics.activeDays.toLocaleString()
+  const primaryStatLabel = isArchipelagoStats ? "Year islands" : "Active days"
   const initialCharacter = (
     hasValidUsername ? rawUsername[0] : "G"
   ).toUpperCase()
@@ -216,7 +262,7 @@ export async function GET(request: NextRequest) {
                 fontWeight: 600,
               }}
             >
-              {yearContributions.year} · {timeOfDayLabel}
+              {badgeText}
             </div>
           </div>
 
@@ -320,8 +366,7 @@ export async function GET(request: NextRequest) {
                 marginTop: "10px",
               }}
             >
-              contribution{scene.statistics.totalContributions === 1 ? "" : "s"}{" "}
-              in {yearContributions.year}
+              {contributionSubtitle}
             </div>
           </div>
 
@@ -352,7 +397,7 @@ export async function GET(request: NextRequest) {
                   fontWeight: 800,
                 }}
               >
-                {scene.statistics.activeDays}
+                {primaryStatValue}
               </div>
               <div
                 style={{
@@ -363,7 +408,7 @@ export async function GET(request: NextRequest) {
                   marginTop: "2px",
                 }}
               >
-                Active days
+                {primaryStatLabel}
               </div>
             </div>
 

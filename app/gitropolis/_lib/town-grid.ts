@@ -59,6 +59,16 @@ function computeCentroid(vertices: Point2D[], indices: number[]): Point2D {
   return { x: sumX / divisor, z: sumZ / divisor }
 }
 
+export function computeHexRingCountForCells(
+  targetCellCount: number,
+  minimumRings = 4,
+  maximumRings = 26,
+): number {
+  const requiredGridCells = Math.ceil(targetCellCount * 1.24)
+  const estimatedRings = Math.ceil(Math.sqrt(requiredGridCells / 12.2))
+  return Math.min(maximumRings, Math.max(minimumRings, estimatedRings))
+}
+
 /**
  * Generates an organic irregular relaxed quad mesh inspired by Townscaper:
  * 1. Hexagonal equilateral triangle disc
@@ -66,7 +76,10 @@ function computeCentroid(vertices: Point2D[], indices: number[]): Point2D {
  * 3. Midpoint + centroid subdivision (every face becomes strictly convex quad)
  * 4. Squarifying Laplacian relaxation so quads stay plump and gracefully curved
  */
-export function generateTownGrid(seed: number): TownGrid {
+export function generateTownGrid(
+  seed: number,
+  hexRingCount = HEX_RING_COUNT,
+): TownGrid {
   const random = createSeededRandom(seed)
   const vertices: Point2D[] = []
   const vertexByAxialKey = new Map<string, number>()
@@ -84,10 +97,10 @@ export function generateTownGrid(seed: number): TownGrid {
     let x = HEX_SPACING * (axialQ + axialR * 0.5)
     let z = HEX_SPACING * (axialR * (Math.sqrt(3) * 0.5))
 
-    if (ringDistance > 0 && ringDistance < HEX_RING_COUNT) {
+    if (ringDistance > 0 && ringDistance < hexRingCount) {
       x += (random() - 0.5) * HEX_SPACING * 0.14
       z += (random() - 0.5) * HEX_SPACING * 0.14
-    } else if (ringDistance === HEX_RING_COUNT) {
+    } else if (ringDistance === hexRingCount) {
       const radialLength = Math.hypot(x, z)
       if (radialLength > 0.001) {
         const radialScale = 1 + (random() - 0.5) * 0.12
@@ -102,9 +115,9 @@ export function generateTownGrid(seed: number): TownGrid {
     return vertexIndex
   }
 
-  for (let axialQ = -HEX_RING_COUNT; axialQ <= HEX_RING_COUNT; axialQ++) {
-    const minR = Math.max(-HEX_RING_COUNT, -axialQ - HEX_RING_COUNT)
-    const maxR = Math.min(HEX_RING_COUNT, -axialQ + HEX_RING_COUNT)
+  for (let axialQ = -hexRingCount; axialQ <= hexRingCount; axialQ++) {
+    const minR = Math.max(-hexRingCount, -axialQ - hexRingCount)
+    const maxR = Math.min(hexRingCount, -axialQ + hexRingCount)
     for (let axialR = minR; axialR <= maxR; axialR++) {
       getOrCreateHexVertex(axialQ, axialR)
     }
@@ -126,8 +139,8 @@ export function generateTownGrid(seed: number): TownGrid {
     triangles.push([oriented[0], oriented[1], oriented[2]])
   }
 
-  for (let axialQ = -HEX_RING_COUNT; axialQ <= HEX_RING_COUNT; axialQ++) {
-    for (let axialR = -HEX_RING_COUNT; axialR <= HEX_RING_COUNT; axialR++) {
+  for (let axialQ = -hexRingCount; axialQ <= hexRingCount; axialQ++) {
+    for (let axialR = -hexRingCount; axialR <= hexRingCount; axialR++) {
       tryAddTriangle(
         `${axialQ}_${axialR}`,
         `${axialQ + 1}_${axialR}`,
@@ -288,7 +301,9 @@ export function generateTownGrid(seed: number): TownGrid {
   const accumulateCount = new Uint16Array(vertices.length)
   const idealRadius = TARGET_QUAD_EDGE_LENGTH * Math.SQRT1_2
 
-  for (let iteration = 0; iteration < RELAXATION_ITERATIONS; iteration++) {
+  const relaxationIterations =
+    hexRingCount > 14 ? 14 : RELAXATION_ITERATIONS
+  for (let iteration = 0; iteration < relaxationIterations; iteration++) {
     accumulateX.fill(0)
     accumulateZ.fill(0)
     accumulateCount.fill(0)
@@ -405,12 +420,15 @@ export function generateTownGrid(seed: number): TownGrid {
 export function selectChronologicalIslandCells(
   grid: TownGrid,
   dayCount: number,
+  options?: { bandWidth?: number; lobePhaseOffset?: number },
 ): QuadCell[] {
+  const bandWidth = options?.bandWidth ?? 1.65
+  const lobePhaseOffset = options?.lobePhaseOffset ?? 0
   const scored = grid.cells.map((cell) => {
     const coastalFactor =
       1
-      + 0.14 * Math.sin(3 * cell.angleFromCenter + 0.6)
-      + 0.08 * Math.cos(5 * cell.angleFromCenter - 0.4)
+      + 0.14 * Math.sin(3 * cell.angleFromCenter + 0.6 + lobePhaseOffset)
+      + 0.08 * Math.cos(5 * cell.angleFromCenter - 0.4 - lobePhaseOffset * 0.7)
     return {
       cell,
       coastalRadius: cell.radiusFromCenter * coastalFactor,
@@ -422,7 +440,6 @@ export function selectChronologicalIslandCells(
     .slice(0, Math.min(dayCount, scored.length))
     .map((entry) => entry.cell)
 
-  const bandWidth = 1.65
   const banded = selected.map((cell) => {
     const bandIndex = Math.floor(cell.radiusFromCenter / bandWidth)
     return { cell, bandIndex }

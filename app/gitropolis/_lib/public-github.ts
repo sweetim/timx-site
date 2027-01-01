@@ -4,15 +4,18 @@ import type {
   ContributionWeek,
   GithubUser,
   YearContributions,
+  YearSelection,
 } from "../_components/types"
 import { isValidGithubUsername, MINIMUM_GITHUB_YEAR } from "./share"
 
 const GITHUB_GRAPHQL_ENDPOINT = "https://api.github.com/graphql"
 const FALLBACK_COUNTS_BY_LEVEL = [0, 2, 6, 12, 20] as const
+const PUBLIC_SCRAPE_BATCH_SIZE = 5
 
 export type PublicGithubProfileData = {
   user: GithubUser
   selectedYear: YearContributions
+  selectedYearSelection: YearSelection
   availableYears: number[]
   yearsByNumber: Record<number, YearContributions>
 }
@@ -79,7 +82,7 @@ function buildGraphqlYearFields(years: number[]): string {
 
 async function fetchViaGraphql(
   username: string,
-  targetYear: number,
+  requestedSelection: YearSelection,
   token: string,
 ): Promise<PublicGithubDataResult | null> {
   const headers = {
@@ -163,9 +166,17 @@ async function fetchViaGraphql(
       return null
     }
 
-    const resolvedYear = yearsByNumber[targetYear]
-      ? targetYear
-      : populatedYears[0]
+    const selectedYearSelection: YearSelection =
+      typeof requestedSelection === "number"
+      && yearsByNumber[requestedSelection]
+        ? requestedSelection
+        : populatedYears.length > 1
+          ? "all"
+          : populatedYears[0]
+    const resolvedYear =
+      typeof selectedYearSelection === "number"
+        ? selectedYearSelection
+        : populatedYears[0]
     const selectedYear = yearsByNumber[resolvedYear]
 
     return {
@@ -177,6 +188,7 @@ async function fetchViaGraphql(
           avatarUrl: profile.avatarUrl,
         },
         selectedYear,
+        selectedYearSelection,
         availableYears: populatedYears,
         yearsByNumber,
       },
@@ -264,10 +276,19 @@ function extractAvailableYearsFromMarkup(
   return Array.from(yearsSet).sort((first, second) => second - first)
 }
 
-async function fetchViaPublicContributionsMarkup(
+type SingleYearMarkupResult =
+  | {
+      status: "ok"
+      yearContributions: YearContributions
+      availableYears: number[]
+    }
+  | { status: "not-found" }
+  | { status: "error"; message: string }
+
+async function fetchSinglePublicYearMarkup(
   username: string,
   targetYear: number,
-): Promise<PublicGithubDataResult> {
+): Promise<SingleYearMarkupResult> {
   const encodedUsername = encodeURIComponent(username)
   const contributionsUrl = `https://github.com/users/${encodedUsername}/contributions?from=${targetYear}-01-01&to=${targetYear}-12-31`
 
@@ -278,7 +299,7 @@ async function fetchViaPublicContributionsMarkup(
         Accept: "text/html",
       },
       next: { revalidate: 3600 },
-      signal: AbortSignal.timeout(12_000),
+      signal: AbortSignal.timeout(10_000),
     })
 
     if (response.status === 404) {
@@ -369,24 +390,15 @@ async function fetchViaPublicContributionsMarkup(
       targetYear,
       currentYear,
     )
-    const selectedYear: YearContributions = {
-      year: targetYear,
-      totalContributions,
-      weeks,
-    }
 
     return {
       status: "ok",
-      data: {
-        user: {
-          login: username,
-          name: null,
-          avatarUrl: `https://github.com/${encodedUsername}.png?size=160`,
-        },
-        selectedYear,
-        availableYears,
-        yearsByNumber: { [targetYear]: selectedYear },
+      yearContributions: {
+        year: targetYear,
+        totalContributions,
+        weeks,
       },
+      availableYears,
     }
   } catch (error) {
     const message =
@@ -397,9 +409,71 @@ async function fetchViaPublicContributionsMarkup(
   }
 }
 
+async function fetchViaPublicContributionsMarkup(
+  username: string,
+  requestedSelection: YearSelection,
+): Promise<PublicGithubDataResult> {
+  const encodedUsername = encodeURIComponent(username)
+  const currentYear = new Date().getUTCFullYear()
+  const initialYear =
+    typeof requestedSelection === "number" ? requestedSelection : currentYear
+
+  const initialResult = await fetchSinglePublicYearMarkup(username, initialYear)
+  if (initialResult.status !== "ok") {
+    return initialResult
+  }
+
+  const yearsByNumber: Record<number, YearContributions> = {
+    [initialYear]: initialResult.yearContributions,
+  }
+  const availableYears = initialResult.availableYears
+
+  if (requestedSelection === "all" && availableYears.length > 1) {
+    const remainingYears = availableYears.filter((year) => year !== initialYear)
+    for (
+      let batchStart = 0;
+      batchStart < remainingYears.length;
+      batchStart += PUBLIC_SCRAPE_BATCH_SIZE
+    ) {
+      const batch = remainingYears.slice(
+        batchStart,
+        batchStart + PUBLIC_SCRAPE_BATCH_SIZE,
+      )
+      const batchResults = await Promise.all(
+        batch.map((year) => fetchSinglePublicYearMarkup(username, year)),
+      )
+      for (let index = 0; index < batch.length; index++) {
+        const result = batchResults[index]
+        if (result.status === "ok") {
+          yearsByNumber[batch[index]] = result.yearContributions
+        }
+      }
+    }
+  }
+
+  const loadedYearsCount = Object.keys(yearsByNumber).length
+  const selectedYearSelection: YearSelection =
+    requestedSelection === "all" && loadedYearsCount > 1 ? "all" : initialYear
+
+  return {
+    status: "ok",
+    data: {
+      user: {
+        login: username,
+        name: null,
+        avatarUrl: `https://github.com/${encodedUsername}.png?size=160`,
+      },
+      selectedYear: initialResult.yearContributions,
+      selectedYearSelection,
+      availableYears,
+      yearsByNumber,
+    },
+  }
+}
+
 export async function fetchPublicGithubContributions(
   username: string,
-  requestedYear?: number | null,
+  requestedYearSelection?: YearSelection | null,
 ): Promise<PublicGithubDataResult> {
   const trimmedUsername = username.trim()
   if (!isValidGithubUsername(trimmedUsername)) {
@@ -407,19 +481,20 @@ export async function fetchPublicGithubContributions(
   }
 
   const currentYear = new Date().getUTCFullYear()
-  const targetYear =
-    typeof requestedYear === "number"
-    && Number.isInteger(requestedYear)
-    && requestedYear >= MINIMUM_GITHUB_YEAR
-    && requestedYear <= currentYear
-      ? requestedYear
-      : currentYear
+  const resolvedSelection: YearSelection =
+    requestedYearSelection === "all" || requestedYearSelection == null
+      ? "all"
+      : Number.isInteger(requestedYearSelection)
+          && requestedYearSelection >= MINIMUM_GITHUB_YEAR
+          && requestedYearSelection <= currentYear
+        ? requestedYearSelection
+        : "all"
 
   const githubToken = process.env.GITHUB_TOKEN
   if (githubToken) {
     const graphqlResult = await fetchViaGraphql(
       trimmedUsername,
-      targetYear,
+      resolvedSelection,
       githubToken,
     )
     if (graphqlResult) {
@@ -427,7 +502,7 @@ export async function fetchPublicGithubContributions(
     }
   }
 
-  return fetchViaPublicContributionsMarkup(trimmedUsername, targetYear)
+  return fetchViaPublicContributionsMarkup(trimmedUsername, resolvedSelection)
 }
 
 export const getCachedPublicGithubContributions = cache(

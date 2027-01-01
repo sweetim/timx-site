@@ -52,10 +52,10 @@ export default function GitropolisPage() {
         url="https://timx.co/gitropolis"
         applicationCategory="DeveloperApplication"
         featureList={[
-          "Procedural organic quad coastal town built from GitHub contributions",
-          "Morning, Golden Hour, and Twilight lighting with glowing windows",
+          "Procedural organic quad coastal archipelago built from all years of GitHub contributions or individual years",
+          "Automatic Morning, Golden Hour, Twilight, and Dawn lighting cycle with glowing windows",
           "Animated build pop-in wave, shoreline foam rings, seagulls, smoke, and boats",
-          "Switch across years, toggle to classic contribution heatmaps, and export PNG snapshots",
+          "Switch between All years archipelago, individual years, classic contribution heatmaps, and PNG snapshots",
           "Read-only GitHub OAuth stored in a server-side httpOnly cookie",
         ]}
       />
@@ -63,10 +63,10 @@ export default function GitropolisPage() {
       <ToolSeoContent
         id="gitropolis-seo"
         heading="Interactive 3D GitHub Contribution Town"
-        description="Use Gitropolis to explore your GitHub contribution history as a cozy, sunlit 3D island inspired by Townscaper. Days become pastel houses, bell spires, walled garden courtyards, and stone canal bridges rising from pulsing shoreline foam, with Morning, Golden Hour, and Twilight lighting presets plus a classic yearly heatmap toggle."
+        description="Use Gitropolis to explore your GitHub contribution history as a cozy, sunlit 3D archipelago inspired by Townscaper. Each year grows its own weekly pastel mini-island—or inspect any single year day-by-day—rising from pulsing shoreline foam as lighting cycles automatically from Morning through Golden Hour, Twilight, and Dawn, alongside a classic heatmap toggle."
         features={[
-          "Explore an interactive demo island immediately or sign in with GitHub OAuth.",
-          "Switch across every year of your contribution history and toggle between 3D Town and Heatmap views.",
+          "Explore an interactive multi-year demo archipelago immediately or sign in with GitHub OAuth.",
+          "View all years combined as a coastal archipelago by default, switch to any single year, or toggle to Heatmap view.",
           "Keep your access token in a server-side httpOnly cookie, never exposed to browser JavaScript.",
         ]}
       />

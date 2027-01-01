@@ -1,5 +1,6 @@
 "use server"
 
+import type { YearSelection } from "../_components/types"
 import {
   fetchPublicGithubContributions,
   type PublicGithubDataResult,
@@ -7,7 +8,7 @@ import {
 
 export async function fetchPublicGithubYearAction(
   username: string,
-  year: number,
+  yearSelection: YearSelection,
 ): Promise<PublicGithubDataResult> {
-  return fetchPublicGithubContributions(username, year)
+  return fetchPublicGithubContributions(username, yearSelection)
 }
