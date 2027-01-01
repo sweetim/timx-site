@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite"
 import { BookOpen, Braces, Building2, Database, Images } from "lucide-react"
 
+import CinematicBackdrop from "./CinematicBackdrop"
 import Profile from "./Profile"
 
 const meta = {
@@ -86,11 +87,8 @@ const defaultArgs: Story["args"] = {
 export const Default: Story = {
   args: defaultArgs,
   render: (args) => (
-    <div className="relative isolate min-h-screen px-4 py-8 sm:px-6 sm:py-14">
-      <div
-        className="maker-profile-background pointer-events-none absolute inset-0 -z-10"
-        aria-hidden="true"
-      />
+    <div className="relative isolate min-h-screen">
+      <CinematicBackdrop position="absolute" />
       <Profile {...args} />
     </div>
   ),

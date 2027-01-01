@@ -13,6 +13,7 @@ import {
 import { Building2 } from "lucide-react"
 import type { Metadata } from "next"
 import Link from "next/link"
+import CinematicBackdrop from "@/app/_components/CinematicBackdrop"
 import { ItemListJsonLd, PersonJsonLd } from "@/app/_components/json-ld"
 import Profile, {
   type ProfileFeaturedLink,
@@ -171,15 +172,12 @@ export default function Home() {
         }))}
       />
       <div className="relative isolate flex min-h-full flex-col">
-        <div
-          className="maker-profile-background pointer-events-none fixed inset-0 -z-10"
-          aria-hidden="true"
-        />
-        <main className="flex flex-1 items-center justify-center px-4 py-8 sm:px-6 sm:py-14">
+        <CinematicBackdrop />
+        <main className="flex-1">
           <Profile {...profile} />
         </main>
         <div className="px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6">
-          <footer className="mx-auto flex w-full max-w-2xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/75 bg-white/75 px-5 py-3 text-xs font-medium text-slate-600 shadow-xs ring-1 ring-slate-900/5 backdrop-blur-md">
+          <footer className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/85 bg-white/75 px-6 py-3.5 text-xs font-medium text-slate-600 shadow-lg shadow-slate-900/5 ring-1 ring-slate-900/5 backdrop-blur-xl">
             <nav
               aria-label="Footer links"
               className="flex flex-wrap items-center gap-4"
