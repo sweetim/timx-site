@@ -306,7 +306,7 @@ const Profile: FC<ProfileProps> = ({
                   src={imageUrl}
                   width={500}
                   height={333}
-                  alt="Tim — developer portrait"
+                  alt="Illustrated autonomous delivery robots and studio characters"
                   preload
                   className="relative z-10 h-auto max-h-[30dvh] w-64 object-contain drop-shadow-[0_24px_28px_rgba(18,32,51,0.22)] sm:max-h-[34dvh] sm:w-96 md:w-112 lg:max-h-[37dvh] lg:w-128"
                 />
@@ -379,7 +379,7 @@ const Profile: FC<ProfileProps> = ({
           <div className="relative z-20 flex justify-center pb-2.5 sm:pb-4">
             <ScrollCue
               targetIdentifier="journey"
-              label="Follow the journey"
+              label="Scroll to explore"
             />
           </div>
         </header>
@@ -405,8 +405,8 @@ const Profile: FC<ProfileProps> = ({
                     Things I&apos;ve Built
                   </h2>
                   <p className="mt-3 max-w-xl text-pretty text-base leading-7 text-[#344a63]">
-                    A few of the practical, browser-based tools and projects I
-                    build to make development work faster.
+                    Interactive side projects and free browser tools I&apos;ve
+                    built for everyday development.
                   </p>
                 </div>
 
@@ -629,7 +629,7 @@ const Profile: FC<ProfileProps> = ({
                 Connect
               </h2>
               <p className="mt-2.5 max-w-xs text-pretty text-sm leading-6 text-[#344a63] sm:text-base">
-                Find code, experiments, and updates across the web.
+                Browse the code, check out side projects, or say hello.
               </p>
             </CinematicBandReveal>
 

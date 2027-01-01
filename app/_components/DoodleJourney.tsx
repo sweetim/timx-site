@@ -840,7 +840,7 @@ export default function DoodleJourney({
     ? "The Full Journey"
     : activeChapter?.title
   const displayedSummary = isFinaleCardVisible
-    ? "From university humanoid soccer robots to public-road delivery fleets and global enterprise GenAI frameworks."
+    ? "From university soccer robots to public-road delivery fleets, global GenAI platforms, and indie browser tools."
     : activeChapter?.summary
   const displayedHighlights = isFinaleCardVisible
     ? ["Robotics", "Cloud", "Enterprise GenAI"]
