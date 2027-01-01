@@ -1,4 +1,9 @@
-import type { ContributionDay, YearContributions } from "../_components/types"
+import { match } from "ts-pattern"
+import type {
+  ContributionDay,
+  YearContributions,
+  YearSelection,
+} from "../_components/types"
 import {
   createSeededRandom,
   generateTownGrid,
@@ -6,13 +11,18 @@ import {
 } from "./town-grid"
 import type {
   AlleyClothesline,
+  ArchipelagoIsland,
   CanalBridge,
   CellKind,
   ChimneyOutlet,
   CourtyardFeature,
   MooredBoat,
+  Point2D,
+  QuadCell,
   RoofStyle,
   TownCell,
+  TownCellPeriod,
+  TownGrid,
   TownModel,
   TownPaletteColor,
   WeathervaneAnchor,
@@ -20,6 +30,10 @@ import type {
 
 export const STORY_HEIGHT = 0.72
 export const DECK_TOP_Y = 0.52
+
+const ARCHIPELAGO_HEX_RING_COUNT = 3
+const ARCHIPELAGO_CHANNEL_GAP = 3.8
+const GOLDEN_ANGLE = 2.39996323
 
 const TOWN_PALETTE: TownPaletteColor[] = [
   {
@@ -87,6 +101,17 @@ const MONTH_DISTRICT_PALETTES: [number, number][] = [
   [7, 4],
 ]
 
+const YEAR_ISLAND_PALETTES: [number, number][] = [
+  [0, 2],
+  [4, 6],
+  [3, 1],
+  [5, 7],
+  [1, 6],
+  [4, 3],
+  [0, 5],
+  [2, 7],
+]
+
 const BOAT_COLORS: { hullHex: string; stripeHex: string }[] = [
   { hullHex: "#f2e8d4", stripeHex: "#c7593e" },
   { hullHex: "#7ca5ba", stripeHex: "#f6efe2" },
@@ -94,13 +119,17 @@ const BOAT_COLORS: { hullHex: string; stripeHex: string }[] = [
   { hullHex: "#8ab39e", stripeHex: "#f4ebda" },
 ]
 
+type WeeklyAggregation = {
+  year: number
+  startDate: string
+  endDate: string
+  contributionCount: number
+  activeDayCount: number
+  intensityLevel: number
+}
+
 function computeEdgeLength(
-  corners: [
-    { x: number; z: number },
-    { x: number; z: number },
-    { x: number; z: number },
-    { x: number; z: number },
-  ],
+  corners: [Point2D, Point2D, Point2D, Point2D],
   edgeIndex: number,
 ): number {
   const start = corners[edgeIndex]
@@ -109,21 +138,22 @@ function computeEdgeLength(
 }
 
 function resolveStoryCount(
-  day: ContributionDay,
+  contributionCount: number,
+  intensityLevel: number,
   maximumContribution: number,
   random: () => number,
 ): number {
-  if (day.contributionCount <= 0 || day.intensityLevel <= 0) return 0
+  if (contributionCount <= 0 || intensityLevel <= 0) return 0
   const normalized =
-    maximumContribution > 0 ? day.contributionCount / maximumContribution : 0
+    maximumContribution > 0 ? contributionCount / maximumContribution : 0
 
-  if (day.intensityLevel === 1) {
+  if (intensityLevel === 1) {
     return normalized > 0.16 && random() > 0.58 ? 2 : 1
   }
-  if (day.intensityLevel === 2) {
+  if (intensityLevel === 2) {
     return 2
   }
-  if (day.intensityLevel === 3) {
+  if (intensityLevel === 3) {
     return normalized > 0.45 || random() > 0.5 ? 4 : 3
   }
   return normalized > 0.72 || random() > 0.42 ? 6 : 5
@@ -187,117 +217,11 @@ function estimatePeakY(storyCount: number, roofStyle: RoofStyle): number {
   return wallTopY + 0.25
 }
 
-export function buildTownModel(
-  yearContributions: YearContributions,
-): TownModel {
-  const gridSeed = 104729 + yearContributions.year * 7919
-  const grid = generateTownGrid(gridSeed)
-  const random = createSeededRandom(gridSeed * 3 + 17)
-
-  const orderedDays = yearContributions.weeks
-    .flatMap((week) => week.contributionDays)
-    .sort((first, second) => first.date.localeCompare(second.date))
-
-  const dayCount = orderedDays.length
-  const selectedQuads = selectChronologicalIslandCells(grid, dayCount)
-  const dayByCellIndex = new Map<number, ContributionDay>()
-  const chronologicalRankByCellIndex = new Map<number, number>()
-
-  for (let index = 0; index < selectedQuads.length; index++) {
-    const quad = selectedQuads[index]
-    const day = orderedDays[index]
-    if (day) {
-      dayByCellIndex.set(quad.cellIndex, day)
-      chronologicalRankByCellIndex.set(
-        quad.cellIndex,
-        index / Math.max(1, selectedQuads.length - 1),
-      )
-    }
-  }
-
-  let maximumContribution = 0
-  for (const day of orderedDays) {
-    if (day.contributionCount > maximumContribution) {
-      maximumContribution = day.contributionCount
-    }
-  }
-
-  const cells: TownCell[] = grid.cells.map((quad) => {
-    const cellSeed = Math.floor(random() * 1_000_000)
-    const cellRandom = createSeededRandom(cellSeed)
-    const day = dayByCellIndex.get(quad.cellIndex) ?? null
-    const storyCount = day
-      ? resolveStoryCount(day, maximumContribution, cellRandom)
-      : 0
-    const kind: CellKind = storyCount > 0 ? "building" : "water"
-
-    const monthIndex = day ? parseMonthIndex(day.date) : 0
-    const pair = MONTH_DISTRICT_PALETTES[monthIndex] ?? [0, 2]
-    const paletteRoll = cellRandom()
-    const paletteIndex =
-      paletteRoll < 0.5
-        ? pair[0]
-        : paletteRoll < 0.84
-          ? pair[1]
-          : Math.floor(cellRandom() * TOWN_PALETTE.length)
-    const palette = TOWN_PALETTE[paletteIndex] ?? TOWN_PALETTE[0]
-    const roofStyle = resolveRoofStyle(storyCount, cellRandom)
-
-    const edgeLengthZero = computeEdgeLength(quad.corners, 0)
-    const edgeLengthOne = computeEdgeLength(quad.corners, 1)
-    const roofAxis: 0 | 1 = edgeLengthZero >= edgeLengthOne ? 0 : 1
-
-    const chronologicalProgress =
-      chronologicalRankByCellIndex.get(quad.cellIndex) ?? 0
-    const radialNormalized = Math.min(
-      1,
-      quad.radiusFromCenter / grid.boundsRadius,
-    )
-    const revealOrder = Math.min(
-      1,
-      Math.max(
-        0,
-        radialNormalized * 0.52
-          + chronologicalProgress * 0.42
-          + cellRandom() * 0.06,
-      ),
-    )
-
-    return {
-      cellIndex: quad.cellIndex,
-      quad,
-      day,
-      kind,
-      storyCount,
-      roofStyle,
-      palette,
-      colorVariation: (cellRandom() - 0.5) * 0.08,
-      revealOrder,
-      exposedWaterEdges: [false, false, false, false],
-      matchingNeighborHeights: [false, false, false, false],
-      stepDownEdges: [false, false, false, false],
-      neighborStoryCounts: [0, 0, 0, 0],
-      hasChimney: false,
-      hasDormer: false,
-      hasAwning: false,
-      awningEdgeIndex: null,
-      hasStreetLamp: false,
-      streetLampEdgeIndex: null,
-      hasPier: false,
-      pierEdgeIndex: null,
-      courtyardFeature: "plaza",
-      buildingLabel: resolveBuildingLabel(kind, storyCount, roofStyle, "plaza"),
-      roofAxis,
-      domeUseCopper: cellRandom() < 0.62,
-      seed: cellSeed,
-    }
-  })
-
-  // Pass 1: Flip enclosed water pockets into cobblestone garden courtyards
+function promoteCourtyards(cells: TownCell[]) {
   const courtyardPromotions: number[] = []
   for (const cell of cells) {
     if (cell.kind !== "water") continue
-    if (!cell.day) continue
+    if (!cell.period) continue
     let buildingNeighborCount = 0
     let nullNeighborCount = 0
     for (const neighborIndex of cell.quad.neighborCellIndices) {
@@ -311,6 +235,7 @@ export function buildTownModel(
       courtyardPromotions.push(cell.cellIndex)
     }
   }
+
   for (const cellIndex of courtyardPromotions) {
     const cell = cells[cellIndex]
     const localRandom = createSeededRandom(cell.seed + 53)
@@ -325,13 +250,40 @@ export function buildTownModel(
       cell.courtyardFeature,
     )
   }
+}
 
-  // Pass 2: Compute neighbor relationships (water edges, merged walls, step-downs)
+function populateTownDetailsAndBuildModel(parameters: {
+  yearSelection: YearSelection
+  years: number[]
+  totalContributions: number
+  grid: TownGrid
+  cells: TownCell[]
+  islandContributionsByYear: Map<number, number>
+  perIslandBudgets: boolean
+}): TownModel {
+  const {
+    yearSelection,
+    years,
+    totalContributions,
+    grid,
+    cells,
+    islandContributionsByYear,
+    perIslandBudgets,
+  } = parameters
+
+  const activeIslandCount = Math.max(1, islandContributionsByYear.size)
+
+  // Pass 2: Compute neighbor relationships, overall center, and per-island bounds
   let islandSumX = 0
   let islandSumZ = 0
   let solidCount = 0
   let maxIslandRadius = 4
   let maxHeight = DECK_TOP_Y + 2
+
+  const perIslandPoints = new Map<
+    number,
+    { sumX: number; sumZ: number; count: number; corners: Point2D[] }
+  >()
 
   for (const cell of cells) {
     if (cell.kind !== "water") {
@@ -345,6 +297,20 @@ export function buildTownModel(
       if (cell.kind === "building") {
         const peak = estimatePeakY(cell.storyCount, cell.roofStyle)
         if (peak > maxHeight) maxHeight = peak
+      }
+
+      if (cell.islandYear !== null) {
+        let stats = perIslandPoints.get(cell.islandYear)
+        if (!stats) {
+          stats = { sumX: 0, sumZ: 0, count: 0, corners: [] }
+          perIslandPoints.set(cell.islandYear, stats)
+        }
+        stats.sumX += cell.quad.center.x
+        stats.sumZ += cell.quad.center.z
+        stats.count += 1
+        for (const corner of cell.quad.corners) {
+          stats.corners.push(corner)
+        }
       }
     }
 
@@ -369,10 +335,52 @@ export function buildTownModel(
     }
   }
 
-  const islandCenter =
+  const islandCenter: Point2D =
     solidCount > 0
       ? { x: islandSumX / solidCount, z: islandSumZ / solidCount }
       : { x: 0, z: 0 }
+
+  const islands: ArchipelagoIsland[] = []
+  for (const year of years) {
+    const stats = perIslandPoints.get(year)
+    if (!stats || stats.count === 0) continue
+    const center: Point2D = {
+      x: stats.sumX / stats.count,
+      z: stats.sumZ / stats.count,
+    }
+    let boundsRadius = 2.2
+    for (const corner of stats.corners) {
+      const distance = Math.hypot(corner.x - center.x, corner.z - center.z)
+      if (distance > boundsRadius) boundsRadius = distance
+    }
+    islands.push({
+      year,
+      totalContributions: islandContributionsByYear.get(year) ?? 0,
+      center,
+      boundsRadius,
+    })
+  }
+
+  // Feature budgets
+  const totalPierLimit = perIslandBudgets ? 20 : 14
+  const pierLimitPerIsland = perIslandBudgets
+    ? Math.max(1, Math.min(3, Math.ceil(16 / activeIslandCount)))
+    : totalPierLimit
+  const totalBridgeLimit = perIslandBudgets ? 14 : 10
+  const bridgeLimitPerIsland = perIslandBudgets ? 2 : totalBridgeLimit
+  const totalClotheslineLimit = perIslandBudgets ? 16 : 12
+  const clotheslineLimitPerIsland = perIslandBudgets ? 2 : totalClotheslineLimit
+  const totalBoatLimit = perIslandBudgets
+    ? Math.min(18, Math.max(6, activeIslandCount * 2))
+    : 8
+  const boatLimitPerIsland = perIslandBudgets
+    ? Math.max(1, Math.min(2, Math.ceil(16 / activeIslandCount)))
+    : totalBoatLimit
+
+  const pierCountByIsland = new Map<number, number>()
+  const bridgeCountByIsland = new Map<number, number>()
+  const clotheslineCountByIsland = new Map<number, number>()
+  const boatCountByIsland = new Map<number, number>()
 
   // Pass 3: Architectural details, chimneys, piers, awnings, lamps
   const chimneyOutlets: ChimneyOutlet[] = []
@@ -382,6 +390,7 @@ export function buildTownModel(
   for (const cell of cells) {
     if (cell.kind !== "building") continue
     const localRandom = createSeededRandom(cell.seed + 199)
+    const islandKey = cell.islandYear ?? 0
 
     const waterEdgeIndices: number[] = []
     const openEdgeIndices: number[] = []
@@ -431,7 +440,13 @@ export function buildTownModel(
         openEdgeIndices[Math.floor(localRandom() * openEdgeIndices.length)]
     }
 
-    if (waterEdgeIndices.length > 0 && pierCount < 14 && localRandom() < 0.22) {
+    const islandPierCount = pierCountByIsland.get(islandKey) ?? 0
+    if (
+      waterEdgeIndices.length > 0
+      && pierCount < totalPierLimit
+      && islandPierCount < pierLimitPerIsland
+      && localRandom() < (perIslandBudgets ? 0.34 : 0.22)
+    ) {
       const candidateEdge =
         waterEdgeIndices[Math.floor(localRandom() * waterEdgeIndices.length)]
       const targetNeighbor = cell.quad.neighborCellIndices[candidateEdge]
@@ -439,6 +454,7 @@ export function buildTownModel(
         cell.hasPier = true
         cell.pierEdgeIndex = candidateEdge
         pierCount += 1
+        pierCountByIsland.set(islandKey, islandPierCount + 1)
       }
     }
 
@@ -468,7 +484,11 @@ export function buildTownModel(
   // Pass 4: Canal arch bridges spanning 1-cell water gaps between solid cells
   const bridges: CanalBridge[] = []
   for (const cell of cells) {
-    if (cell.kind !== "water" || bridges.length >= 10) continue
+    if (cell.kind !== "water" || bridges.length >= totalBridgeLimit) continue
+    const islandKey = cell.islandYear ?? 0
+    const islandBridgeCount = bridgeCountByIsland.get(islandKey) ?? 0
+    if (islandBridgeCount >= bridgeLimitPerIsland) continue
+
     const neighborZero = cell.quad.neighborCellIndices[0]
     const neighborOne = cell.quad.neighborCellIndices[1]
     const neighborTwo = cell.quad.neighborCellIndices[2]
@@ -499,6 +519,7 @@ export function buildTownModel(
         edgePair: [0, 2],
         revealOrder: cell.revealOrder,
       })
+      bridgeCountByIsland.set(islandKey, islandBridgeCount + 1)
     } else if (solidOneThree && waterZeroTwo) {
       bridges.push({
         cellIndex: cell.cellIndex,
@@ -506,6 +527,7 @@ export function buildTownModel(
         edgePair: [1, 3],
         revealOrder: cell.revealOrder,
       })
+      bridgeCountByIsland.set(islandKey, islandBridgeCount + 1)
     }
   }
 
@@ -513,8 +535,12 @@ export function buildTownModel(
   const clotheslines: AlleyClothesline[] = []
   const usedPairs = new Set<string>()
   for (const cell of cells) {
-    if (clotheslines.length >= 12) break
+    if (clotheslines.length >= totalClotheslineLimit) break
     if (cell.kind === "building") continue
+    const islandKey = cell.islandYear ?? 0
+    const islandLineCount = clotheslineCountByIsland.get(islandKey) ?? 0
+    if (islandLineCount >= clotheslineLimitPerIsland) continue
+
     const pairs: [number, number][] = [
       [0, 2],
       [1, 3],
@@ -541,6 +567,7 @@ export function buildTownModel(
         revealOrder: Math.max(cellA.revealOrder, cellB.revealOrder),
         seed: cell.seed,
       })
+      clotheslineCountByIsland.set(islandKey, islandLineCount + 1)
       break
     }
   }
@@ -549,7 +576,7 @@ export function buildTownModel(
   const boats: MooredBoat[] = []
   const usedWaterCells = new Set<number>()
   for (const cell of cells) {
-    if (boats.length >= 8) break
+    if (boats.length >= totalBoatLimit) break
     if (
       cell.kind !== "building"
       || !cell.hasPier
@@ -557,6 +584,10 @@ export function buildTownModel(
     ) {
       continue
     }
+    const islandKey = cell.islandYear ?? 0
+    const islandBoatCount = boatCountByIsland.get(islandKey) ?? 0
+    if (islandBoatCount >= boatLimitPerIsland) continue
+
     const waterNeighborIndex = cell.quad.neighborCellIndices[cell.pierEdgeIndex]
     if (
       waterNeighborIndex === null
@@ -586,10 +617,44 @@ export function buildTownModel(
       phase: localRandom() * Math.PI * 2,
       revealOrder: cell.revealOrder,
     })
+    boatCountByIsland.set(islandKey, islandBoatCount + 1)
   }
 
-  // Fill remaining boat slots near calm exposed waterfront if few piers existed
-  if (boats.length < 5) {
+  // Ensure each archipelago island gets at least one boat near calm exposed waterfront
+  if (perIslandBudgets) {
+    for (const cell of cells) {
+      if (boats.length >= totalBoatLimit) break
+      if (cell.kind !== "water" || usedWaterCells.has(cell.cellIndex)) continue
+      const islandKey = cell.islandYear ?? 0
+      if ((boatCountByIsland.get(islandKey) ?? 0) >= 1) continue
+      const touchesSolid = cell.quad.neighborCellIndices.some(
+        (neighborIndex) =>
+          neighborIndex !== null && cells[neighborIndex].kind !== "water",
+      )
+      if (!touchesSolid) continue
+      const edgeToOuterWater = cell.quad.neighborCellIndices.some(
+        (neighborIndex) =>
+          neighborIndex === null || cells[neighborIndex].kind === "water",
+      )
+      if (!edgeToOuterWater) continue
+      usedWaterCells.add(cell.cellIndex)
+      const boatPalette = BOAT_COLORS[boats.length % BOAT_COLORS.length]
+      const localRandom = createSeededRandom(cell.seed + 911)
+      boats.push({
+        position: cell.quad.center,
+        rotationY: localRandom() * Math.PI * 2,
+        hullHex: boatPalette.hullHex,
+        stripeHex: boatPalette.stripeHex,
+        scale: 0.9 + localRandom() * 0.18,
+        phase: localRandom() * Math.PI * 2,
+        revealOrder: cell.revealOrder,
+      })
+      boatCountByIsland.set(
+        islandKey,
+        (boatCountByIsland.get(islandKey) ?? 0) + 1,
+      )
+    }
+  } else if (boats.length < 5) {
     for (const cell of cells) {
       if (boats.length >= 6) break
       if (cell.kind !== "water" || usedWaterCells.has(cell.cellIndex)) continue
@@ -619,8 +684,10 @@ export function buildTownModel(
   }
 
   return {
-    year: yearContributions.year,
-    totalContributions: yearContributions.totalContributions,
+    yearSelection,
+    years,
+    islands,
+    totalContributions,
     grid,
     cells,
     bridges,
@@ -632,4 +699,679 @@ export function buildTownModel(
     islandCenter,
     maxHeight,
   }
+}
+
+export function buildTownModel(
+  yearContributions: YearContributions,
+): TownModel {
+  const gridSeed = 104729 + yearContributions.year * 7919
+  const grid = generateTownGrid(gridSeed)
+  const random = createSeededRandom(gridSeed * 3 + 17)
+
+  const orderedDays = yearContributions.weeks
+    .flatMap((week) => week.contributionDays)
+    .sort((first, second) => first.date.localeCompare(second.date))
+
+  const dayCount = orderedDays.length
+  const selectedQuads = selectChronologicalIslandCells(grid, dayCount)
+  const dayByCellIndex = new Map<number, ContributionDay>()
+  const chronologicalRankByCellIndex = new Map<number, number>()
+
+  for (let index = 0; index < selectedQuads.length; index++) {
+    const quad = selectedQuads[index]
+    const day = orderedDays[index]
+    if (day) {
+      dayByCellIndex.set(quad.cellIndex, day)
+      chronologicalRankByCellIndex.set(
+        quad.cellIndex,
+        index / Math.max(1, selectedQuads.length - 1),
+      )
+    }
+  }
+
+  let maximumContribution = 0
+  for (const day of orderedDays) {
+    if (day.contributionCount > maximumContribution) {
+      maximumContribution = day.contributionCount
+    }
+  }
+
+  const cells: TownCell[] = grid.cells.map((quad) => {
+    const cellSeed = Math.floor(random() * 1_000_000)
+    const cellRandom = createSeededRandom(cellSeed)
+    const day = dayByCellIndex.get(quad.cellIndex) ?? null
+    const period: TownCellPeriod | null = day
+      ? {
+          granularity: "day",
+          date: day.date,
+          contributionCount: day.contributionCount,
+        }
+      : null
+    const storyCount = day
+      ? resolveStoryCount(
+          day.contributionCount,
+          day.intensityLevel,
+          maximumContribution,
+          cellRandom,
+        )
+      : 0
+    const kind: CellKind = storyCount > 0 ? "building" : "water"
+
+    const monthIndex = day ? parseMonthIndex(day.date) : 0
+    const pair = MONTH_DISTRICT_PALETTES[monthIndex] ?? [0, 2]
+    const paletteRoll = cellRandom()
+    const paletteIndex =
+      paletteRoll < 0.5
+        ? pair[0]
+        : paletteRoll < 0.84
+          ? pair[1]
+          : Math.floor(cellRandom() * TOWN_PALETTE.length)
+    const palette = TOWN_PALETTE[paletteIndex] ?? TOWN_PALETTE[0]
+    const roofStyle = resolveRoofStyle(storyCount, cellRandom)
+
+    const edgeLengthZero = computeEdgeLength(quad.corners, 0)
+    const edgeLengthOne = computeEdgeLength(quad.corners, 1)
+    const roofAxis: 0 | 1 = edgeLengthZero >= edgeLengthOne ? 0 : 1
+
+    const chronologicalProgress =
+      chronologicalRankByCellIndex.get(quad.cellIndex) ?? 0
+    const radialNormalized = Math.min(
+      1,
+      quad.radiusFromCenter / grid.boundsRadius,
+    )
+    const revealOrder = Math.min(
+      1,
+      Math.max(
+        0,
+        radialNormalized * 0.52
+          + chronologicalProgress * 0.42
+          + cellRandom() * 0.06,
+      ),
+    )
+
+    return {
+      cellIndex: quad.cellIndex,
+      quad,
+      day,
+      period,
+      islandYear: yearContributions.year,
+      kind,
+      storyCount,
+      roofStyle,
+      palette,
+      colorVariation: (cellRandom() - 0.5) * 0.08,
+      revealOrder,
+      exposedWaterEdges: [false, false, false, false],
+      matchingNeighborHeights: [false, false, false, false],
+      stepDownEdges: [false, false, false, false],
+      neighborStoryCounts: [0, 0, 0, 0],
+      hasChimney: false,
+      hasDormer: false,
+      hasAwning: false,
+      awningEdgeIndex: null,
+      hasStreetLamp: false,
+      streetLampEdgeIndex: null,
+      hasPier: false,
+      pierEdgeIndex: null,
+      courtyardFeature: "plaza",
+      buildingLabel: resolveBuildingLabel(kind, storyCount, roofStyle, "plaza"),
+      roofAxis,
+      domeUseCopper: cellRandom() < 0.62,
+      seed: cellSeed,
+    }
+  })
+
+  promoteCourtyards(cells)
+
+  const islandContributionsByYear = new Map<number, number>([
+    [yearContributions.year, yearContributions.totalContributions],
+  ])
+
+  return populateTownDetailsAndBuildModel({
+    yearSelection: yearContributions.year,
+    years: [yearContributions.year],
+    totalContributions: yearContributions.totalContributions,
+    grid,
+    cells,
+    islandContributionsByYear,
+    perIslandBudgets: false,
+  })
+}
+
+function aggregateYearIntoWeeks(
+  yearContributions: YearContributions,
+): WeeklyAggregation[] {
+  const entries: WeeklyAggregation[] = []
+
+  for (const week of yearContributions.weeks) {
+    if (week.contributionDays.length === 0) continue
+    const sortedDays = [...week.contributionDays].sort((first, second) =>
+      first.date.localeCompare(second.date),
+    )
+    let contributionCount = 0
+    let activeDayCount = 0
+    for (const day of sortedDays) {
+      contributionCount += day.contributionCount
+      if (day.contributionCount > 0) {
+        activeDayCount += 1
+      }
+    }
+    entries.push({
+      year: yearContributions.year,
+      startDate: sortedDays[0].date,
+      endDate: sortedDays[sortedDays.length - 1].date,
+      contributionCount,
+      activeDayCount,
+      intensityLevel: 0,
+    })
+  }
+
+  entries.sort((first, second) => first.startDate.localeCompare(second.startDate))
+  return entries
+}
+
+function computePercentileValue(
+  sortedValues: number[],
+  percentile: number,
+): number {
+  if (sortedValues.length === 0) return 0
+  const index = Math.min(
+    sortedValues.length - 1,
+    Math.max(0, Math.floor((sortedValues.length - 1) * percentile)),
+  )
+  return sortedValues[index]
+}
+
+function placeArchipelagoIslands(
+  radii: number[],
+): Point2D[] {
+  const count = radii.length
+  if (count === 0) return []
+  if (count === 1) return [{ x: 0, z: 0 }]
+
+  const placements: Point2D[] = []
+
+  if (count === 2) {
+    const distance = radii[0] + radii[1] + ARCHIPELAGO_CHANNEL_GAP
+    const angle = 0.42
+    placements.push({
+      x: -Math.cos(angle) * distance * 0.5,
+      z: -Math.sin(angle) * distance * 0.5,
+    })
+    placements.push({
+      x: Math.cos(angle) * distance * 0.5,
+      z: Math.sin(angle) * distance * 0.5,
+    })
+    return placements
+  }
+
+  placements.push({ x: 0, z: 0 })
+
+  for (let islandIndex = 1; islandIndex < count; islandIndex++) {
+    const currentRadius = radii[islandIndex]
+    const baseAngle = 0.45 + islandIndex * GOLDEN_ANGLE
+    let bestPosition: Point2D = { x: 0, z: 0 }
+    let bestScore = Number.POSITIVE_INFINITY
+
+    const candidateCount = 24
+    for (
+      let candidateIndex = 0;
+      candidateIndex < candidateCount;
+      candidateIndex++
+    ) {
+      const candidateAngle =
+        baseAngle + (candidateIndex / candidateCount) * Math.PI * 2
+      const directionX = Math.cos(candidateAngle)
+      const directionZ = Math.sin(candidateAngle)
+
+      // Compute exact minimum radial distance along this ray without colliding with any placed island
+      let minimumDistance = 0
+      for (let placedIndex = 0; placedIndex < placements.length; placedIndex++) {
+        const placed = placements[placedIndex]
+        const requiredSeparation =
+          currentRadius + radii[placedIndex] + ARCHIPELAGO_CHANNEL_GAP
+        const projection = placed.x * directionX + placed.z * directionZ
+        const perpSquared =
+          placed.x * placed.x
+          + placed.z * placed.z
+          - projection * projection
+        const sepSquared = requiredSeparation * requiredSeparation
+        if (perpSquared < sepSquared) {
+          const hitDistance =
+            projection + Math.sqrt(Math.max(0, sepSquared - perpSquared))
+          if (hitDistance > minimumDistance) {
+            minimumDistance = hitDistance
+          }
+        }
+      }
+
+      // Slight preference toward the golden-angle ray to keep the spiral organic
+      const angleDifference = Math.abs(
+        Math.atan2(
+          Math.sin(candidateAngle - baseAngle),
+          Math.cos(candidateAngle - baseAngle),
+        ),
+      )
+      const score = minimumDistance + angleDifference * 0.35
+      if (score < bestScore) {
+        bestScore = score
+        bestPosition = {
+          x: directionX * minimumDistance,
+          z: directionZ * minimumDistance,
+        }
+      }
+    }
+
+    placements.push(bestPosition)
+  }
+
+  // Center the bounding box of all island circles at (0, 0) so SDF water frames symmetrically
+  let minX = Number.POSITIVE_INFINITY
+  let maxX = Number.NEGATIVE_INFINITY
+  let minZ = Number.POSITIVE_INFINITY
+  let maxZ = Number.NEGATIVE_INFINITY
+  for (let index = 0; index < count; index++) {
+    const position = placements[index]
+    const radius = radii[index]
+    if (position.x - radius < minX) minX = position.x - radius
+    if (position.x + radius > maxX) maxX = position.x + radius
+    if (position.z - radius < minZ) minZ = position.z - radius
+    if (position.z + radius > maxZ) maxZ = position.z + radius
+  }
+  const shiftX = -(minX + maxX) * 0.5
+  const shiftZ = -(minZ + maxZ) * 0.5
+
+  return placements.map((position) => ({
+    x: position.x + shiftX,
+    z: position.z + shiftZ,
+  }))
+}
+
+export function buildArchipelagoTownModel(
+  yearsContributions: YearContributions[],
+): TownModel {
+  const sortedYearsData = [...yearsContributions].sort(
+    (first, second) => first.year - second.year,
+  )
+  const allYearNumbers = sortedYearsData.map((entry) => entry.year)
+
+  if (sortedYearsData.length === 1) {
+    return buildTownModel(sortedYearsData[0])
+  }
+
+  const activeYearsData = sortedYearsData.filter(
+    (entry) => entry.totalContributions > 0,
+  )
+  const totalContributions = sortedYearsData.reduce(
+    (sum, entry) => sum + entry.totalContributions,
+    0,
+  )
+
+  if (activeYearsData.length === 0) {
+    return {
+      yearSelection: "all",
+      years: allYearNumbers,
+      islands: [],
+      totalContributions,
+      grid: { vertices: [], cells: [], boundsRadius: 8 },
+      cells: [],
+      bridges: [],
+      clotheslines: [],
+      boats: [],
+      chimneyOutlets: [],
+      weathervaneAnchors: [],
+      boundsRadius: 8,
+      islandCenter: { x: 0, z: 0 },
+      maxHeight: DECK_TOP_Y + 2,
+    }
+  }
+
+  // Step 1: Aggregate every active year into chronological weekly entries
+  const weeklyEntriesByYear = new Map<number, WeeklyAggregation[]>()
+  const positiveWeeklyCounts: number[] = []
+
+  for (const yearData of activeYearsData) {
+    const weeklyEntries = aggregateYearIntoWeeks(yearData)
+    weeklyEntriesByYear.set(yearData.year, weeklyEntries)
+    for (const entry of weeklyEntries) {
+      if (entry.contributionCount > 0) {
+        positiveWeeklyCounts.push(entry.contributionCount)
+      }
+    }
+  }
+
+  // Step 2: Global cross-year quartile intensity thresholds
+  positiveWeeklyCounts.sort((first, second) => first - second)
+  const thresholdLevelOne = computePercentileValue(positiveWeeklyCounts, 0.25)
+  const thresholdLevelTwo = computePercentileValue(positiveWeeklyCounts, 0.55)
+  const thresholdLevelThree = computePercentileValue(positiveWeeklyCounts, 0.82)
+  const maximumWeeklyContribution =
+    positiveWeeklyCounts[positiveWeeklyCounts.length - 1] ?? 0
+
+  for (const weeklyEntries of weeklyEntriesByYear.values()) {
+    for (const entry of weeklyEntries) {
+      if (entry.contributionCount <= 0) {
+        entry.intensityLevel = 0
+      } else if (entry.contributionCount <= thresholdLevelOne) {
+        entry.intensityLevel = 1
+      } else if (entry.contributionCount <= thresholdLevelTwo) {
+        entry.intensityLevel = 2
+      } else if (entry.contributionCount <= thresholdLevelThree) {
+        entry.intensityLevel = 3
+      } else {
+        entry.intensityLevel = 4
+      }
+    }
+  }
+
+  // Step 3: Generate each year's local relaxed mini-island
+  type LocalIsland = {
+    year: number
+    totalContributions: number
+    grid: TownGrid
+    cells: TownCell[]
+    localCenter: Point2D
+    solidRadius: number
+  }
+
+  const localIslands: LocalIsland[] = activeYearsData.map(
+    (yearData, islandIndex) => {
+      const year = yearData.year
+      const islandSeed = 104729 + year * 7919
+      const islandGrid = generateTownGrid(
+        islandSeed,
+        ARCHIPELAGO_HEX_RING_COUNT,
+      )
+      const random = createSeededRandom(islandSeed * 3 + 17)
+      const weeklyEntries = weeklyEntriesByYear.get(year) ?? []
+      const selectedQuads = selectChronologicalIslandCells(
+        islandGrid,
+        weeklyEntries.length,
+        {
+          bandWidth: 1.35,
+          lobePhaseOffset: (year % 17) * 0.73,
+        },
+      )
+
+      const weekByCellIndex = new Map<number, WeeklyAggregation>()
+      const chronologicalRankByCellIndex = new Map<number, number>()
+      for (let index = 0; index < selectedQuads.length; index++) {
+        const quad = selectedQuads[index]
+        const weekEntry = weeklyEntries[index]
+        if (weekEntry) {
+          weekByCellIndex.set(quad.cellIndex, weekEntry)
+          chronologicalRankByCellIndex.set(
+            quad.cellIndex,
+            index / Math.max(1, selectedQuads.length - 1),
+          )
+        }
+      }
+
+      const islandPalettePair =
+        YEAR_ISLAND_PALETTES[islandIndex % YEAR_ISLAND_PALETTES.length]
+        ?? [0, 2]
+
+      const cells: TownCell[] = islandGrid.cells.map((quad) => {
+        const cellSeed = Math.floor(random() * 1_000_000)
+        const cellRandom = createSeededRandom(cellSeed)
+        const weekEntry = weekByCellIndex.get(quad.cellIndex) ?? null
+        const period: TownCellPeriod | null = weekEntry
+          ? {
+              granularity: "week",
+              year: weekEntry.year,
+              startDate: weekEntry.startDate,
+              endDate: weekEntry.endDate,
+              contributionCount: weekEntry.contributionCount,
+              activeDayCount: weekEntry.activeDayCount,
+            }
+          : null
+        const storyCount = weekEntry
+          ? resolveStoryCount(
+              weekEntry.contributionCount,
+              weekEntry.intensityLevel,
+              maximumWeeklyContribution,
+              cellRandom,
+            )
+          : 0
+        const kind: CellKind = storyCount > 0 ? "building" : "water"
+
+        const paletteRoll = cellRandom()
+        const paletteIndex =
+          paletteRoll < 0.5
+            ? islandPalettePair[0]
+            : paletteRoll < 0.84
+              ? islandPalettePair[1]
+              : Math.floor(cellRandom() * TOWN_PALETTE.length)
+        const palette = TOWN_PALETTE[paletteIndex] ?? TOWN_PALETTE[0]
+        const roofStyle = resolveRoofStyle(storyCount, cellRandom)
+
+        const edgeLengthZero = computeEdgeLength(quad.corners, 0)
+        const edgeLengthOne = computeEdgeLength(quad.corners, 1)
+        const roofAxis: 0 | 1 = edgeLengthZero >= edgeLengthOne ? 0 : 1
+
+        const chronologicalProgress =
+          chronologicalRankByCellIndex.get(quad.cellIndex) ?? 0
+        const radialNormalized = Math.min(
+          1,
+          quad.radiusFromCenter / Math.max(0.01, islandGrid.boundsRadius),
+        )
+        const localReveal = Math.min(
+          1,
+          Math.max(
+            0,
+            radialNormalized * 0.52
+              + chronologicalProgress * 0.42
+              + cellRandom() * 0.06,
+          ),
+        )
+        const islandProgress =
+          islandIndex / Math.max(1, activeYearsData.length - 1)
+        const revealOrder = Math.min(
+          1,
+          Math.max(
+            0,
+            islandProgress * 0.6 + localReveal * 0.36 + cellRandom() * 0.04,
+          ),
+        )
+
+        return {
+          cellIndex: quad.cellIndex,
+          quad,
+          day: null,
+          period,
+          islandYear: year,
+          kind,
+          storyCount,
+          roofStyle,
+          palette,
+          colorVariation: (cellRandom() - 0.5) * 0.08,
+          revealOrder,
+          exposedWaterEdges: [false, false, false, false],
+          matchingNeighborHeights: [false, false, false, false],
+          stepDownEdges: [false, false, false, false],
+          neighborStoryCounts: [0, 0, 0, 0],
+          hasChimney: false,
+          hasDormer: false,
+          hasAwning: false,
+          awningEdgeIndex: null,
+          hasStreetLamp: false,
+          streetLampEdgeIndex: null,
+          hasPier: false,
+          pierEdgeIndex: null,
+          courtyardFeature: "plaza",
+          buildingLabel: resolveBuildingLabel(
+            kind,
+            storyCount,
+            roofStyle,
+            "plaza",
+          ),
+          roofAxis,
+          domeUseCopper: cellRandom() < 0.62,
+          seed: cellSeed,
+        }
+      })
+
+      promoteCourtyards(cells)
+
+      let sumX = 0
+      let sumZ = 0
+      let solidCount = 0
+      for (const cell of cells) {
+        if (cell.kind === "water") continue
+        sumX += cell.quad.center.x
+        sumZ += cell.quad.center.z
+        solidCount += 1
+      }
+      const localCenter: Point2D =
+        solidCount > 0
+          ? { x: sumX / solidCount, z: sumZ / solidCount }
+          : { x: 0, z: 0 }
+
+      let solidRadius = 2.2
+      for (const cell of cells) {
+        if (cell.kind === "water") continue
+        for (const corner of cell.quad.corners) {
+          const distance = Math.hypot(
+            corner.x - localCenter.x,
+            corner.z - localCenter.z,
+          )
+          if (distance > solidRadius) solidRadius = distance
+        }
+      }
+
+      return {
+        year,
+        totalContributions: yearData.totalContributions,
+        grid: islandGrid,
+        cells,
+        localCenter,
+        solidRadius,
+      }
+    },
+  )
+
+  // Step 4: Place mini-islands with non-overlapping open-water channels
+  const placedCenters = placeArchipelagoIslands(
+    localIslands.map((island) => island.solidRadius),
+  )
+
+  // Step 5: Merge vertices and cells with strict offset invariants
+  const mergedVertices: Point2D[] = []
+  const mergedQuads: QuadCell[] = []
+  const mergedCells: TownCell[] = []
+  const islandContributionsByYear = new Map<number, number>()
+  let maxMergedBoundsRadius = 4
+
+  for (let islandIndex = 0; islandIndex < localIslands.length; islandIndex++) {
+    const localIsland = localIslands[islandIndex]
+    const targetCenter = placedCenters[islandIndex]
+    const translateX = targetCenter.x - localIsland.localCenter.x
+    const translateZ = targetCenter.z - localIsland.localCenter.z
+    const vertexOffset = mergedVertices.length
+    const cellOffset = mergedCells.length
+
+    islandContributionsByYear.set(
+      localIsland.year,
+      localIsland.totalContributions,
+    )
+
+    for (const vertex of localIsland.grid.vertices) {
+      const shiftedX = vertex.x + translateX
+      const shiftedZ = vertex.z + translateZ
+      mergedVertices.push({ x: shiftedX, z: shiftedZ })
+      const radius = Math.hypot(shiftedX, shiftedZ)
+      if (radius > maxMergedBoundsRadius) maxMergedBoundsRadius = radius
+    }
+
+    for (const localCell of localIsland.cells) {
+      const localQuad = localCell.quad
+      const remappedCornerIndices: [number, number, number, number] = [
+        localQuad.cornerIndices[0] + vertexOffset,
+        localQuad.cornerIndices[1] + vertexOffset,
+        localQuad.cornerIndices[2] + vertexOffset,
+        localQuad.cornerIndices[3] + vertexOffset,
+      ]
+      const remappedCorners: [Point2D, Point2D, Point2D, Point2D] = [
+        mergedVertices[remappedCornerIndices[0]],
+        mergedVertices[remappedCornerIndices[1]],
+        mergedVertices[remappedCornerIndices[2]],
+        mergedVertices[remappedCornerIndices[3]],
+      ]
+      const remappedCenter: Point2D = {
+        x: localQuad.center.x + translateX,
+        z: localQuad.center.z + translateZ,
+      }
+      const remappedNeighbors: [
+        number | null,
+        number | null,
+        number | null,
+        number | null,
+      ] = [
+        localQuad.neighborCellIndices[0] !== null
+          ? localQuad.neighborCellIndices[0] + cellOffset
+          : null,
+        localQuad.neighborCellIndices[1] !== null
+          ? localQuad.neighborCellIndices[1] + cellOffset
+          : null,
+        localQuad.neighborCellIndices[2] !== null
+          ? localQuad.neighborCellIndices[2] + cellOffset
+          : null,
+        localQuad.neighborCellIndices[3] !== null
+          ? localQuad.neighborCellIndices[3] + cellOffset
+          : null,
+      ]
+      const remappedCellIndex = localCell.cellIndex + cellOffset
+      const remappedQuad: QuadCell = {
+        cellIndex: remappedCellIndex,
+        cornerIndices: remappedCornerIndices,
+        corners: remappedCorners,
+        center: remappedCenter,
+        neighborCellIndices: remappedNeighbors,
+        radiusFromCenter: Math.hypot(remappedCenter.x, remappedCenter.z),
+        angleFromCenter: Math.atan2(remappedCenter.z, remappedCenter.x),
+      }
+      mergedQuads.push(remappedQuad)
+      mergedCells.push({
+        ...localCell,
+        cellIndex: remappedCellIndex,
+        quad: remappedQuad,
+      })
+    }
+  }
+
+  const mergedGrid: TownGrid = {
+    vertices: mergedVertices,
+    cells: mergedQuads,
+    boundsRadius: maxMergedBoundsRadius,
+  }
+
+  return populateTownDetailsAndBuildModel({
+    yearSelection: "all",
+    years: localIslands.map((island) => island.year),
+    totalContributions,
+    grid: mergedGrid,
+    cells: mergedCells,
+    islandContributionsByYear,
+    perIslandBudgets: true,
+  })
+}
+
+export function buildTownModelForSelection(
+  years: YearContributions[],
+  selection: YearSelection,
+): TownModel {
+  return match(selection)
+    .with("all", () => buildArchipelagoTownModel(years))
+    .otherwise((targetYear) => {
+      const sortedNewestFirst = [...years].sort(
+        (first, second) => second.year - first.year,
+      )
+      const matchedYear =
+        sortedNewestFirst.find((entry) => entry.year === targetYear)
+        ?? sortedNewestFirst[0]
+      if (!matchedYear) {
+        return buildArchipelagoTownModel([])
+      }
+      return buildTownModel(matchedYear)
+    })
 }

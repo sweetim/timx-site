@@ -1,4 +1,4 @@
-import type { ContributionDay } from "../_components/types"
+import type { ContributionDay, YearSelection } from "../_components/types"
 
 export type Point2D = {
   x: number
@@ -34,6 +34,28 @@ export type CellKind = "water" | "courtyard" | "building"
 
 export type CourtyardFeature = "garden-tree" | "fountain" | "plaza"
 
+export type TownCellPeriod =
+  | {
+      granularity: "day"
+      date: string
+      contributionCount: number
+    }
+  | {
+      granularity: "week"
+      year: number
+      startDate: string
+      endDate: string
+      contributionCount: number
+      activeDayCount: number
+    }
+
+export type ArchipelagoIsland = {
+  year: number
+  totalContributions: number
+  center: Point2D
+  boundsRadius: number
+}
+
 export type TownPaletteColor = {
   name: string
   wallHex: string
@@ -45,6 +67,8 @@ export type TownCell = {
   cellIndex: number
   quad: QuadCell
   day: ContributionDay | null
+  period: TownCellPeriod | null
+  islandYear: number | null
   kind: CellKind
   storyCount: number
   roofStyle: RoofStyle
@@ -114,7 +138,9 @@ export type WeathervaneAnchor = {
 }
 
 export type TownModel = {
-  year: number
+  yearSelection: YearSelection
+  years: number[]
+  islands: ArchipelagoIsland[]
   totalContributions: number
   grid: TownGrid
   cells: TownCell[]

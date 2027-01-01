@@ -44,6 +44,7 @@ export type OpenGraphPrimitive =
 export type TownOpenGraphStatistics = {
   totalContributions: number
   activeDays: number
+  islandCount: number
   buildingCount: number
   spireCount: number
 }
@@ -279,8 +280,13 @@ export function buildTownOpenGraphScene(
   let spireCount = 0
 
   for (const cell of solidCells) {
-    if (cell.day && cell.day.contributionCount > 0) {
-      activeDays += 1
+    if (cell.period) {
+      activeDays += match(cell.period)
+        .with({ granularity: "day" }, (period) =>
+          period.contributionCount > 0 ? 1 : 0,
+        )
+        .with({ granularity: "week" }, (period) => period.activeDayCount)
+        .exhaustive()
     }
     if (cell.kind === "building") {
       buildingCount += 1
@@ -290,6 +296,8 @@ export function buildTownOpenGraphScene(
     }
   }
 
+  const islandCount = townModel.islands.length
+
   if (solidCells.length === 0) {
     return {
       foamPolygons: [],
@@ -297,6 +305,7 @@ export function buildTownOpenGraphScene(
       statistics: {
         totalContributions: townModel.totalContributions,
         activeDays,
+        islandCount,
         buildingCount,
         spireCount,
       },
@@ -712,47 +721,49 @@ export function buildTownOpenGraphScene(
             strokeWidth: 0.55,
           })
 
-          // Add crisp architectural windows per story
-          const storyLimit = Math.min(cell.storyCount, 5)
-          for (let storyIndex = 0; storyIndex < storyLimit; storyIndex++) {
-            const windowBottom = DECK_TOP_Y + storyIndex * STORY_HEIGHT + 0.2
-            const windowTop = windowBottom + 0.28
-            const windowHash =
-              (cell.seed + storyIndex * 31 + edgeIndex * 17) % 10
-            const isLit =
-              timeOfDay === "twilight"
-                ? windowHash < 6
-                : timeOfDay === "golden-hour"
-                  ? windowHash < 3
-                  : false
-            const windowFill = isLit ? theme.windowWarm : theme.windowDark
-            const windowOpacity =
-              timeOfDay === "twilight" && isLit ? 0.96 : 0.72
+          // Add crisp architectural windows per story (skip when zoomed out on large archipelagos)
+          if (scale >= 6.5) {
+            const storyLimit = Math.min(cell.storyCount, 5)
+            for (let storyIndex = 0; storyIndex < storyLimit; storyIndex++) {
+              const windowBottom = DECK_TOP_Y + storyIndex * STORY_HEIGHT + 0.2
+              const windowTop = windowBottom + 0.28
+              const windowHash =
+                (cell.seed + storyIndex * 31 + edgeIndex * 17) % 10
+              const isLit =
+                timeOfDay === "twilight"
+                  ? windowHash < 6
+                  : timeOfDay === "golden-hour"
+                    ? windowHash < 3
+                    : false
+              const windowFill = isLit ? theme.windowWarm : theme.windowDark
+              const windowOpacity =
+                timeOfDay === "twilight" && isLit ? 0.96 : 0.72
 
-            for (const fraction of [0.3, 0.7]) {
-              const leftCorner = interpolatePoint(
-                startCorner,
-                endCorner,
-                fraction - 0.08,
-              )
-              const rightCorner = interpolatePoint(
-                startCorner,
-                endCorner,
-                fraction + 0.08,
-              )
-              const windowPolygon = [
-                projectToCanvas(leftCorner.x, windowBottom, leftCorner.z),
-                projectToCanvas(rightCorner.x, windowBottom, rightCorner.z),
-                projectToCanvas(rightCorner.x, windowTop, rightCorner.z),
-                projectToCanvas(leftCorner.x, windowTop, leftCorner.z),
-              ]
-              primitives.push({
-                kind: "polygon",
-                key: `window-${cell.cellIndex}-${edgeIndex}-${storyIndex}-${fraction}`,
-                points: formatPolygonPoints(windowPolygon),
-                fill: windowFill,
-                opacity: windowOpacity,
-              })
+              for (const fraction of [0.3, 0.7]) {
+                const leftCorner = interpolatePoint(
+                  startCorner,
+                  endCorner,
+                  fraction - 0.08,
+                )
+                const rightCorner = interpolatePoint(
+                  startCorner,
+                  endCorner,
+                  fraction + 0.08,
+                )
+                const windowPolygon = [
+                  projectToCanvas(leftCorner.x, windowBottom, leftCorner.z),
+                  projectToCanvas(rightCorner.x, windowBottom, rightCorner.z),
+                  projectToCanvas(rightCorner.x, windowTop, rightCorner.z),
+                  projectToCanvas(leftCorner.x, windowTop, leftCorner.z),
+                ]
+                primitives.push({
+                  kind: "polygon",
+                  key: `window-${cell.cellIndex}-${edgeIndex}-${storyIndex}-${fraction}`,
+                  points: formatPolygonPoints(windowPolygon),
+                  fill: windowFill,
+                  opacity: windowOpacity,
+                })
+              }
             }
           }
         }
@@ -1099,6 +1110,7 @@ export function buildTownOpenGraphScene(
     statistics: {
       totalContributions: townModel.totalContributions,
       activeDays,
+      islandCount,
       buildingCount,
       spireCount,
     },

@@ -80,3 +80,19 @@ export function createContributionPreset(
 export function createDemoYearContributions(year = 2026): YearContributions {
   return createContributionPreset("balanced", 4099, year)
 }
+
+export function createDemoMultiYearContributions(
+  endYear = 2026,
+): YearContributions[] {
+  const presets: { preset: DemoContributionPreset; seed: number }[] = [
+    { preset: "sparse", seed: 1207 },
+    { preset: "balanced", seed: 2843 },
+    { preset: "active", seed: 7723 },
+    { preset: "balanced", seed: 4099 },
+  ]
+
+  return presets.map((entry, index) => {
+    const year = endYear - (presets.length - 1 - index)
+    return createContributionPreset(entry.preset, entry.seed, year)
+  })
+}

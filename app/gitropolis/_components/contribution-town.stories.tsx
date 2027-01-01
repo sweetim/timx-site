@@ -1,5 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite"
-import { createContributionPreset } from "../_lib/demo-contributions"
+import {
+  createContributionPreset,
+  createDemoMultiYearContributions,
+} from "../_lib/demo-contributions"
 import { ContributionTown } from "./contribution-town"
 
 const meta = {
@@ -19,10 +22,15 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
+const multiYearDemo = [...createDemoMultiYearContributions(2026)].sort(
+  (first, second) => second.year - first.year,
+)
+const multiYearAvailableYears = multiYearDemo.map((entry) => entry.year)
+
 export const Morning: Story = {
   args: {
     yearContributions: createContributionPreset("balanced", 4099, 2026),
-    initialTimeOfDay: "morning",
+    staticTimeOfDay: "morning",
     disableInitialPopIn: true,
     isDemoMode: true,
   },
@@ -31,7 +39,7 @@ export const Morning: Story = {
 export const GoldenHour: Story = {
   args: {
     yearContributions: createContributionPreset("balanced", 4099, 2026),
-    initialTimeOfDay: "golden-hour",
+    staticTimeOfDay: "golden-hour",
     disableInitialPopIn: true,
     isDemoMode: true,
   },
@@ -40,9 +48,20 @@ export const GoldenHour: Story = {
 export const Twilight: Story = {
   args: {
     yearContributions: createContributionPreset("balanced", 4099, 2026),
-    initialTimeOfDay: "twilight",
+    staticTimeOfDay: "twilight",
     disableInitialPopIn: true,
     isDemoMode: true,
+  },
+}
+
+export const AllYearsArchipelago: Story = {
+  args: {
+    yearsContributions: multiYearDemo,
+    availableYears: multiYearAvailableYears,
+    selectedYear: "all",
+    disableInitialPopIn: true,
+    isDemoMode: true,
+    onSelectYear: () => undefined,
   },
 }
 
@@ -51,7 +70,7 @@ export const ActiveYear: Story = {
     yearContributions: createContributionPreset("active", 7723, 2026),
     availableYears: [2026, 2025, 2024],
     selectedYear: 2026,
-    initialTimeOfDay: "morning",
+    staticTimeOfDay: "morning",
     disableInitialPopIn: true,
     isDemoMode: true,
   },
@@ -60,7 +79,7 @@ export const ActiveYear: Story = {
 export const SparseArchipelago: Story = {
   args: {
     yearContributions: createContributionPreset("sparse", 1207, 2026),
-    initialTimeOfDay: "golden-hour",
+    staticTimeOfDay: "golden-hour",
     disableInitialPopIn: true,
     isDemoMode: true,
   },
@@ -68,10 +87,9 @@ export const SparseArchipelago: Story = {
 
 export const SignedInShareable: Story = {
   args: {
-    yearContributions: createContributionPreset("active", 7723, 2026),
-    availableYears: [2026, 2025, 2024],
-    selectedYear: 2026,
-    initialTimeOfDay: "morning",
+    yearsContributions: multiYearDemo,
+    availableYears: multiYearAvailableYears,
+    selectedYear: "all",
     disableInitialPopIn: true,
     shareUsername: "octocat",
     user: {

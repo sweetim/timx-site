@@ -12,7 +12,7 @@ import {
   buildGitropolisShareUrl,
   GITROPOLIS_SITE_ORIGIN,
   isValidGithubUsername,
-  parseShareYear,
+  parseShareYearSelection,
   parseTimeOfDayPreset,
 } from "../_lib/share"
 import { SharedGitropolis } from "./_components/shared-gitropolis"
@@ -29,7 +29,10 @@ export async function generateMetadata({
   const { username } = await params
   const resolvedSearchParameters = await searchParams
   const currentYear = new Date().getUTCFullYear()
-  const requestedYear = parseShareYear(resolvedSearchParameters.year)
+  const requestedSelection = parseShareYearSelection(
+    resolvedSearchParameters.year,
+  )
+  const hasExplicitTime = Boolean(resolvedSearchParameters.time)
   const timeOfDay = parseTimeOfDayPreset(
     resolvedSearchParameters.time,
     "morning",
@@ -44,39 +47,76 @@ export async function generateMetadata({
 
   const result = await getCachedPublicGithubContributions(
     username,
-    requestedYear,
+    requestedSelection,
   )
 
-  const resolvedYear =
+  const resolvedSelection =
     result.status === "ok"
-      ? result.data.selectedYear.year
-      : (requestedYear ?? currentYear)
-  const contributionCount =
-    result.status === "ok" ? result.data.selectedYear.totalContributions : null
+      ? result.data.selectedYearSelection
+      : (requestedSelection ?? "all")
+  const loadedYears =
+    result.status === "ok"
+      ? Object.values(result.data.yearsByNumber).sort(
+          (first, second) => first.year - second.year,
+        )
+      : []
+  const totalContributions =
+    result.status === "ok"
+      ? resolvedSelection === "all"
+        ? loadedYears.reduce(
+            (sum, entry) => sum + entry.totalContributions,
+            0,
+          )
+        : (result.data.yearsByNumber[resolvedSelection]?.totalContributions
+          ?? result.data.selectedYear.totalContributions)
+      : null
+  const yearRangeLabel =
+    loadedYears.length > 1
+      ? `${loadedYears[0].year}–${loadedYears[loadedYears.length - 1].year}`
+      : String(loadedYears[0]?.year ?? currentYear)
   const displayName =
     result.status === "ok"
       ? (result.data.user.name ?? `@${result.data.user.login}`)
       : `@${username}`
-  const pageTitle =
-    contributionCount !== null
-      ? `${displayName}'s ${resolvedYear} Gitropolis`
-      : `@${username}'s Gitropolis`
+  const pageTitle = match(resolvedSelection)
+    .with("all", () =>
+      loadedYears.length > 1
+        ? `${displayName}'s Gitropolis (${yearRangeLabel})`
+        : `${displayName}'s Gitropolis`,
+    )
+    .otherwise((year) =>
+      totalContributions !== null
+        ? `${displayName}'s ${year} Gitropolis`
+        : `@${username}'s Gitropolis`,
+    )
   const pageDescription =
-    contributionCount !== null
-      ? `Explore ${displayName}'s ${contributionCount.toLocaleString()} GitHub contributions in ${resolvedYear} as an interactive Townscaper-style 3D coastal town.`
+    totalContributions !== null
+      ? match(resolvedSelection)
+          .with(
+            "all",
+            () =>
+              `Explore ${displayName}'s ${totalContributions.toLocaleString()} GitHub contributions across ${loadedYears.length} years as an interactive Townscaper-style 3D coastal archipelago.`,
+          )
+          .otherwise(
+            (year) =>
+              `Explore ${displayName}'s ${totalContributions.toLocaleString()} GitHub contributions in ${year} as an interactive Townscaper-style 3D coastal town.`,
+          )
       : `Explore @${username}'s GitHub contributions as an interactive Townscaper-style 3D coastal town.`
 
   const canonicalUrl = buildGitropolisShareUrl({
     origin: GITROPOLIS_SITE_ORIGIN,
     username,
-    year: resolvedYear,
-    timeOfDay,
+    year: resolvedSelection,
   })
   const openGraphImageUrl = buildGitropolisOpenGraphImageUrl({
     username,
-    year: resolvedYear,
-    timeOfDay,
+    year: resolvedSelection,
+    ...(hasExplicitTime ? { timeOfDay } : {}),
   })
+
+  const imageAlt = match(resolvedSelection)
+    .with("all", () => `${displayName}'s Gitropolis coastal archipelago`)
+    .otherwise((year) => `${displayName}'s ${year} Gitropolis coastal town`)
 
   return {
     title: pageTitle,
@@ -93,7 +133,7 @@ export async function generateMetadata({
           url: openGraphImageUrl,
           width: 1200,
           height: 630,
-          alt: `${displayName}'s ${resolvedYear} Gitropolis coastal town`,
+          alt: imageAlt,
         },
       ],
     },
@@ -112,7 +152,9 @@ export default async function SharedGitropolisPage({
 }: SharedGitropolisPageProps) {
   const { username } = await params
   const resolvedSearchParameters = await searchParams
-  const requestedYear = parseShareYear(resolvedSearchParameters.year)
+  const requestedSelection = parseShareYearSelection(
+    resolvedSearchParameters.year,
+  )
   const timeOfDay = parseTimeOfDayPreset(
     resolvedSearchParameters.time,
     "morning",
@@ -124,7 +166,7 @@ export default async function SharedGitropolisPage({
 
   const result = await getCachedPublicGithubContributions(
     username,
-    requestedYear,
+    requestedSelection,
   )
 
   return match(result)
@@ -150,7 +192,9 @@ export default async function SharedGitropolisPage({
     ))
     .with({ status: "error" }, ({ message }) => {
       const demoContributions = createDemoYearContributions(
-        requestedYear ?? new Date().getUTCFullYear(),
+        typeof requestedSelection === "number"
+          ? requestedSelection
+          : new Date().getUTCFullYear(),
       )
       return (
         <div className="relative flex h-dvh w-full items-center justify-center overflow-hidden bg-[#a8d6f5] p-6 text-[#122033]">

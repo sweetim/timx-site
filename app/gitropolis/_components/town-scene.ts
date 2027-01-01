@@ -26,9 +26,11 @@ export type HoveredCellPayload = {
 export type TownSceneOptions = {
   container: HTMLElement
   initialTimeOfDay: TimeOfDayPreset
+  staticTimeOfDay?: TimeOfDayPreset
   disableInitialPopIn: boolean
   onHoverCell?: (payload: HoveredCellPayload | null) => void
   onSelectCell?: (payload: HoveredCellPayload | null) => void
+  onDarkThemeChange?: (isDark: boolean) => void
 }
 
 type LightingPreset = {
@@ -50,6 +52,44 @@ type LightingPreset = {
   fogDensity: number
   twilightAmount: number
   exposure: number
+}
+
+type CyclePresetName = TimeOfDayPreset | "dawn"
+
+const TIME_CYCLE_DURATION_SECONDS = 60
+
+const DAWN_PRESET: LightingPreset = {
+  sunDirection: new THREE.Vector3(0.76, 0.28, -0.44).normalize(),
+  sunColor: new THREE.Color("#ffd0a1"),
+  sunIntensity: 1.85,
+  skyZenith: new THREE.Color("#4a73b0"),
+  skyMid: new THREE.Color("#d6a2a8"),
+  skyHorizon: new THREE.Color("#f7d6be"),
+  hemiSky: new THREE.Color("#e8b8c0"),
+  hemiGround: new THREE.Color("#68748f"),
+  hemiIntensity: 0.94,
+  fillColor: new THREE.Color("#9db9e2"),
+  fillIntensity: 0.62,
+  waterShallow: new THREE.Color("#4ba8b4"),
+  waterDeep: new THREE.Color("#256e92"),
+  foamColor: new THREE.Color("#faeef0"),
+  sunDiscColor: new THREE.Color("#ffe1ba"),
+  fogDensity: 0.0092,
+  twilightAmount: 0.32,
+  exposure: 1.05,
+}
+
+const CYCLE_STOPS: readonly { progress: number; name: CyclePresetName }[] = [
+  { progress: 0.0, name: "morning" },
+  { progress: 0.3, name: "golden-hour" },
+  { progress: 0.56, name: "twilight" },
+  { progress: 0.82, name: "dawn" },
+]
+
+const INITIAL_CYCLE_PROGRESS: Record<TimeOfDayPreset, number> = {
+  morning: 0.0,
+  "golden-hour": 0.3,
+  twilight: 0.56,
 }
 
 const LIGHTING_PRESETS: Record<TimeOfDayPreset, LightingPreset> = {
@@ -128,7 +168,7 @@ type SeagullEntry = {
   group: THREE.Group
   leftWing: THREE.Mesh
   rightWing: THREE.Mesh
-  orbitRadius: number
+  baseOrbitRadius: number
   height: number
   speed: number
   angleOffset: number
@@ -556,6 +596,7 @@ export class TownSceneController {
 
   private onHoverCell?: (payload: HoveredCellPayload | null) => void
   private onSelectCell?: (payload: HoveredCellPayload | null) => void
+  private onDarkThemeChange?: (isDark: boolean) => void
 
   private sharedUniforms: SharedTownUniforms = {
     uBuildTime: { value: 0 },
@@ -624,10 +665,15 @@ export class TownSceneController {
   private tempScale = new THREE.Vector3()
   private tempEuler = new THREE.Euler()
 
-  // Time-of-day smooth interpolation
+  // Time-of-day automatic cycle & smooth interpolation
   private currentPreset: LightingPreset
   private targetPreset: LightingPreset
   private activeTimeOfDay: TimeOfDayPreset
+  private staticTimeOfDay?: TimeOfDayPreset
+  private cycleProgress = 0
+  private lastReportedDarkTheme = false
+  private sunDistance = 34
+  private fogDistanceScale = 1
 
   // Interaction & animation loop state
   private raycaster = new THREE.Raycaster()
@@ -644,16 +690,20 @@ export class TownSceneController {
     this.container = options.container
     this.onHoverCell = options.onHoverCell
     this.onSelectCell = options.onSelectCell
-    this.activeTimeOfDay = options.initialTimeOfDay
+    this.onDarkThemeChange = options.onDarkThemeChange
+    this.activeTimeOfDay = options.staticTimeOfDay ?? options.initialTimeOfDay
+    this.staticTimeOfDay = options.staticTimeOfDay
+    this.cycleProgress = INITIAL_CYCLE_PROGRESS[this.activeTimeOfDay]
+    this.lastReportedDarkTheme = this.activeTimeOfDay === "twilight"
     this.disableInitialPopIn = options.disableInitialPopIn
     this.reducedMotion =
       typeof window !== "undefined"
       && window.matchMedia("(prefers-reduced-motion: reduce)").matches
 
     this.currentPreset = this.clonePreset(
-      LIGHTING_PRESETS[options.initialTimeOfDay],
+      LIGHTING_PRESETS[this.activeTimeOfDay],
     )
-    this.targetPreset = LIGHTING_PRESETS[options.initialTimeOfDay]
+    this.targetPreset = LIGHTING_PRESETS[this.activeTimeOfDay]
 
     const width = Math.max(1, this.container.clientWidth)
     const height = Math.max(1, this.container.clientHeight)
@@ -682,7 +732,7 @@ export class TownSceneController {
     this.scene.fog = this.fog
     this.scene.background = this.currentPreset.skyHorizon.clone()
 
-    this.camera = new THREE.PerspectiveCamera(30, width / height, 0.5, 220)
+    this.camera = new THREE.PerspectiveCamera(30, width / height, 0.5, 420)
     this.camera.position.set(22, 18, 22)
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement)
@@ -712,7 +762,7 @@ export class TownSceneController {
       },
     })
     const skyDome = new THREE.Mesh(
-      new THREE.SphereGeometry(125, 32, 20),
+      new THREE.SphereGeometry(280, 32, 20),
       this.skyMaterial,
     )
     this.scene.add(skyDome)
@@ -842,7 +892,7 @@ export class TownSceneController {
       },
     })
     this.waterMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(210, 210, 1, 1),
+      new THREE.PlaneGeometry(520, 520, 1, 1),
       this.waterMaterial,
     )
     this.waterMesh.rotation.x = -Math.PI * 0.5
@@ -1059,7 +1109,7 @@ export class TownSceneController {
         group,
         leftWing,
         rightWing,
-        orbitRadius: 5.5 + (index % 4) * 2.8,
+        baseOrbitRadius: 5.5 + (index % 4) * 2.8,
         height: 6.4 + (index % 3) * 1.45,
         speed: 0.22 + (index % 3) * 0.05,
         angleOffset: (index / 7) * Math.PI * 2,
@@ -1073,12 +1123,127 @@ export class TownSceneController {
     this.audio.setMuted(muted)
   }
 
+  private resolveCyclePreset(name: CyclePresetName): LightingPreset {
+    if (name === "dawn") return DAWN_PRESET
+    return LIGHTING_PRESETS[name]
+  }
+
+  private sampleCyclePreset(progress: number, output: LightingPreset) {
+    const wrapped = ((progress % 1) + 1) % 1
+    let startStop = CYCLE_STOPS[CYCLE_STOPS.length - 1]
+    let endStop = CYCLE_STOPS[0]
+    let span = 1 - startStop.progress + endStop.progress
+    let offset = wrapped >= startStop.progress
+      ? wrapped - startStop.progress
+      : 1 - startStop.progress + wrapped
+
+    for (let index = 0; index < CYCLE_STOPS.length - 1; index++) {
+      const current = CYCLE_STOPS[index]
+      const next = CYCLE_STOPS[index + 1]
+      if (wrapped >= current.progress && wrapped < next.progress) {
+        startStop = current
+        endStop = next
+        span = next.progress - current.progress
+        offset = wrapped - current.progress
+        break
+      }
+    }
+
+    const rawFraction = span > 0 ? Math.max(0, Math.min(1, offset / span)) : 0
+    const smoothFraction =
+      rawFraction * rawFraction * (3 - 2 * rawFraction)
+    const first = this.resolveCyclePreset(startStop.name)
+    const second = this.resolveCyclePreset(endStop.name)
+
+    output.sunDirection
+      .copy(first.sunDirection)
+      .lerp(second.sunDirection, smoothFraction)
+      .normalize()
+    output.sunColor.copy(first.sunColor).lerp(second.sunColor, smoothFraction)
+    output.sunIntensity =
+      first.sunIntensity
+      + (second.sunIntensity - first.sunIntensity) * smoothFraction
+    output.skyZenith
+      .copy(first.skyZenith)
+      .lerp(second.skyZenith, smoothFraction)
+    output.skyMid.copy(first.skyMid).lerp(second.skyMid, smoothFraction)
+    output.skyHorizon
+      .copy(first.skyHorizon)
+      .lerp(second.skyHorizon, smoothFraction)
+    output.hemiSky.copy(first.hemiSky).lerp(second.hemiSky, smoothFraction)
+    output.hemiGround
+      .copy(first.hemiGround)
+      .lerp(second.hemiGround, smoothFraction)
+    output.hemiIntensity =
+      first.hemiIntensity
+      + (second.hemiIntensity - first.hemiIntensity) * smoothFraction
+    output.fillColor
+      .copy(first.fillColor)
+      .lerp(second.fillColor, smoothFraction)
+    output.fillIntensity =
+      first.fillIntensity
+      + (second.fillIntensity - first.fillIntensity) * smoothFraction
+    output.waterShallow
+      .copy(first.waterShallow)
+      .lerp(second.waterShallow, smoothFraction)
+    output.waterDeep
+      .copy(first.waterDeep)
+      .lerp(second.waterDeep, smoothFraction)
+    output.foamColor
+      .copy(first.foamColor)
+      .lerp(second.foamColor, smoothFraction)
+    output.sunDiscColor
+      .copy(first.sunDiscColor)
+      .lerp(second.sunDiscColor, smoothFraction)
+    output.fogDensity =
+      first.fogDensity
+      + (second.fogDensity - first.fogDensity) * smoothFraction
+    output.twilightAmount =
+      first.twilightAmount
+      + (second.twilightAmount - first.twilightAmount) * smoothFraction
+    output.exposure =
+      first.exposure + (second.exposure - first.exposure) * smoothFraction
+
+    // Keep activeTimeOfDay accurate to the nearest canonical preset
+    if (wrapped >= 0.44 && wrapped < 0.72) {
+      this.activeTimeOfDay = "twilight"
+    } else if (wrapped >= 0.16 && wrapped < 0.44) {
+      this.activeTimeOfDay = "golden-hour"
+    } else {
+      this.activeTimeOfDay = "morning"
+    }
+  }
+
+  private syncDarkThemeCallback() {
+    const nextDark = this.lastReportedDarkTheme
+      ? this.currentPreset.twilightAmount > 0.56
+      : this.currentPreset.twilightAmount >= 0.68
+    if (nextDark !== this.lastReportedDarkTheme) {
+      this.lastReportedDarkTheme = nextDark
+      this.onDarkThemeChange?.(nextDark)
+    }
+  }
+
+  setStaticTimeOfDay(preset?: TimeOfDayPreset) {
+    this.staticTimeOfDay = preset
+    if (preset) {
+      this.activeTimeOfDay = preset
+      this.cycleProgress = INITIAL_CYCLE_PROGRESS[preset]
+      this.targetPreset = LIGHTING_PRESETS[preset]
+      this.currentPreset = this.clonePreset(this.targetPreset)
+      this.applyLightingToScene()
+      this.syncDarkThemeCallback()
+    }
+  }
+
   setTimeOfDay(preset: TimeOfDayPreset, instant = false) {
     this.activeTimeOfDay = preset
+    this.cycleProgress = INITIAL_CYCLE_PROGRESS[preset]
     this.targetPreset = LIGHTING_PRESETS[preset]
     if (instant) {
       this.currentPreset = this.clonePreset(this.targetPreset)
       this.applyLightingToScene()
+      this.syncDarkThemeCallback()
     }
   }
 
@@ -1164,8 +1329,9 @@ export class TownSceneController {
     )
     this.townGroup.add(this.pickingMesh)
 
-    // Coastline SDF for pulsing shoreline foam shader
-    this.sdfData = buildCoastlineSignedDistanceField(model, 256)
+    // Coastline SDF for pulsing shoreline foam shader (higher resolution for larger archipelagos)
+    const sdfResolution = model.boundsRadius > 22 ? 512 : 256
+    this.sdfData = buildCoastlineSignedDistanceField(model, sdfResolution)
     this.waterMaterial.uniforms.uCoastSignedDistanceField.value =
       this.sdfData.texture
     this.waterMaterial.uniforms.uWorldHalfExtent.value =
@@ -1221,10 +1387,10 @@ export class TownSceneController {
       })
     }
 
-    // Delicate dissolving chimney smoke wisps
+    // Delicate dissolving chimney smoke wisps distributed across all islands
     const outletCount = bundle.exactChimneyOutlets.length
     if (outletCount > 0) {
-      const smokeCount = Math.min(48, outletCount * 2)
+      const smokeCount = Math.min(64, outletCount * 2)
       const smokeGeometry = new THREE.IcosahedronGeometry(0.085, 1)
       const smokeAlphas = new Float32Array(smokeCount)
       this.smokeAlphaAttribute = new THREE.InstancedBufferAttribute(
@@ -1249,7 +1415,8 @@ export class TownSceneController {
       )
       this.smokeMesh.frustumCulled = false
       this.smokeParticles = Array.from({ length: smokeCount }, (_, index) => ({
-        outletIndex: index % outletCount,
+        outletIndex:
+          Math.floor((index * outletCount) / smokeCount) % outletCount,
         age: Math.random() * 4.5,
         lifetime: 3.4 + Math.random() * 2.2,
         driftX: (Math.random() - 0.5) * 0.25,
@@ -1270,13 +1437,21 @@ export class TownSceneController {
     this.controls.maxDistance = radius * 3.8
     this.controls.update()
 
-    // Fit directional shadow frustum tightly around the town for crisp miniature shadows
+    // Fit directional shadow frustum & fog distance tightly around the town or archipelago
     const shadowHalf = radius + 2.5
+    this.sunDistance = Math.max(34, radius * 1.65)
+    this.fogDistanceScale = Math.min(1, 20 / Math.max(20, radius))
+    this.sunLight.shadow.camera.near = Math.max(
+      4,
+      this.sunDistance - shadowHalf - 10,
+    )
+    this.sunLight.shadow.camera.far = this.sunDistance + shadowHalf + 24
     this.sunLight.shadow.camera.left = -shadowHalf
     this.sunLight.shadow.camera.right = shadowHalf
     this.sunLight.shadow.camera.top = shadowHalf
     this.sunLight.shadow.camera.bottom = -shadowHalf
     this.sunLight.shadow.camera.updateProjectionMatrix()
+    this.applyLightingToScene()
 
     if (this.disableInitialPopIn || this.reducedMotion) {
       this.sharedUniforms.uBuildTime.value = 10.0
@@ -1314,7 +1489,10 @@ export class TownSceneController {
 
   private applyLightingToScene() {
     const preset = this.currentPreset
-    this.sunLight.position.copy(preset.sunDirection).multiplyScalar(34)
+    const scaledFogDensity = preset.fogDensity * this.fogDistanceScale
+    this.sunLight.position
+      .copy(preset.sunDirection)
+      .multiplyScalar(this.sunDistance)
     this.sunLight.color.copy(preset.sunColor)
     this.sunLight.intensity = preset.sunIntensity
     this.hemiLight.color.copy(preset.hemiSky)
@@ -1324,7 +1502,7 @@ export class TownSceneController {
     this.fillLight.intensity = preset.fillIntensity
 
     this.fog.color.copy(preset.skyHorizon)
-    this.fog.density = preset.fogDensity
+    this.fog.density = scaledFogDensity
     this.scene.background = preset.skyHorizon
     this.renderer.toneMappingExposure = preset.exposure
 
@@ -1340,7 +1518,7 @@ export class TownSceneController {
     this.waterMaterial.uniforms.uHorizonColor.value.copy(preset.skyHorizon)
     this.waterMaterial.uniforms.uSunDirection.value.copy(preset.sunDirection)
     this.waterMaterial.uniforms.uSunColor.value.copy(preset.sunColor)
-    this.waterMaterial.uniforms.uFogDensity.value = preset.fogDensity
+    this.waterMaterial.uniforms.uFogDensity.value = scaledFogDensity
     if (this.rippleMaterial) {
       this.rippleMaterial.uniforms.uColor.value.copy(preset.foamColor)
     }
@@ -1442,11 +1620,15 @@ export class TownSceneController {
       this.poofMesh.instanceMatrix.needsUpdate = true
     }
 
-    // Gliding flapping seagulls
+    // Gliding flapping seagulls orbiting around the town or archipelago center
+    const orbitScale = Math.max(1, (this.currentModel?.boundsRadius ?? 16) / 16)
+    const orbitCenterX = this.currentModel?.islandCenter.x ?? 0
+    const orbitCenterZ = this.currentModel?.islandCenter.z ?? 0
     for (const gull of this.seagulls) {
+      const orbitRadius = gull.baseOrbitRadius * orbitScale
       const angle = time * gull.speed * gull.direction + gull.angleOffset
-      const x = Math.cos(angle) * gull.orbitRadius
-      const z = Math.sin(angle) * gull.orbitRadius
+      const x = orbitCenterX + Math.cos(angle) * orbitRadius
+      const z = orbitCenterZ + Math.sin(angle) * orbitRadius
       const y = gull.height + Math.sin(time * 1.1 + gull.angleOffset) * 0.35
       gull.group.position.set(x, y, z)
       gull.group.rotation.y = -angle + (gull.direction === 1 ? Math.PI : 0)
@@ -1538,10 +1720,12 @@ export class TownSceneController {
 
   private tick = (timestamp: number) => {
     if (this.disposed) return
-    const deltaSeconds = Math.min(
-      0.08,
-      Math.max(0.001, (timestamp - this.lastTimestamp) / 1000),
+    const rawDeltaSeconds = Math.max(
+      0.001,
+      (timestamp - this.lastTimestamp) / 1000,
     )
+    const deltaSeconds = Math.min(0.08, rawDeltaSeconds)
+    const cycleDeltaSeconds = Math.min(2.0, rawDeltaSeconds)
     this.lastTimestamp = timestamp
 
     const motionScale = this.reducedMotion ? 0.2 : 1.0
@@ -1551,38 +1735,46 @@ export class TownSceneController {
     this.skyMaterial.uniforms.uTime.value = this.sharedUniforms.uTime.value
     this.waterMaterial.uniforms.uTime.value = this.sharedUniforms.uTime.value
 
-    // Smoothly transition lighting presets
-    const blend = Math.min(1, deltaSeconds * 3.8)
-    this.currentPreset.sunDirection
-      .lerp(this.targetPreset.sunDirection, blend)
-      .normalize()
-    this.currentPreset.sunColor.lerp(this.targetPreset.sunColor, blend)
-    this.currentPreset.sunIntensity +=
-      (this.targetPreset.sunIntensity - this.currentPreset.sunIntensity) * blend
-    this.currentPreset.skyZenith.lerp(this.targetPreset.skyZenith, blend)
-    this.currentPreset.skyMid.lerp(this.targetPreset.skyMid, blend)
-    this.currentPreset.skyHorizon.lerp(this.targetPreset.skyHorizon, blend)
-    this.currentPreset.hemiSky.lerp(this.targetPreset.hemiSky, blend)
-    this.currentPreset.hemiGround.lerp(this.targetPreset.hemiGround, blend)
-    this.currentPreset.hemiIntensity +=
-      (this.targetPreset.hemiIntensity - this.currentPreset.hemiIntensity)
-      * blend
-    this.currentPreset.fillColor.lerp(this.targetPreset.fillColor, blend)
-    this.currentPreset.fillIntensity +=
-      (this.targetPreset.fillIntensity - this.currentPreset.fillIntensity)
-      * blend
-    this.currentPreset.waterShallow.lerp(this.targetPreset.waterShallow, blend)
-    this.currentPreset.waterDeep.lerp(this.targetPreset.waterDeep, blend)
-    this.currentPreset.foamColor.lerp(this.targetPreset.foamColor, blend)
-    this.currentPreset.sunDiscColor.lerp(this.targetPreset.sunDiscColor, blend)
-    this.currentPreset.fogDensity +=
-      (this.targetPreset.fogDensity - this.currentPreset.fogDensity) * blend
-    this.currentPreset.twilightAmount +=
-      (this.targetPreset.twilightAmount - this.currentPreset.twilightAmount)
-      * blend
-    this.currentPreset.exposure +=
-      (this.targetPreset.exposure - this.currentPreset.exposure) * blend
+    // Continuous automatic day-night cycle (or smooth blend when static/reduced motion)
+    if (!this.staticTimeOfDay && !this.reducedMotion) {
+      this.cycleProgress =
+        (this.cycleProgress + cycleDeltaSeconds / TIME_CYCLE_DURATION_SECONDS)
+        % 1
+      this.sampleCyclePreset(this.cycleProgress, this.currentPreset)
+    } else {
+      const lockedPreset =
+        LIGHTING_PRESETS[this.staticTimeOfDay ?? this.activeTimeOfDay]
+      const blend = Math.min(1, deltaSeconds * 3.8)
+      this.currentPreset.sunDirection
+        .lerp(lockedPreset.sunDirection, blend)
+        .normalize()
+      this.currentPreset.sunColor.lerp(lockedPreset.sunColor, blend)
+      this.currentPreset.sunIntensity +=
+        (lockedPreset.sunIntensity - this.currentPreset.sunIntensity) * blend
+      this.currentPreset.skyZenith.lerp(lockedPreset.skyZenith, blend)
+      this.currentPreset.skyMid.lerp(lockedPreset.skyMid, blend)
+      this.currentPreset.skyHorizon.lerp(lockedPreset.skyHorizon, blend)
+      this.currentPreset.hemiSky.lerp(lockedPreset.hemiSky, blend)
+      this.currentPreset.hemiGround.lerp(lockedPreset.hemiGround, blend)
+      this.currentPreset.hemiIntensity +=
+        (lockedPreset.hemiIntensity - this.currentPreset.hemiIntensity) * blend
+      this.currentPreset.fillColor.lerp(lockedPreset.fillColor, blend)
+      this.currentPreset.fillIntensity +=
+        (lockedPreset.fillIntensity - this.currentPreset.fillIntensity) * blend
+      this.currentPreset.waterShallow.lerp(lockedPreset.waterShallow, blend)
+      this.currentPreset.waterDeep.lerp(lockedPreset.waterDeep, blend)
+      this.currentPreset.foamColor.lerp(lockedPreset.foamColor, blend)
+      this.currentPreset.sunDiscColor.lerp(lockedPreset.sunDiscColor, blend)
+      this.currentPreset.fogDensity +=
+        (lockedPreset.fogDensity - this.currentPreset.fogDensity) * blend
+      this.currentPreset.twilightAmount +=
+        (lockedPreset.twilightAmount - this.currentPreset.twilightAmount)
+        * blend
+      this.currentPreset.exposure +=
+        (lockedPreset.exposure - this.currentPreset.exposure) * blend
+    }
     this.applyLightingToScene()
+    this.syncDarkThemeCallback()
 
     this.controls.update()
     this.updateAmbientEffects(deltaSeconds * motionScale)

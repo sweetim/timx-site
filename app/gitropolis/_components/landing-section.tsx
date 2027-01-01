@@ -9,9 +9,9 @@ const features = [
   },
   {
     icon: CalendarDays,
-    title: "Years & heatmap toggle",
+    title: "All years & heatmap toggle",
     description:
-      "Switch between every year of your GitHub history or jump back to the classic contribution calendar anytime.",
+      "Explore every year together as an archipelago of islands, zoom into any single year, or switch to classic heatmaps.",
   },
   {
     icon: Lock,

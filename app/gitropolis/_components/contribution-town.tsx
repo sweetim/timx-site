@@ -7,11 +7,8 @@ import {
   Check,
   Download,
   LogOut,
-  Moon,
   RotateCcw,
   Share2,
-  Sun,
-  Sunset,
   Volume2,
   VolumeX,
 } from "lucide-react"
@@ -27,18 +24,19 @@ import {
 } from "react"
 import { match } from "ts-pattern"
 import { buildGitropolisShareUrl } from "../_lib/share"
-import { buildTownModel } from "../_lib/town-grammar"
+import { buildTownModelForSelection } from "../_lib/town-grammar"
 import type { TimeOfDayPreset } from "../_lib/town-types"
 import { type HoveredCellPayload, TownSceneController } from "./town-scene"
-import type { GithubUser, YearContributions } from "./types"
+import type { GithubUser, YearContributions, YearSelection } from "./types"
 
 type ContributionTownProps = {
-  yearContributions: YearContributions
+  yearContributions?: YearContributions
+  yearsContributions?: YearContributions[]
   availableYears?: number[]
-  selectedYear?: number
-  onSelectYear?: (year: number) => void
+  selectedYear?: YearSelection
+  onSelectYear?: (selection: YearSelection) => void
   initialTimeOfDay?: TimeOfDayPreset
-  onTimeOfDayChange?: (preset: TimeOfDayPreset) => void
+  staticTimeOfDay?: TimeOfDayPreset
   disableInitialPopIn?: boolean
   isDemoMode?: boolean
   shareUsername?: string
@@ -48,16 +46,6 @@ type ContributionTownProps = {
   headerRightSlot?: ReactNode
   hideChrome?: boolean
 }
-
-const TIME_OPTIONS: {
-  preset: TimeOfDayPreset
-  label: string
-  icon: typeof Sun
-}[] = [
-  { preset: "morning", label: "Morning", icon: Sun },
-  { preset: "golden-hour", label: "Golden", icon: Sunset },
-  { preset: "twilight", label: "Twilight", icon: Moon },
-]
 
 let cachedWebGlSupport: boolean | null = null
 
@@ -82,11 +70,12 @@ function subscribeNever() {
 
 export function ContributionTown({
   yearContributions,
+  yearsContributions,
   availableYears,
   selectedYear,
   onSelectYear,
   initialTimeOfDay = "morning",
-  onTimeOfDayChange,
+  staticTimeOfDay,
   disableInitialPopIn = false,
   isDemoMode = false,
   shareUsername,
@@ -98,33 +87,51 @@ export function ContributionTown({
 }: ContributionTownProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const controllerRef = useRef<TownSceneController | null>(null)
-  const activeYearRef = useRef(yearContributions.year)
   const shareResetTimeoutRef = useRef<number | null>(null)
   const webGlSupported = useSyncExternalStore(
     subscribeNever,
     detectWebGlSupport,
     () => true,
   )
-  const [timeOfDay, setTimeOfDay] = useState<TimeOfDayPreset>(initialTimeOfDay)
+
+  const resolvedYears = useMemo(() => {
+    if (yearsContributions && yearsContributions.length > 0) {
+      return yearsContributions
+    }
+    return yearContributions ? [yearContributions] : []
+  }, [yearContributions, yearsContributions])
+
+  const defaultSelection: YearSelection =
+    resolvedYears.length > 1
+      ? "all"
+      : (resolvedYears[0]?.year ?? new Date().getUTCFullYear())
+
+  const resolvedSelection: YearSelection = selectedYear ?? defaultSelection
+  const selectionKey = String(resolvedSelection)
+  const activeSelectionKeyRef = useRef(selectionKey)
+
+  const [isDarkHud, setIsDarkHud] = useState(
+    (staticTimeOfDay ?? initialTimeOfDay) === "twilight",
+  )
   const [muted, setMuted] = useState(true)
   const [shareCopied, setShareCopied] = useState(false)
   const [hoveredState, setHoveredState] = useState<{
-    year: number
+    selectionKey: string
     payload: HoveredCellPayload | null
-  }>({ year: yearContributions.year, payload: null })
+  }>({ selectionKey, payload: null })
   const [selectedState, setSelectedState] = useState<{
-    year: number
+    selectionKey: string
     payload: HoveredCellPayload | null
-  }>({ year: yearContributions.year, payload: null })
+  }>({ selectionKey, payload: null })
 
   const townModel = useMemo(
-    () => buildTownModel(yearContributions),
-    [yearContributions],
+    () => buildTownModelForSelection(resolvedYears, resolvedSelection),
+    [resolvedYears, resolvedSelection],
   )
 
   useEffect(() => {
-    activeYearRef.current = yearContributions.year
-  }, [yearContributions.year])
+    activeSelectionKeyRef.current = selectionKey
+  }, [selectionKey])
 
   useEffect(() => {
     if (!webGlSupported) return
@@ -134,11 +141,19 @@ export function ContributionTown({
     const controller = new TownSceneController({
       container,
       initialTimeOfDay,
+      staticTimeOfDay,
       disableInitialPopIn,
       onHoverCell: (payload) =>
-        setHoveredState({ year: activeYearRef.current, payload }),
+        setHoveredState({
+          selectionKey: activeSelectionKeyRef.current,
+          payload,
+        }),
       onSelectCell: (payload) =>
-        setSelectedState({ year: activeYearRef.current, payload }),
+        setSelectedState({
+          selectionKey: activeSelectionKeyRef.current,
+          payload,
+        }),
+      onDarkThemeChange: (isDark) => setIsDarkHud(isDark),
     })
     controllerRef.current = controller
 
@@ -146,15 +161,15 @@ export function ContributionTown({
       controller.dispose()
       controllerRef.current = null
     }
-  }, [disableInitialPopIn, initialTimeOfDay, webGlSupported])
+  }, [disableInitialPopIn, initialTimeOfDay, staticTimeOfDay, webGlSupported])
 
   useEffect(() => {
     controllerRef.current?.setTownModel(townModel)
   }, [townModel])
 
   useEffect(() => {
-    controllerRef.current?.setTimeOfDay(timeOfDay)
-  }, [timeOfDay])
+    controllerRef.current?.setStaticTimeOfDay(staticTimeOfDay)
+  }, [staticTimeOfDay])
 
   useEffect(() => {
     controllerRef.current?.setMuted(muted)
@@ -169,17 +184,21 @@ export function ContributionTown({
   }, [])
 
   const hovered =
-    hoveredState.year === yearContributions.year ? hoveredState.payload : null
+    hoveredState.selectionKey === selectionKey ? hoveredState.payload : null
   const selected =
-    selectedState.year === yearContributions.year ? selectedState.payload : null
+    selectedState.selectionKey === selectionKey ? selectedState.payload : null
   const activeInspection = hovered ?? selected
-  const isTwilight = timeOfDay === "twilight"
 
-  const glassSurfaceClass = isTwilight
+  const glassSurfaceClass = isDarkHud
     ? "border-white/15 bg-slate-950/60 text-slate-100"
     : "border-[#122033]/12 bg-[#fffaf2]/78 text-[#122033]"
 
-  const mutedTextClass = isTwilight ? "text-slate-300" : "text-[#425a75]"
+  const mutedTextClass = isDarkHud ? "text-slate-300" : "text-[#425a75]"
+
+  const yearRangeLabel =
+    townModel.years.length > 1
+      ? `${townModel.years[0]}–${townModel.years[townModel.years.length - 1]}`
+      : String(townModel.years[0] ?? "")
 
   const handleExportPng = () => {
     const controller = controllerRef.current
@@ -187,7 +206,9 @@ export function ContributionTown({
     const dataUrl = controller.exportPngDataUrl()
     const link = document.createElement("a")
     link.href = dataUrl
-    link.download = `gitropolis-${yearContributions.year}.png`
+    link.download = match(townModel.yearSelection)
+      .with("all", () => "gitropolis-all-years.png")
+      .otherwise((year) => `gitropolis-${year}.png`)
     link.click()
   }
 
@@ -195,17 +216,11 @@ export function ContributionTown({
     controllerRef.current?.replayBuildAnimation()
   }
 
-  const handleSelectTimeOfDay = (preset: TimeOfDayPreset) => {
-    setTimeOfDay(preset)
-    onTimeOfDayChange?.(preset)
-  }
-
   const handleShare = async () => {
     const shareUrl = buildGitropolisShareUrl({
       origin: window.location.origin,
       username: shareUsername ?? user?.login,
-      year: yearContributions.year,
-      timeOfDay,
+      year: resolvedSelection,
     })
 
     let copied = false
@@ -254,6 +269,17 @@ export function ContributionTown({
     }
   }
 
+  const ariaSummary = match(townModel.yearSelection)
+    .with(
+      "all",
+      () =>
+        `Interactive 3D coastal archipelago representing ${townModel.totalContributions.toLocaleString()} contributions across ${townModel.years.length} years (${yearRangeLabel})`,
+    )
+    .otherwise(
+      (year) =>
+        `Interactive 3D coastal town representing ${townModel.totalContributions.toLocaleString()} contributions in ${year}`,
+    )
+
   if (!webGlSupported) {
     return (
       <div className="flex h-full w-full items-center justify-center bg-[#cbe4f5] p-6 text-center text-[#122033]">
@@ -284,7 +310,7 @@ export function ContributionTown({
         ref={containerRef}
         role="img"
         className="h-full w-full"
-        aria-label={`Interactive 3D coastal town representing ${yearContributions.totalContributions.toLocaleString()} contributions in ${yearContributions.year}`}
+        aria-label={ariaSummary}
       />
 
       {!hideChrome && (
@@ -292,7 +318,7 @@ export function ContributionTown({
           <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-wrap items-start justify-between gap-2 p-3 sm:p-4">
             <div
               className={clsx(
-                "pointer-events-auto flex flex-wrap items-center gap-2.5 rounded-2xl border px-3 py-2 shadow-sm backdrop-blur-md transition-colors duration-300",
+                "pointer-events-auto flex flex-wrap items-center gap-2.5 rounded-2xl border px-3 py-2 shadow-sm backdrop-blur-md transition-colors duration-700",
                 glassSurfaceClass,
               )}
             >
@@ -305,7 +331,7 @@ export function ContributionTown({
               <span
                 className={clsx(
                   "h-4 w-px",
-                  isTwilight ? "bg-white/20" : "bg-[#122033]/15",
+                  isDarkHud ? "bg-white/20" : "bg-[#122033]/15",
                 )}
                 aria-hidden="true"
               />
@@ -333,7 +359,7 @@ export function ContributionTown({
                 <span
                   className={clsx(
                     "rounded-full px-2 py-0.5 text-[11px] font-semibold",
-                    isTwilight
+                    isDarkHud
                       ? "bg-amber-400/20 text-amber-200"
                       : "bg-[#d94b2b]/12 text-[#a8351c]",
                   )}
@@ -345,15 +371,22 @@ export function ContributionTown({
               {availableYears && availableYears.length > 1 && onSelectYear ? (
                 <select
                   aria-label="Select contribution year"
-                  value={selectedYear ?? yearContributions.year}
-                  onChange={(event) => onSelectYear(Number(event.target.value))}
+                  value={selectionKey}
+                  onChange={(event) =>
+                    onSelectYear(
+                      event.target.value === "all"
+                        ? "all"
+                        : Number(event.target.value),
+                    )
+                  }
                   className={clsx(
                     "cursor-pointer rounded-lg border px-2 py-1 text-xs font-semibold outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b]",
-                    isTwilight
+                    isDarkHud
                       ? "border-white/20 bg-slate-900/80 text-slate-100"
                       : "border-[#122033]/15 bg-white/80 text-[#122033]",
                   )}
                 >
+                  <option value="all">All years</option>
                   {availableYears.map((year) => (
                     <option
                       key={year}
@@ -370,7 +403,9 @@ export function ContributionTown({
                     mutedTextClass,
                   )}
                 >
-                  {yearContributions.year}
+                  {match(townModel.yearSelection)
+                    .with("all", () => `All years (${yearRangeLabel})`)
+                    .otherwise((year) => String(year))}
                 </span>
               )}
 
@@ -380,54 +415,15 @@ export function ContributionTown({
                   mutedTextClass,
                 )}
               >
-                {yearContributions.totalContributions.toLocaleString()}{" "}
-                contribution
-                {yearContributions.totalContributions === 1 ? "" : "s"}
+                {townModel.totalContributions.toLocaleString()} contribution
+                {townModel.totalContributions === 1 ? "" : "s"}
               </span>
             </div>
 
             <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-2">
-              <fieldset
-                aria-label="Time of day"
-                className={clsx(
-                  "flex items-center gap-0.5 rounded-full border p-1 shadow-sm backdrop-blur-md transition-colors duration-300",
-                  glassSurfaceClass,
-                )}
-              >
-                {TIME_OPTIONS.map((option) => {
-                  const Icon = option.icon
-                  const isActive = timeOfDay === option.preset
-                  return (
-                    <button
-                      key={option.preset}
-                      type="button"
-                      onClick={() => handleSelectTimeOfDay(option.preset)}
-                      aria-pressed={isActive}
-                      aria-label={`${option.label} lighting`}
-                      className={clsx(
-                        "flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition-colors",
-                        isActive
-                          ? isTwilight
-                            ? "bg-amber-300 text-slate-950"
-                            : "bg-[#122033] text-[#fffaf2]"
-                          : isTwilight
-                            ? "text-slate-200 hover:bg-white/10"
-                            : "text-[#2c445f] hover:bg-[#122033]/8",
-                      )}
-                    >
-                      <Icon
-                        className="size-3.5"
-                        aria-hidden="true"
-                      />
-                      <span className="hidden sm:inline">{option.label}</span>
-                    </button>
-                  )
-                })}
-              </fieldset>
-
               <div
                 className={clsx(
-                  "flex items-center gap-1 rounded-full border p-1 shadow-sm backdrop-blur-md transition-colors duration-300",
+                  "flex items-center gap-1 rounded-full border p-1 shadow-sm backdrop-blur-md transition-colors duration-700",
                   glassSurfaceClass,
                 )}
               >
@@ -439,7 +435,7 @@ export function ContributionTown({
                     title="View heatmap"
                     className={clsx(
                       "flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition-colors",
-                      isTwilight ? "hover:bg-white/10" : "hover:bg-[#122033]/8",
+                      isDarkHud ? "hover:bg-white/10" : "hover:bg-[#122033]/8",
                     )}
                   >
                     <CalendarDays
@@ -459,7 +455,7 @@ export function ContributionTown({
                   title={muted ? "Enable cozy plop sound" : "Mute sound"}
                   className={clsx(
                     "flex size-7 cursor-pointer items-center justify-center rounded-full transition-colors",
-                    isTwilight ? "hover:bg-white/10" : "hover:bg-[#122033]/8",
+                    isDarkHud ? "hover:bg-white/10" : "hover:bg-[#122033]/8",
                   )}
                 >
                   {muted ? (
@@ -482,7 +478,7 @@ export function ContributionTown({
                   title="Replay build animation"
                   className={clsx(
                     "flex size-7 cursor-pointer items-center justify-center rounded-full transition-colors",
-                    isTwilight ? "hover:bg-white/10" : "hover:bg-[#122033]/8",
+                    isDarkHud ? "hover:bg-white/10" : "hover:bg-[#122033]/8",
                   )}
                 >
                   <RotateCcw
@@ -498,7 +494,7 @@ export function ContributionTown({
                   title="Save PNG snapshot"
                   className={clsx(
                     "flex size-7 cursor-pointer items-center justify-center rounded-full transition-colors",
-                    isTwilight ? "hover:bg-white/10" : "hover:bg-[#122033]/8",
+                    isDarkHud ? "hover:bg-white/10" : "hover:bg-[#122033]/8",
                   )}
                 >
                   <Download
@@ -517,10 +513,10 @@ export function ContributionTown({
                   className={clsx(
                     "flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition-colors",
                     shareCopied
-                      ? isTwilight
+                      ? isDarkHud
                         ? "bg-emerald-400/20 text-emerald-200"
                         : "bg-emerald-600/15 text-emerald-800"
-                      : isTwilight
+                      : isDarkHud
                         ? "hover:bg-white/10"
                         : "hover:bg-[#122033]/8",
                   )}
@@ -552,7 +548,7 @@ export function ContributionTown({
                     title="Sign out"
                     className={clsx(
                       "flex size-7 cursor-pointer items-center justify-center rounded-full transition-colors",
-                      isTwilight ? "hover:bg-white/10" : "hover:bg-[#122033]/8",
+                      isDarkHud ? "hover:bg-white/10" : "hover:bg-[#122033]/8",
                     )}
                   >
                     <LogOut
@@ -570,35 +566,51 @@ export function ContributionTown({
           {activeInspection ? (
             <div
               className={clsx(
-                "pointer-events-none absolute bottom-14 left-3 z-20 rounded-2xl border px-3.5 py-2.5 shadow-md backdrop-blur-md transition-colors duration-200 sm:bottom-4 sm:right-4 sm:left-auto",
+                "pointer-events-none absolute bottom-14 left-3 z-20 rounded-2xl border px-3.5 py-2.5 shadow-md backdrop-blur-md transition-colors duration-700 sm:bottom-4 sm:right-4 sm:left-auto",
                 glassSurfaceClass,
               )}
               role="status"
             >
               <p className="font-display text-sm font-bold leading-tight">
                 {activeInspection.cell.buildingLabel}
+                {townModel.yearSelection === "all"
+                && activeInspection.cell.islandYear !== null
+                  ? ` · ${activeInspection.cell.islandYear}`
+                  : ""}
               </p>
               <p
                 className={clsx("mt-0.5 tabular-nums text-xs", mutedTextClass)}
               >
-                {activeInspection.cell.day
-                  ? `${activeInspection.cell.day.contributionCount} contribution${
-                      activeInspection.cell.day.contributionCount === 1
-                        ? ""
-                        : "s"
-                    } · ${formatTooltipDate(activeInspection.cell.day.date)}`
-                  : match(activeInspection.cell.kind)
+                {match(activeInspection.cell.period)
+                  .with(
+                    { granularity: "day" },
+                    (period) =>
+                      `${period.contributionCount} contribution${
+                        period.contributionCount === 1 ? "" : "s"
+                      } · ${formatTooltipDate(period.date)}`,
+                  )
+                  .with(
+                    { granularity: "week" },
+                    (period) =>
+                      `${period.contributionCount} contribution${
+                        period.contributionCount === 1 ? "" : "s"
+                      } · Week of ${formatTooltipDate(period.startDate)}`,
+                  )
+                  .with(null, () =>
+                    match(activeInspection.cell.kind)
                       .with("courtyard", () => "Enclosed courtyard pocket")
                       .with("building", () => "Coastal building")
                       .with("water", () => "Harbor water")
-                      .exhaustive()}
+                      .exhaustive(),
+                  )
+                  .exhaustive()}
               </p>
             </div>
           ) : null}
 
           <p
             className={clsx(
-              "pointer-events-none absolute bottom-3 left-3 z-10 rounded-full border px-3 py-1 text-[11px] font-medium backdrop-blur-sm sm:bottom-4 sm:left-4",
+              "pointer-events-none absolute bottom-3 left-3 z-10 rounded-full border px-3 py-1 text-[11px] font-medium backdrop-blur-sm transition-colors duration-700 sm:bottom-4 sm:left-4",
               glassSurfaceClass,
               mutedTextClass,
             )}

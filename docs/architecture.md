@@ -177,12 +177,12 @@ All developer tool routes are static (no dynamic segments). The LLM Pricing tool
 
 1. `/gitropolis` renders a server-rendered `LandingSection` (H1, feature cards) passed into the `Gitropolis` client component, plus breadcrumb and WebApplication JSON-LD.
 2. On mount, the client component calls the `getGithubData` server action, which reads the `gitropolis_token` httpOnly cookie. With no token it returns `unauthenticated`; otherwise it makes two GitHub GraphQL calls — first `viewer { login name avatarUrl createdAt }` to learn the account's first year, then one query with an aliased `contributionsCollection` (Jan 1 – Dec 31) per year from that first year to the current year — and returns the viewer profile plus one `YearContributions` entry per year. Intensity level is derived server-side as `colors.indexOf(day.color)`. The access token never leaves the server.
-3. The `unauthenticated` phase renders the live interactive demo island (`ContributionTown` with deterministic `createDemoYearContributions`) full-bleed behind a frosted-glass welcome overlay (`landingContent`, optional decoded `?error=` banner, `"Sign in with GitHub"` link to `/api/github/login`, and an `"Explore demo town"` button that dismisses the card so visitors can orbit and inspect freely with a top-right sign-in pill).
+3. The `unauthenticated` phase renders the live interactive multi-year demo archipelago (`ContributionTown` with deterministic `createDemoMultiYearContributions`) full-bleed behind a frosted-glass welcome overlay (`landingContent`, optional decoded `?error=` banner, `"Sign in with GitHub"` link to `/api/github/login`, and an `"Explore demo town"` button that dismisses the card so visitors can orbit, switch between `"All years"` and single years, and inspect freely with a top-right sign-in pill).
 4. `GET /api/github/login` generates a random `state`, stores it in a short-lived `gitropolis_oauth_state` httpOnly cookie, and redirects to GitHub's authorize URL with the `read:user` scope and a `redirect_uri` derived from the request origin.
 5. GitHub redirects back to `GET /api/github/callback?code=...&state=...`, which validates the `state` against the cookie, exchanges the code for an access token at GitHub's token endpoint (using the server-side `GITHUB_CLIENT_SECRET`), stores the token in a `gitropolis_token` httpOnly cookie, and redirects to `/gitropolis`. Failures (state mismatch, exchange error, denied access, missing config) redirect with a descriptive `?error=` code.
-6. The `ready` phase defaults to the full-bleed Townscaper-style 3D view (`ContributionTown`) for the selected year (defaulting to the newest year). `town-grid.ts` generates a deterministic irregular relaxed quad mesh (hex triangle disc → greedy triangle-to-quad pairing → midpoint subdivision → 24 squarifying Laplacian iterations) and selects a multi-lobe coastal island ordered in alternating radial rings. `town-grammar.ts` maps days to story counts, monthly pastel neighborhood palettes, enclosed garden/fountain/plaza courtyards, canal arch bridges, alley clotheslines, waterfront piers, moored rowboats, dormers, striped awnings, chimneys, and spire weathervanes. `town-mesh.ts` cage-deforms watertight clay-wobble architecture with baked analytical alley/eave vertex AO and mossy seawall weathering into 6 batched `BufferGeometry` buckets plus a raycast picking mesh.
-7. `TownSceneController` (`town-scene.ts`) renders with vanilla `three` (telephoto `PerspectiveCamera(30)`, damped `OrbitControls`, procedural stucco/roof-tile/limestone bump maps, 3-stop sky dome with drifting clouds, 256×256 exact EDT coastline-SDF turquoise water shader with pulsing concentric white shoreline foam rings, GPU squash-and-stretch pop-in + synchronized `customDepthMaterial` shadows + click spring bounce + breeze sway, staggered Twilight glowing windows, custom cool-periwinkle depth contact AO pass with direct-render fallback, circling seagulls, rising chimney smoke, bobbing rowboats, rotating weathervanes, and pop-in water ripples/cloud poofs). Floating frosted-glass HUD controls provide Year selection, Morning/Golden Hour/Twilight presets, Town ↔ Heatmap toggle (reusing `ContributionHeatmap`), muted-by-default Web Audio plop sound toggle, Replay Build, PNG snapshot export, Share link copy (with brief `"Copied"` feedback), hover/click inspection tooltip, and Sign Out (`POST /api/github/logout`).
-8. Sharing & OpenGraph: clicking **Share** (in the 3D HUD or Heatmap view) copies a canonical URL built by `buildGitropolisShareUrl` — `/gitropolis/[username]?year=YYYY&time=golden-hour|twilight` for signed-in or shared towns (omitting `time` for default `morning`), or `/gitropolis` in demo mode. The dynamic `/gitropolis/[username]` route loads public contributions via `fetchPublicGithubContributions` (GitHub GraphQL when optional `GITHUB_TOKEN` is set, otherwise falling back to GitHub's public `/users/<username>/contributions` HTML calendar cached for 1 hour with `revalidate: 3600`), supports interactive year switching via the `fetchPublicGithubYearAction` server action without remounting the WebGL canvas, syncs query params with `window.history.replaceState`, and displays a `"Build yours"` CTA linking to `/gitropolis`. Its `generateMetadata` outputs personalized OpenGraph and Twitter Card tags pointing to `GET /api/gitropolis/og?username=...&year=...&time=...`, which renders a 1200×630 `ImageResponse` card containing the user's avatar (or monogram), contribution stats, and a pure-TypeScript 2.5D isometric SVG rendering (`town-og-svg.ts`) of that user's actual island styled for Morning, Golden Hour, or Twilight. The root `/gitropolis` route uses the static `public/gitropolis-og.jpg` snapshot for its OpenGraph and Twitter cards.
+6. The `ready` phase defaults to the full-bleed Townscaper-style 3D view (`ContributionTown`), selecting **`"All years"`** (`YearSelection = "all"`) by default when multiple years exist and falling back to the single year otherwise. `town-grid.ts` generates deterministic irregular relaxed quad meshes (hex triangle disc → greedy triangle-to-quad pairing → midpoint subdivision → 24 squarifying Laplacian iterations) and supports configurable `hexRingCount` (`6` for a single-year daily island, `3` for weekly archipelago mini-islands) plus organic coastal lobe phase offsets. `town-grammar.ts` exposes `buildTownModel` (daily single-year island), `buildArchipelagoTownModel` (Year-by-Year Archipelago placing each active year as its own weekly pastel mini-island with global cross-year quartile intensity scaling, non-overlapping golden-angle harbor placement, centered bounding box, and per-island pier/bridge/clothesline/boat budgets), and `buildTownModelForSelection`. `town-mesh.ts` cage-deforms watertight clay-wobble architecture with baked analytical alley/eave vertex AO and mossy seawall weathering into 6 batched `BufferGeometry` buckets plus a raycast picking mesh.
+7. `TownSceneController` (`town-scene.ts`) renders with vanilla `three` (telephoto `PerspectiveCamera(30)` with far plane `420`, damped `OrbitControls`, procedural stucco/roof-tile/limestone bump maps, radius-`280` 3-stop sky dome with drifting clouds, `520×520` plane with 256×256/512×512 exact EDT coastline-SDF turquoise water shader and pulsing concentric white shoreline foam rings, dynamic sun distance/shadow frustum/fog scaling for large archipelagos, GPU squash-and-stretch pop-in + synchronized `customDepthMaterial` shadows + click spring bounce + breeze sway, staggered Twilight glowing windows, custom cool-periwinkle depth contact AO pass with direct-render fallback, circling seagulls scaling with `boundsRadius`, chimney smoke distributed across all islands, bobbing rowboats, rotating weathervanes, and pop-in water ripples/cloud poofs). Lighting **automatically cycles continuously** through **Morning → Golden Hour → Twilight → Dawn → Morning** (~60s smoothstep loop; paused on Morning under `prefers-reduced-motion`, or lockable via `staticTimeOfDay` for Storybook snapshots), reporting dark/light HUD switches with hysteresis via `onDarkThemeChange`. Floating frosted-glass HUD controls provide Year selection (`"All years"` + individual years), Town ↔ Heatmap toggle (reusing `ContributionHeatmap`), muted-by-default Web Audio plop sound toggle, Replay Build, PNG snapshot export, Share link copy (with brief `"Copied"` feedback), hover/click inspection tooltip (showing year + week range for archipelago cells or exact day for single-year cells), and Sign Out (`POST /api/github/logout`).
+8. Sharing & OpenGraph: clicking **Share** (in the 3D HUD or Heatmap view) copies a canonical URL built by `buildGitropolisShareUrl` — `/gitropolis/[username]` (default `"All years"` archipelago) or `/gitropolis/[username]?year=YYYY` (omitting `time` so shared views cycle automatically, while still honoring legacy `?time=` links as the starting phase). The dynamic `/gitropolis/[username]` route loads public contributions via `fetchPublicGithubContributions` (GitHub GraphQL fetching all years when optional `GITHUB_TOKEN` is set, otherwise falling back to GitHub's public `/users/<username>/contributions` HTML calendar cached for 1 hour with `revalidate: 3600`, fetching remaining years in parallel batches of 5 for `"all"`), supports interactive `"All years"` and single-year switching via the `fetchPublicGithubYearAction` server action without remounting the WebGL canvas, syncs query params with `window.history.replaceState`, and displays a `"Build yours"` CTA linking to `/gitropolis`. Its `generateMetadata` outputs personalized OpenGraph and Twitter Card tags pointing to `GET /api/gitropolis/og?username=...&year=...`, which renders a 1200×630 `ImageResponse` card containing the user's avatar (or monogram), contribution stats (`Year islands` or `Active days`, plus `Bell spires`/`Buildings`), and a pure-TypeScript 2.5D isometric SVG rendering (`town-og-svg.ts`, skipping sub-pixel window polygons when `scale < 6.5`) of that user's actual archipelago or single-year island. The root `/gitropolis` route uses the static `public/gitropolis-og.jpg` snapshot for its OpenGraph and Twitter cards.
 
 ## Key design decisions
 
@@ -361,24 +361,24 @@ Generated or dependency-managed directories such as `.next/`, `node_modules/`, `
 | `app/developer/qr-stream/_lib/qr-protocol.ts` | QR Stream frame protocol (chunking, JSON envelopes, base64 helpers, frame parsing, file assembly) |
 | `app/gitropolis/page.tsx` | Gitropolis route page (metadata with static OG/Twitter image, JSON-LD, SEO content, client orchestrator) |
 | `app/gitropolis/[username]/page.tsx` | Dynamic public share page for a GitHub user's Gitropolis town with personalized `generateMetadata`, Breadcrumb JSON-LD, 404 handling, and transient error recovery |
-| `app/gitropolis/[username]/_components/shared-gitropolis.tsx` | Public share client orchestrator (cached/on-demand year switching, URL param sync, lighting preset, Town ↔ Heatmap toggle, Share link copy, `"Build yours"` CTA) |
-| `app/gitropolis/_components/gitropolis.tsx` | Gitropolis client orchestrator (auth phase machine, demo town overlay/dismiss, year switcher, active lighting tracking, Share button in Heatmap, Town ↔ Heatmap view toggle, sign-out) |
-| `app/gitropolis/_components/contribution-town.tsx` | Full-bleed Townscaper-style 3D coastal town client component with frosted-glass HUD (year selector, time-of-day, sound, replay, PNG export, Share link copy, tooltip, WebGL fallback) |
-| `app/gitropolis/_components/town-scene.ts` | Vanilla Three.js scene controller (sky dome, coastline-SDF foam water, GPU pop-in/bounce/sway shaders + depth pass, Twilight window glow, depth contact AO pass, seagulls, smoke, boats, weathervanes, ripples/poofs, picking) |
+| `app/gitropolis/[username]/_components/shared-gitropolis.tsx` | Public share client orchestrator (cached/on-demand `"All years"` and single-year switching, URL param sync, Town ↔ Heatmap toggle with stacked all-years view, Share link copy, `"Build yours"` CTA) |
+| `app/gitropolis/_components/gitropolis.tsx` | Gitropolis client orchestrator (auth phase machine, multi-year demo archipelago overlay/dismiss, `"All years"` default year switcher, Share button in Heatmap, Town ↔ Heatmap view toggle, sign-out) |
+| `app/gitropolis/_components/contribution-town.tsx` | Full-bleed Townscaper-style 3D coastal town & archipelago client component with auto-adapting frosted-glass HUD (`"All years"` + year selector, sound, replay, PNG export, Share link copy, day/week tooltip, WebGL fallback) |
+| `app/gitropolis/_components/town-scene.ts` | Vanilla Three.js scene controller (automatic 4-stop Morning → Golden Hour → Twilight → Dawn lighting cycle with `staticTimeOfDay` override, sky dome, coastline-SDF foam water, dynamic shadow/fog/SDF scaling, GPU pop-in/bounce/sway shaders + depth pass, Twilight window glow, depth contact AO pass, seagulls, smoke, boats, weathervanes, ripples/poofs, picking) |
 | `app/gitropolis/_components/contribution-heatmap.tsx` | GitHub-style contribution calendar heatmap (months, weekday gutter, intensity levels, legend) |
-| `app/gitropolis/_components/landing-section.tsx` | Server-rendered landing section with feature cards over the frosted-glass demo island card |
-| `app/gitropolis/_components/types.ts` | Gitropolis shared types (ContributionDay/Week, GithubUser, YearContributions, GithubData) |
-| `app/gitropolis/_lib/share.ts` | Pure share URL helpers and strict validators for GitHub usernames, years, and lighting presets |
-| `app/gitropolis/_lib/public-github.ts` | Server-side public GitHub contributions fetcher (optional `GITHUB_TOKEN` GraphQL primary + public `/users/<username>/contributions` HTML fallback, wrapped with React `cache`) |
-| `app/gitropolis/_lib/public-github-actions.ts` | Server action exposing `fetchPublicGithubYearAction` for client-side year switching on shared towns |
-| `app/gitropolis/_lib/town-og-svg.ts` | Pure-TypeScript 2.5D isometric town projector returning typed SVG primitives and stats for OpenGraph `ImageResponse` cards |
-| `app/gitropolis/_lib/town-types.ts` | Procedural town shared types (Point2D, QuadCell, TownGrid, TimeOfDayPreset, RoofStyle, CellKind, CourtyardFeature, TownPaletteColor, TownCell, CanalBridge, AlleyClothesline, MooredBoat, ChimneyOutlet, WeathervaneAnchor, TownModel) |
-| `app/gitropolis/_lib/town-grid.ts` | Deterministic irregular relaxed quad mesh generator (hex disc, triangle pairing, midpoint subdivision, squarifying Laplacian relaxation, organic coastal island cell ordering) |
-| `app/gitropolis/_lib/town-grammar.ts` | Neighbor-aware architectural grammar mapping `YearContributions` to `TownModel` (story heights, district palettes, courtyards, bridges, piers, awnings, clotheslines, boats, reveal wave order) |
-| `app/gitropolis/_lib/town-textures.ts` | Procedural canvas bump maps (stucco, roof tile, limestone) and 256×256 exact 2D EDT coastline signed distance field texture generator |
+| `app/gitropolis/_components/landing-section.tsx` | Server-rendered landing section with feature cards over the frosted-glass demo archipelago card |
+| `app/gitropolis/_components/types.ts` | Gitropolis shared types (ContributionDay/Week, GithubUser, YearContributions, YearSelection, GithubData) |
+| `app/gitropolis/_lib/share.ts` | Pure share URL helpers and strict validators for GitHub usernames, year selections (`"all"` or numeric year), and lighting presets |
+| `app/gitropolis/_lib/public-github.ts` | Server-side public GitHub contributions fetcher (optional `GITHUB_TOKEN` GraphQL primary + batched public `/users/<username>/contributions` HTML fallback for `"all"` or single years, wrapped with React `cache`) |
+| `app/gitropolis/_lib/public-github-actions.ts` | Server action exposing `fetchPublicGithubYearAction` for client-side `"All years"` and year switching on shared towns |
+| `app/gitropolis/_lib/town-og-svg.ts` | Pure-TypeScript 2.5D isometric town & archipelago projector returning typed SVG primitives and stats for OpenGraph `ImageResponse` cards |
+| `app/gitropolis/_lib/town-types.ts` | Procedural town shared types (Point2D, QuadCell, TownGrid, TimeOfDayPreset, RoofStyle, CellKind, CourtyardFeature, TownCellPeriod, ArchipelagoIsland, TownPaletteColor, TownCell, CanalBridge, AlleyClothesline, MooredBoat, ChimneyOutlet, WeathervaneAnchor, TownModel) |
+| `app/gitropolis/_lib/town-grid.ts` | Deterministic irregular relaxed quad mesh generator with configurable `hexRingCount` (hex disc, triangle pairing, midpoint subdivision, squarifying Laplacian relaxation, organic coastal island cell ordering with lobe phase offset) |
+| `app/gitropolis/_lib/town-grammar.ts` | Neighbor-aware architectural grammar (`buildTownModel`, `buildArchipelagoTownModel`, `buildTownModelForSelection`) mapping single years to daily islands and all years to a Year-by-Year weekly archipelago with global quartile heights, non-overlapping harbor layout, and per-island detail budgets |
+| `app/gitropolis/_lib/town-textures.ts` | Procedural canvas bump maps (stucco, roof tile, limestone) and 256×256/512×512 exact 2D EDT coastline signed distance field texture generator |
 | `app/gitropolis/_lib/town-mesh.ts` | Quad-cage deformed watertight architectural mesh builder with clay micro-wobble, baked alley/eave vertex AO, mossy seawall weathering, 6 batched GPU buckets, picking mesh, and rowboat geometry builder |
 | `app/gitropolis/_lib/town-audio.ts` | Muted-by-default Web Audio pentatonic marimba/woodblock plop synthesizer |
-| `app/gitropolis/_lib/demo-contributions.ts` | Deterministic contribution preset generator (`balanced`, `active`, `sparse`) for the unauthenticated demo island and Storybook stories |
+| `app/gitropolis/_lib/demo-contributions.ts` | Deterministic single-year (`balanced`, `active`, `sparse`) and multi-year (`createDemoMultiYearContributions`) contribution generators for Demo Island and Storybook stories |
 | `app/gitropolis/_lib/github.ts` | Server action reading the token cookie and fetching every contribution year via GitHub GraphQL |
 | `app/api/github/login/route.ts` | GitHub OAuth authorize redirect (generates and stores CSRF state, redirects to GitHub) |
 | `app/api/github/callback/route.ts` | GitHub OAuth callback (validates state, exchanges code for token, sets token cookie, redirects) |
@@ -1031,6 +1031,8 @@ type YearContributions = {
   weeks: ContributionWeek[]
 }
 
+type YearSelection = "all" | number
+
 type GithubData = {
   user: GithubUser
   years: YearContributions[]
@@ -1052,13 +1054,14 @@ type GithubDataResult =
 type GitropolisShareParameters = {
   origin: string
   username?: string | null
-  year?: number | null
+  year?: YearSelection | null
   timeOfDay?: TimeOfDayPreset | null
 }
 
 type PublicGithubProfileData = {
   user: GithubUser
   selectedYear: YearContributions
+  selectedYearSelection: YearSelection
   availableYears: number[]
   yearsByNumber: Record<number, YearContributions>
 }
@@ -1078,6 +1081,24 @@ type TimeOfDayPreset = "morning" | "golden-hour" | "twilight"
 type RoofStyle = "gable" | "hip" | "terrace" | "dome" | "spire"
 type CellKind = "water" | "courtyard" | "building"
 type CourtyardFeature = "garden-tree" | "fountain" | "plaza"
+
+type TownCellPeriod =
+  | { granularity: "day"; date: string; contributionCount: number }
+  | {
+      granularity: "week"
+      year: number
+      startDate: string
+      endDate: string
+      contributionCount: number
+      activeDayCount: number
+    }
+
+type ArchipelagoIsland = {
+  year: number
+  totalContributions: number
+  center: Point2D
+  boundsRadius: number
+}
 
 type TownPaletteColor = {
   name: string
@@ -1103,7 +1124,9 @@ type TownGrid = {
 }
 
 type TownModel = {
-  year: number
+  yearSelection: YearSelection
+  years: number[]
+  islands: ArchipelagoIsland[]
   totalContributions: number
   grid: TownGrid
   cells: TownCell[]

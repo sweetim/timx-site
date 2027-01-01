@@ -1,4 +1,5 @@
 import { match } from "ts-pattern"
+import type { YearSelection } from "../_components/types"
 import type { TimeOfDayPreset } from "./town-types"
 
 export const GITROPOLIS_SITE_ORIGIN = "https://timx.co"
@@ -12,7 +13,7 @@ export const VALID_TIME_OF_DAY_PRESETS: readonly TimeOfDayPreset[] = [
 export type GitropolisShareParameters = {
   origin: string
   username?: string | null
-  year?: number | null
+  year?: YearSelection | null
   timeOfDay?: TimeOfDayPreset | null
 }
 
@@ -49,6 +50,16 @@ export function parseShareYear(
   }
 
   return fallbackYear ?? null
+}
+
+export function parseShareYearSelection(
+  rawYear: string | string[] | null | undefined,
+): YearSelection | null {
+  const firstValue = getFirstValue(rawYear)?.trim().toLowerCase() ?? null
+  if (firstValue === "all") {
+    return "all"
+  }
+  return parseShareYear(rawYear)
 }
 
 export function parseTimeOfDayPreset(
@@ -106,13 +117,15 @@ export function buildGitropolisShareUrl(
 
 export function buildGitropolisOpenGraphImageUrl(parameters: {
   username: string
-  year: number
-  timeOfDay: TimeOfDayPreset
+  year: YearSelection
+  timeOfDay?: TimeOfDayPreset
 }): string {
   const searchParameters = new URLSearchParams({
     username: parameters.username,
     year: String(parameters.year),
-    time: parameters.timeOfDay,
   })
+  if (parameters.timeOfDay) {
+    searchParameters.set("time", parameters.timeOfDay)
+  }
   return `/api/gitropolis/og?${searchParameters.toString()}`
 }
