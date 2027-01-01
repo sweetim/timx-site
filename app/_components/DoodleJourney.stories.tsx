@@ -22,7 +22,8 @@ const sampleChapters: DoodleJourneyChapter[] = [
       "Building hardware, microcontrollers, and early autonomous shuttles and delivery prototypes.",
     highlights: ["Embedded", "Microcontrollers", "Autonomous Shuttles"],
     imageUrl: "/journey/chapter-embedded.webp",
-    imageAlt: "Miniature embedded circuit board and prototype autonomous shuttle",
+    imageAlt:
+      "Miniature embedded circuit board and prototype autonomous shuttle",
     imageFit: "cover",
   },
   {
@@ -103,5 +104,13 @@ export const MobileViewport: Story = {
   },
   globals: {
     viewport: { value: "mobile1", isRotated: false },
+  },
+}
+
+export const FinaleDaylight: Story = {
+  args: {
+    chapters: sampleChapters,
+    initialProgress: 0.98,
+    disableScrollPinning: true,
   },
 }
