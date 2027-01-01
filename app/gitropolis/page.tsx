@@ -13,10 +13,27 @@ export const metadata: Metadata = {
     "Sign in with GitHub to turn your contribution history into a sunlit, interactive Townscaper-style 3D coastal town—or explore the demo island live.",
   alternates: { canonical: "https://timx.co/gitropolis" },
   openGraph: {
+    type: "website",
+    siteName: "timx",
     title: "Gitropolis — 3D GitHub Contribution Town",
     description:
       "Turn your GitHub contribution history into a sunlit, interactive 3D coastal town with bell spires, canal bridges, twilight windows, and yearly heatmaps.",
     url: "https://timx.co/gitropolis",
+    images: [
+      {
+        url: "/gitropolis-og.jpg",
+        width: 1200,
+        height: 630,
+        alt: "Gitropolis — 3D GitHub Contribution Town",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Gitropolis — 3D GitHub Contribution Town",
+    description:
+      "Turn your GitHub contribution history into a sunlit, interactive 3D coastal town with bell spires, canal bridges, twilight windows, and yearly heatmaps.",
+    images: ["/gitropolis-og.jpg"],
   },
 }
 

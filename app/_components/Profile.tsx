@@ -53,6 +53,8 @@ export type ProfileFeaturedLink = {
   icon?: LucideIcon
   category: ProfileFeaturedWorkCategory
   badge?: string
+  imageUrl?: string
+  imageAlt?: string
 }
 
 export type ProfileProps = {
@@ -65,17 +67,6 @@ export type ProfileProps = {
   journeyChapters: DoodleJourneyChapter[]
   spotlightWork?: ProfileFeaturedLink
   totalToolCount: number
-}
-
-type SkylineRoofVariant = "flat" | "gable" | "dome"
-
-type SkylineColumn = {
-  identifier: string
-  heightClassName: string
-  widthClassName: string
-  bodyClassName: string
-  roofClassName: string
-  roofVariant: SkylineRoofVariant
 }
 
 const craftAreaIcons = {
@@ -101,138 +92,6 @@ function getFeaturedWorkIconClasses(
       () => "border-emerald-900/12 bg-emerald-100/80 text-emerald-900",
     )
     .with("project", () => "border-[#d94b2b]/20 bg-[#d94b2b]/10 text-[#b5381d]")
-    .exhaustive()
-}
-
-const distantSkylineColumns: SkylineColumn[] = [
-  {
-    identifier: "far-west",
-    heightClassName: "h-20",
-    widthClassName: "w-7",
-    bodyClassName: "bg-[#bfd8ee]/75",
-    roofClassName: "bg-[#dcebf7]/80",
-    roofVariant: "flat",
-  },
-  {
-    identifier: "far-arch",
-    heightClassName: "h-28",
-    widthClassName: "w-8",
-    bodyClassName: "bg-[#c8d8ed]/75",
-    roofClassName: "bg-[#e3edf8]/80",
-    roofVariant: "dome",
-  },
-  {
-    identifier: "far-ridge",
-    heightClassName: "h-24",
-    widthClassName: "w-6",
-    bodyClassName: "bg-[#d4dbe9]/75",
-    roofClassName: "bg-[#ebeff6]/80",
-    roofVariant: "gable",
-  },
-  {
-    identifier: "far-spire",
-    heightClassName: "h-28 sm:h-36",
-    widthClassName: "w-9",
-    bodyClassName: "bg-[#f0d9cf]/70",
-    roofClassName: "bg-[#f9eae3]/80",
-    roofVariant: "dome",
-  },
-  {
-    identifier: "far-east",
-    heightClassName: "h-22",
-    widthClassName: "w-7",
-    bodyClassName: "bg-[#d5dff0]/75",
-    roofClassName: "bg-[#e8eef7]/80",
-    roofVariant: "flat",
-  },
-]
-
-const foregroundSkylineColumns: SkylineColumn[] = [
-  {
-    identifier: "west-dock",
-    heightClassName: "h-12",
-    widthClassName: "w-7 sm:w-8",
-    bodyClassName: "from-[#f6b8a8] to-[#e99680]",
-    roofClassName: "bg-[#fde2d9]",
-    roofVariant: "flat",
-  },
-  {
-    identifier: "lantern-house",
-    heightClassName: "h-20",
-    widthClassName: "w-8 sm:w-9",
-    bodyClassName: "from-[#f8d79b] to-[#eeb666]",
-    roofClassName: "bg-[#d9694a]",
-    roofVariant: "gable",
-  },
-  {
-    identifier: "harbor-keep",
-    heightClassName: "h-15",
-    widthClassName: "w-7 sm:w-8",
-    bodyClassName: "from-[#b2dfd1] to-[#87c4b3]",
-    roofClassName: "bg-[#e2f4ee]",
-    roofVariant: "flat",
-  },
-  {
-    identifier: "sun-spire",
-    heightClassName: "h-24 sm:h-30",
-    widthClassName: "w-9 sm:w-10",
-    bodyClassName: "from-[#f9cba8] to-[#ec9c76]",
-    roofClassName: "bg-[#cf5334]",
-    roofVariant: "dome",
-  },
-  {
-    identifier: "citadel-tower",
-    heightClassName: "h-24",
-    widthClassName: "w-8 sm:w-9",
-    bodyClassName: "from-[#bdd9f3] to-[#90b9e2]",
-    roofClassName: "bg-[#e5f1fc]",
-    roofVariant: "gable",
-  },
-  {
-    identifier: "canal-loft",
-    heightClassName: "h-16",
-    widthClassName: "w-7 sm:w-8",
-    bodyClassName: "from-[#f9e3bd] to-[#efc887]",
-    roofClassName: "bg-[#fff4e0]",
-    roofVariant: "flat",
-  },
-  {
-    identifier: "east-terrace",
-    heightClassName: "h-11",
-    widthClassName: "w-7 sm:w-8",
-    bodyClassName: "from-[#d8c7ee] to-[#baa1de]",
-    roofClassName: "bg-[#f0e9fa]",
-    roofVariant: "dome",
-  },
-]
-
-function renderRoofCap(column: SkylineColumn) {
-  return match(column.roofVariant)
-    .with("dome", () => (
-      <div
-        className={clsx(
-          "h-3 w-3/4 rounded-t-full shadow-xs",
-          column.roofClassName,
-        )}
-      />
-    ))
-    .with("gable", () => (
-      <div
-        className={clsx(
-          "h-2.5 w-full rounded-t-sm shadow-xs",
-          column.roofClassName,
-        )}
-        style={{ clipPath: "polygon(50% 0%, 100% 100%, 0% 100%)" }}
-      />
-    ))
-    .with("flat", () => (
-      <div
-        className={clsx(
-          "h-1.5 w-full rounded-t-xs shadow-xs",
-          column.roofClassName,
-        )}
-      />
-    ))
     .exhaustive()
 }
 
@@ -469,66 +328,21 @@ const Profile: FC<ProfileProps> = ({
                       </span>
                     </div>
 
-                    <div
-                      className="relative flex h-52 flex-col justify-end overflow-hidden rounded-xl border border-[#122033]/10 bg-linear-to-b from-[#93d2f8] via-[#cde9fb] to-[#fbe4c4] sm:h-64 md:col-span-6"
-                      aria-hidden="true"
-                    >
-                      <div className="pointer-events-none absolute top-5 right-7 size-16 rounded-full bg-radial from-[#fff9e8] via-[#ffe2a3] to-[#f6c56f]/0 blur-[1px]" />
-                      <div className="pointer-events-none absolute top-8 left-7 h-3 w-16 rounded-full bg-white/70 blur-xs" />
-                      <div className="pointer-events-none absolute top-13 left-20 h-2.5 w-12 rounded-full bg-white/60 blur-xs" />
-
-                      <div className="pointer-events-none absolute inset-x-0 bottom-11 z-0 flex items-end justify-center gap-2 px-6 transition-transform duration-700 ease-out group-hover:-translate-y-1 group-hover:scale-[1.02]">
-                        {distantSkylineColumns.map((column) => (
-                          <div
-                            key={column.identifier}
-                            className="flex flex-col items-center"
-                          >
-                            {renderRoofCap(column)}
-                            <div
-                              className={clsx(
-                                "rounded-t-xs",
-                                column.widthClassName,
-                                column.heightClassName,
-                                column.bodyClassName,
-                              )}
-                            />
-                          </div>
-                        ))}
+                    {spotlightWork.imageUrl && (
+                      <div className="relative aspect-16/10 w-full overflow-hidden rounded-xl border border-[#122033]/10 bg-[#a8d6f5] shadow-xs sm:aspect-auto sm:h-64 md:col-span-6 md:h-72">
+                        <Image
+                          src={spotlightWork.imageUrl}
+                          alt={spotlightWork.imageAlt ?? spotlightWork.title}
+                          fill
+                          sizes="(min-width: 768px) 50vw, 100vw"
+                          className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                        />
+                        <div
+                          className="pointer-events-none absolute inset-0 rounded-xl ring-1 ring-inset ring-white/35"
+                          aria-hidden="true"
+                        />
                       </div>
-
-                      <div className="relative z-10 flex items-end justify-center gap-1.5 px-4 transition-transform duration-500 ease-out group-hover:-translate-y-1.5">
-                        {foregroundSkylineColumns.map((column) => (
-                          <div
-                            key={column.identifier}
-                            className="flex flex-col items-center"
-                          >
-                            {renderRoofCap(column)}
-                            <div
-                              className={clsx(
-                                "rounded-t-xs bg-linear-to-b shadow-sm ring-1 ring-white/45",
-                                column.widthClassName,
-                                column.heightClassName,
-                                column.bodyClassName,
-                              )}
-                            />
-                          </div>
-                        ))}
-                      </div>
-
-                      <div className="relative z-20 h-11 w-full border-t border-white/70 bg-linear-to-b from-[#6ab3df]/75 to-[#4895c7]/70 backdrop-blur-xs">
-                        <div className="mx-auto mt-1.5 flex w-4/5 items-start justify-center gap-1.5 opacity-35 blur-xs">
-                          {foregroundSkylineColumns.map((column) => (
-                            <div
-                              key={`${column.identifier}-reflection`}
-                              className={clsx(
-                                "h-6 rounded-b-xs bg-white/75",
-                                column.widthClassName,
-                              )}
-                            />
-                          ))}
-                        </div>
-                      </div>
-                    </div>
+                    )}
                   </div>
                 </Link>
               </CinematicBandReveal>

@@ -4,10 +4,12 @@ import clsx from "clsx"
 import { format, parseISO } from "date-fns"
 import {
   CalendarDays,
+  Check,
   Download,
   LogOut,
   Moon,
   RotateCcw,
+  Share2,
   Sun,
   Sunset,
   Volume2,
@@ -24,6 +26,7 @@ import {
   useSyncExternalStore,
 } from "react"
 import { match } from "ts-pattern"
+import { buildGitropolisShareUrl } from "../_lib/share"
 import { buildTownModel } from "../_lib/town-grammar"
 import type { TimeOfDayPreset } from "../_lib/town-types"
 import { type HoveredCellPayload, TownSceneController } from "./town-scene"
@@ -35,8 +38,10 @@ type ContributionTownProps = {
   selectedYear?: number
   onSelectYear?: (year: number) => void
   initialTimeOfDay?: TimeOfDayPreset
+  onTimeOfDayChange?: (preset: TimeOfDayPreset) => void
   disableInitialPopIn?: boolean
   isDemoMode?: boolean
+  shareUsername?: string
   user?: GithubUser
   onSwitchToHeatmap?: () => void
   onSignOut?: () => void
@@ -81,8 +86,10 @@ export function ContributionTown({
   selectedYear,
   onSelectYear,
   initialTimeOfDay = "morning",
+  onTimeOfDayChange,
   disableInitialPopIn = false,
   isDemoMode = false,
+  shareUsername,
   user,
   onSwitchToHeatmap,
   onSignOut,
@@ -92,6 +99,7 @@ export function ContributionTown({
   const containerRef = useRef<HTMLDivElement>(null)
   const controllerRef = useRef<TownSceneController | null>(null)
   const activeYearRef = useRef(yearContributions.year)
+  const shareResetTimeoutRef = useRef<number | null>(null)
   const webGlSupported = useSyncExternalStore(
     subscribeNever,
     detectWebGlSupport,
@@ -99,6 +107,7 @@ export function ContributionTown({
   )
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDayPreset>(initialTimeOfDay)
   const [muted, setMuted] = useState(true)
+  const [shareCopied, setShareCopied] = useState(false)
   const [hoveredState, setHoveredState] = useState<{
     year: number
     payload: HoveredCellPayload | null
@@ -151,6 +160,14 @@ export function ContributionTown({
     controllerRef.current?.setMuted(muted)
   }, [muted])
 
+  useEffect(() => {
+    return () => {
+      if (shareResetTimeoutRef.current !== null) {
+        window.clearTimeout(shareResetTimeoutRef.current)
+      }
+    }
+  }, [])
+
   const hovered =
     hoveredState.year === yearContributions.year ? hoveredState.payload : null
   const selected =
@@ -176,6 +193,57 @@ export function ContributionTown({
 
   const handleReplay = () => {
     controllerRef.current?.replayBuildAnimation()
+  }
+
+  const handleSelectTimeOfDay = (preset: TimeOfDayPreset) => {
+    setTimeOfDay(preset)
+    onTimeOfDayChange?.(preset)
+  }
+
+  const handleShare = async () => {
+    const shareUrl = buildGitropolisShareUrl({
+      origin: window.location.origin,
+      username: shareUsername ?? user?.login,
+      year: yearContributions.year,
+      timeOfDay,
+    })
+
+    let copied = false
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareUrl)
+        copied = true
+      }
+    } catch {
+      copied = false
+    }
+
+    if (!copied) {
+      try {
+        const temporaryInput = document.createElement("textarea")
+        temporaryInput.value = shareUrl
+        temporaryInput.setAttribute("readonly", "true")
+        temporaryInput.style.position = "fixed"
+        temporaryInput.style.opacity = "0"
+        document.body.appendChild(temporaryInput)
+        temporaryInput.select()
+        copied = document.execCommand("copy")
+        document.body.removeChild(temporaryInput)
+      } catch {
+        copied = false
+      }
+    }
+
+    if (copied) {
+      setShareCopied(true)
+      if (shareResetTimeoutRef.current !== null) {
+        window.clearTimeout(shareResetTimeoutRef.current)
+      }
+      shareResetTimeoutRef.current = window.setTimeout(() => {
+        setShareCopied(false)
+        shareResetTimeoutRef.current = null
+      }, 2000)
+    }
   }
 
   const formatTooltipDate = (isoDate: string): string => {
@@ -333,7 +401,7 @@ export function ContributionTown({
                     <button
                       key={option.preset}
                       type="button"
-                      onClick={() => setTimeOfDay(option.preset)}
+                      onClick={() => handleSelectTimeOfDay(option.preset)}
                       aria-pressed={isActive}
                       aria-label={`${option.label} lighting`}
                       className={clsx(
@@ -437,6 +505,43 @@ export function ContributionTown({
                     className="size-3.5"
                     aria-hidden="true"
                   />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleShare}
+                  aria-label={
+                    shareCopied ? "Share link copied" : "Copy share link"
+                  }
+                  title={shareCopied ? "Copied!" : "Copy share link"}
+                  className={clsx(
+                    "flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition-colors",
+                    shareCopied
+                      ? isTwilight
+                        ? "bg-emerald-400/20 text-emerald-200"
+                        : "bg-emerald-600/15 text-emerald-800"
+                      : isTwilight
+                        ? "hover:bg-white/10"
+                        : "hover:bg-[#122033]/8",
+                  )}
+                >
+                  {shareCopied ? (
+                    <>
+                      <Check
+                        className="size-3.5"
+                        aria-hidden="true"
+                      />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Share2
+                        className="size-3.5"
+                        aria-hidden="true"
+                      />
+                      <span className="hidden sm:inline">Share</span>
+                    </>
+                  )}
                 </button>
 
                 {onSignOut ? (
