@@ -7,6 +7,7 @@ import {
   CalendarDays,
   Check,
   Download,
+  Loader2,
   LogOut,
   RotateCcw,
   Share2,
@@ -17,6 +18,7 @@ import Image from "next/image"
 import Link from "next/link"
 import {
   type ReactNode,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -27,8 +29,14 @@ import { match } from "ts-pattern"
 import {
   buildGitropolisShareUrl,
   formatBuildingStyleLabel,
+  formatCombineModeLabel,
 } from "../_lib/share"
-import { buildTownModelForSelection } from "../_lib/town-grammar"
+import type {
+  TownBuilderWorkerRequest,
+  TownBuilderWorkerResponse,
+} from "../_lib/town-builder.worker"
+import { buildPackedTownData } from "../_lib/town-mesh"
+import type { PackedTownBuildResult } from "../_lib/town-packed-types"
 import type { TimeOfDayPreset, TownBuildingStyle } from "../_lib/town-types"
 import { type HoveredCellPayload, TownSceneController } from "./town-scene"
 import type {
@@ -130,6 +138,9 @@ function subscribeNever() {
   return () => undefined
 }
 
+const MAX_CACHED_TOWN_BUILDS = 3
+const BUILD_INDICATOR_DELAY_MS = 120
+
 export function ContributionTown({
   yearContributions,
   yearsContributions,
@@ -153,6 +164,20 @@ export function ContributionTown({
 }: ContributionTownProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const controllerRef = useRef<TownSceneController | null>(null)
+  const workerRef = useRef<Worker | null>(null)
+  const workerFailedRef = useRef(false)
+  const latestBuildRequestIdRef = useRef(0)
+  const pendingRequestMetaRef = useRef(
+    new Map<number, { selectionKey: string; layoutKey: string }>(),
+  )
+  const buildCacheRef = useRef(new Map<string, PackedTownBuildResult>())
+  const cachedYearsRef = useRef<YearContributions[] | null>(null)
+  const appliedResultRef = useRef<{
+    selectionKey: string
+    layoutKey: string
+    result: PackedTownBuildResult
+  } | null>(null)
+  const spinnerTimeoutRef = useRef<number | null>(null)
   const shareResetTimeoutRef = useRef<number | null>(null)
   const webGlSupported = useSyncExternalStore(
     subscribeNever,
@@ -173,7 +198,14 @@ export function ContributionTown({
       : (resolvedYears[0]?.year ?? new Date().getUTCFullYear())
 
   const resolvedSelection: YearSelection = selectedYear ?? defaultSelection
-  const layoutKey = `${resolvedSelection}-${combineMode}-${resolvedYears.map((entry) => entry.year).join(",")}`
+  const datasetKey = useMemo(
+    () =>
+      resolvedYears
+        .map((entry) => `${entry.year}:${entry.totalContributions}`)
+        .join(","),
+    [resolvedYears],
+  )
+  const layoutKey = `${resolvedSelection}-${combineMode}-${datasetKey}`
   const selectionKey = `${layoutKey}-${buildingStyle}`
   const activeSelectionKeyRef = useRef(selectionKey)
   const previousLayoutKeyRef = useRef<string | null>(null)
@@ -183,6 +215,7 @@ export function ContributionTown({
   )
   const [muted, setMuted] = useState(true)
   const [shareCopied, setShareCopied] = useState(false)
+  const [isBuildingTown, setIsBuildingTown] = useState(false)
   const [hoveredState, setHoveredState] = useState<{
     selectionKey: string
     payload: HoveredCellPayload | null
@@ -192,15 +225,86 @@ export function ContributionTown({
     payload: HoveredCellPayload | null
   }>({ selectionKey, payload: null })
 
-  const townModel = useMemo(
-    () =>
-      buildTownModelForSelection(
-        resolvedYears,
-        resolvedSelection,
+  const townSummary = useMemo(() => {
+    const sortedAscending = [...resolvedYears].sort(
+      (first, second) => first.year - second.year,
+    )
+    if (resolvedSelection === "all") {
+      const years = sortedAscending.map((entry) => entry.year)
+      const totalContributions = sortedAscending.reduce(
+        (sum, entry) => sum + entry.totalContributions,
+        0,
+      )
+      return {
+        yearSelection: "all" as const,
         combineMode,
-        buildingStyle,
-      ),
-    [resolvedYears, resolvedSelection, combineMode, buildingStyle],
+        years,
+        totalContributions,
+      }
+    }
+    const matchedYear =
+      sortedAscending.find((entry) => entry.year === resolvedSelection)
+      ?? sortedAscending[sortedAscending.length - 1]
+    return {
+      yearSelection: matchedYear?.year ?? resolvedSelection,
+      combineMode: null as AllYearsCombineMode | null,
+      years: matchedYear ? [matchedYear.year] : [],
+      totalContributions: matchedYear?.totalContributions ?? 0,
+    }
+  }, [resolvedYears, resolvedSelection, combineMode])
+
+  const clearSpinnerTimer = useCallback(() => {
+    if (spinnerTimeoutRef.current !== null) {
+      window.clearTimeout(spinnerTimeoutRef.current)
+      spinnerTimeoutRef.current = null
+    }
+  }, [])
+
+  const applyPackedResult = useCallback(
+    (
+      result: PackedTownBuildResult,
+      nextSelectionKey: string,
+      nextLayoutKey: string,
+    ) => {
+      appliedResultRef.current = {
+        selectionKey: nextSelectionKey,
+        layoutKey: nextLayoutKey,
+        result,
+      }
+      const controller = controllerRef.current
+      if (!controller) return
+      const preserveCamera = previousLayoutKeyRef.current === nextLayoutKey
+      previousLayoutKeyRef.current = nextLayoutKey
+      controller.setPackedTownData(result, { preserveCamera })
+    },
+    [],
+  )
+
+  const runSynchronousFallback = useCallback(
+    (
+      years: YearContributions[],
+      selection: YearSelection,
+      mode: AllYearsCombineMode,
+      style: TownBuildingStyle,
+      targetSelectionKey: string,
+      targetLayoutKey: string,
+      requestId: number,
+    ) => {
+      const result = buildPackedTownData(years, selection, mode, style)
+      if (requestId !== latestBuildRequestIdRef.current) return
+      const cache = buildCacheRef.current
+      cache.delete(targetSelectionKey)
+      cache.set(targetSelectionKey, result)
+      while (cache.size > MAX_CACHED_TOWN_BUILDS) {
+        const oldestKey = cache.keys().next().value
+        if (oldestKey === undefined) break
+        cache.delete(oldestKey)
+      }
+      clearSpinnerTimer()
+      setIsBuildingTown(false)
+      applyPackedResult(result, targetSelectionKey, targetLayoutKey)
+    },
+    [applyPackedResult, clearSpinnerTimer],
   )
 
   useEffect(() => {
@@ -232,6 +336,16 @@ export function ContributionTown({
     controllerRef.current = controller
     previousLayoutKeyRef.current = null
 
+    if (
+      appliedResultRef.current
+      && appliedResultRef.current.selectionKey === activeSelectionKeyRef.current
+    ) {
+      previousLayoutKeyRef.current = appliedResultRef.current.layoutKey
+      controller.setPackedTownData(appliedResultRef.current.result, {
+        preserveCamera: false,
+      })
+    }
+
     return () => {
       controller.dispose()
       controllerRef.current = null
@@ -240,12 +354,134 @@ export function ContributionTown({
   }, [disableInitialPopIn, initialTimeOfDay, staticTimeOfDay, webGlSupported])
 
   useEffect(() => {
-    const controller = controllerRef.current
-    if (!controller) return
-    const preserveCamera = previousLayoutKeyRef.current === layoutKey
-    previousLayoutKeyRef.current = layoutKey
-    controller.setTownModel(townModel, { preserveCamera })
-  }, [townModel, layoutKey])
+    if (!webGlSupported) return
+    if (typeof Worker === "undefined") {
+      workerFailedRef.current = true
+      return
+    }
+
+    let worker: Worker
+    try {
+      worker = new Worker(
+        new URL("../_lib/town-builder.worker.ts", import.meta.url),
+      )
+    } catch {
+      workerFailedRef.current = true
+      return
+    }
+
+    const pendingMeta = pendingRequestMetaRef.current
+    worker.onmessage = (event: MessageEvent<TownBuilderWorkerResponse>) => {
+      const message = event.data
+      const meta = pendingMeta.get(message.requestId)
+      pendingMeta.delete(message.requestId)
+      if (!meta || message.requestId !== latestBuildRequestIdRef.current) {
+        return
+      }
+      clearSpinnerTimer()
+      setIsBuildingTown(false)
+      if (message.status === "ok") {
+        const cache = buildCacheRef.current
+        cache.delete(meta.selectionKey)
+        cache.set(meta.selectionKey, message.result)
+        while (cache.size > MAX_CACHED_TOWN_BUILDS) {
+          const oldestKey = cache.keys().next().value
+          if (oldestKey === undefined) break
+          cache.delete(oldestKey)
+        }
+        applyPackedResult(message.result, meta.selectionKey, meta.layoutKey)
+      }
+    }
+
+    worker.onerror = () => {
+      workerFailedRef.current = true
+      clearSpinnerTimer()
+      setIsBuildingTown(false)
+    }
+
+    workerRef.current = worker
+
+    return () => {
+      worker.terminate()
+      workerRef.current = null
+      pendingMeta.clear()
+      clearSpinnerTimer()
+    }
+  }, [applyPackedResult, clearSpinnerTimer, webGlSupported])
+
+  useEffect(() => {
+    if (!webGlSupported) return
+    if (cachedYearsRef.current !== resolvedYears) {
+      buildCacheRef.current.clear()
+      cachedYearsRef.current = resolvedYears
+    }
+
+    const requestId = ++latestBuildRequestIdRef.current
+    clearSpinnerTimer()
+
+    const cached = buildCacheRef.current.get(selectionKey)
+    if (cached) {
+      // Refresh LRU insertion order
+      buildCacheRef.current.delete(selectionKey)
+      buildCacheRef.current.set(selectionKey, cached)
+      setIsBuildingTown(false)
+      applyPackedResult(cached, selectionKey, layoutKey)
+      return
+    }
+
+    spinnerTimeoutRef.current = window.setTimeout(() => {
+      if (requestId === latestBuildRequestIdRef.current) {
+        setIsBuildingTown(true)
+      }
+    }, BUILD_INDICATOR_DELAY_MS)
+
+    const worker = workerRef.current
+    if (worker && !workerFailedRef.current) {
+      pendingRequestMetaRef.current.set(requestId, { selectionKey, layoutKey })
+      const request: TownBuilderWorkerRequest = {
+        requestId,
+        years: resolvedYears,
+        selection: resolvedSelection,
+        combineMode,
+        buildingStyle,
+      }
+      try {
+        worker.postMessage(request)
+        return
+      } catch {
+        pendingRequestMetaRef.current.delete(requestId)
+        workerFailedRef.current = true
+      }
+    }
+
+    const fallbackFrameId = window.requestAnimationFrame(() => {
+      runSynchronousFallback(
+        resolvedYears,
+        resolvedSelection,
+        combineMode,
+        buildingStyle,
+        selectionKey,
+        layoutKey,
+        requestId,
+      )
+    })
+
+    return () => {
+      window.cancelAnimationFrame(fallbackFrameId)
+      clearSpinnerTimer()
+    }
+  }, [
+    applyPackedResult,
+    buildingStyle,
+    clearSpinnerTimer,
+    combineMode,
+    layoutKey,
+    resolvedSelection,
+    resolvedYears,
+    runSynchronousFallback,
+    selectionKey,
+    webGlSupported,
+  ])
 
   useEffect(() => {
     controllerRef.current?.setStaticTimeOfDay(staticTimeOfDay)
@@ -276,9 +512,9 @@ export function ContributionTown({
   const mutedTextClass = isDarkHud ? "text-slate-300" : "text-[#425a75]"
 
   const yearRangeLabel =
-    townModel.years.length > 1
-      ? `${townModel.years[0]}–${townModel.years[townModel.years.length - 1]}`
-      : String(townModel.years[0] ?? "")
+    townSummary.years.length > 1
+      ? `${townSummary.years[0]}–${townSummary.years[townSummary.years.length - 1]}`
+      : String(townSummary.years[0] ?? "")
 
   const handleExportPng = () => {
     const controller = controllerRef.current
@@ -287,7 +523,7 @@ export function ContributionTown({
     const link = document.createElement("a")
     link.href = dataUrl
     const styleSuffix = buildingStyle === "coastal" ? "" : `-${buildingStyle}`
-    link.download = match(townModel.yearSelection)
+    link.download = match(townSummary.yearSelection)
       .with(
         "all",
         () => `gitropolis-all-years-${combineMode}${styleSuffix}.png`,
@@ -373,34 +609,34 @@ export function ContributionTown({
       ? "coastal"
       : `${formatBuildingStyleLabel(buildingStyle)}-style`
 
-  const ariaSummary = match(townModel.yearSelection)
+  const ariaSummary = match(townSummary.yearSelection)
     .with("all", () =>
       match(combineMode)
         .with(
           "archipelago",
           () =>
-            `Interactive 3D ${styleDescriptor} archipelago representing ${townModel.totalContributions.toLocaleString()} contributions across ${townModel.years.length} years (${yearRangeLabel})`,
+            `Interactive 3D ${styleDescriptor} archipelago representing ${townSummary.totalContributions.toLocaleString()} contributions across ${townSummary.years.length} years (${yearRangeLabel})`,
         )
         .with(
           "rings",
           () =>
-            `Interactive 3D ${styleDescriptor} rings island representing ${townModel.totalContributions.toLocaleString()} contributions across ${townModel.years.length} years (${yearRangeLabel})`,
+            `Interactive 3D ${styleDescriptor} rings island representing ${townSummary.totalContributions.toLocaleString()} contributions across ${townSummary.years.length} years (${yearRangeLabel})`,
         )
         .with(
           "almanac",
           () =>
-            `Interactive 3D ${styleDescriptor} almanac island combining ${townModel.totalContributions.toLocaleString()} contributions across ${townModel.years.length} years (${yearRangeLabel})`,
+            `Interactive 3D ${styleDescriptor} almanac island combining ${townSummary.totalContributions.toLocaleString()} contributions across ${townSummary.years.length} years (${yearRangeLabel})`,
         )
         .with(
           "metropolis",
           () =>
-            `Interactive 3D ${styleDescriptor} metropolis representing ${townModel.totalContributions.toLocaleString()} contributions across ${townModel.years.length} years (${yearRangeLabel})`,
+            `Interactive 3D ${styleDescriptor} metropolis representing ${townSummary.totalContributions.toLocaleString()} contributions across ${townSummary.years.length} years (${yearRangeLabel})`,
         )
         .exhaustive(),
     )
     .otherwise(
       (year) =>
-        `Interactive 3D ${styleDescriptor} town representing ${townModel.totalContributions.toLocaleString()} contributions in ${year}`,
+        `Interactive 3D ${styleDescriptor} town representing ${townSummary.totalContributions.toLocaleString()} contributions in ${year}`,
     )
 
   if (!webGlSupported) {
@@ -526,7 +762,7 @@ export function ContributionTown({
                     mutedTextClass,
                   )}
                 >
-                  {match(townModel.yearSelection)
+                  {match(townSummary.yearSelection)
                     .with("all", () => `All years (${yearRangeLabel})`)
                     .otherwise((year) => String(year))}
                 </span>
@@ -538,8 +774,8 @@ export function ContributionTown({
                   mutedTextClass,
                 )}
               >
-                {townModel.totalContributions.toLocaleString()} contribution
-                {townModel.totalContributions === 1 ? "" : "s"}
+                {townSummary.totalContributions.toLocaleString()} contribution
+                {townSummary.totalContributions === 1 ? "" : "s"}
               </span>
             </div>
 
@@ -756,6 +992,28 @@ export function ContributionTown({
             </div>
           </div>
 
+          {isBuildingTown ? (
+            <div className="pointer-events-none absolute top-18 left-1/2 z-30 -translate-x-1/2">
+              <div
+                className={clsx(
+                  "flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-semibold shadow-md backdrop-blur-md transition-colors duration-700",
+                  glassSurfaceClass,
+                )}
+                role="status"
+              >
+                <Loader2
+                  className="size-3.5 animate-spin text-[#d94b2b]"
+                  aria-hidden="true"
+                />
+                Building{" "}
+                {townSummary.yearSelection === "all"
+                  ? formatCombineModeLabel(combineMode)
+                  : townSummary.yearSelection}
+                …
+              </div>
+            </div>
+          ) : null}
+
           {activeInspection ? (
             <div
               className={clsx(
@@ -766,8 +1024,8 @@ export function ContributionTown({
             >
               <p className="font-display text-sm font-bold leading-tight">
                 {activeInspection.cell.buildingLabel}
-                {townModel.yearSelection === "all"
-                && townModel.combineMode !== "almanac"
+                {townSummary.yearSelection === "all"
+                && townSummary.combineMode !== "almanac"
                 && activeInspection.cell.islandYear !== null
                   ? ` · ${activeInspection.cell.islandYear}`
                   : ""}

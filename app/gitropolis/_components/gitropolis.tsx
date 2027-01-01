@@ -101,6 +101,23 @@ export default function Gitropolis({
     () => demoYearsContributions.map((entry) => entry.year),
     [demoYearsContributions],
   )
+  const readyYears = phase.phase === "ready" ? phase.data.years : null
+  const readyYearsByNewest = useMemo(
+    () => (readyYears ? [...readyYears].sort((a, b) => b.year - a.year) : []),
+    [readyYears],
+  )
+  const readyAvailableYears = useMemo(
+    () => readyYearsByNewest.map((entry) => entry.year),
+    [readyYearsByNewest],
+  )
+  const readyTotalContributions = useMemo(
+    () =>
+      readyYearsByNewest.reduce(
+        (sum, year) => sum + year.totalContributions,
+        0,
+      ),
+    [readyYearsByNewest],
+  )
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -277,19 +294,13 @@ export default function Gitropolis({
           </div>
         ))
         .with({ phase: "ready" }, ({ data }) => {
-          const yearsByNewest = [...data.years].sort((a, b) => b.year - a.year)
-          const availableYears = yearsByNewest.map((entry) => entry.year)
           const resolvedSelection: YearSelection =
             selectedYear
-            ?? (yearsByNewest.length > 1
+            ?? (readyYearsByNewest.length > 1
               ? "all"
-              : (yearsByNewest[0]?.year ?? 0))
-          const total = data.years.reduce(
-            (sum, year) => sum + year.totalContributions,
-            0,
-          )
+              : (readyYearsByNewest[0]?.year ?? 0))
 
-          if (yearsByNewest.length === 0) {
+          if (readyYearsByNewest.length === 0) {
             return (
               <div className="flex h-full items-center justify-center bg-[#a8d6f5] text-sm font-semibold text-[#122033]">
                 No contribution history found for @{data.user.login}.
@@ -300,8 +311,8 @@ export default function Gitropolis({
           return match(viewMode)
             .with("town", () => (
               <ContributionTown
-                yearsContributions={yearsByNewest}
-                availableYears={availableYears}
+                yearsContributions={readyYearsByNewest}
+                availableYears={readyAvailableYears}
                 selectedYear={resolvedSelection}
                 onSelectYear={(selection) => setSelectedYear(selection)}
                 combineMode={combineMode}
@@ -331,7 +342,8 @@ export default function Gitropolis({
                           {data.user.name ?? data.user.login}
                         </p>
                         <p className="text-xs text-dev-text-secondary">
-                          @{data.user.login} · {total.toLocaleString()}{" "}
+                          @{data.user.login} ·{" "}
+                          {readyTotalContributions.toLocaleString()}{" "}
                           contributions
                         </p>
                       </div>
@@ -379,7 +391,7 @@ export default function Gitropolis({
                   </div>
 
                   <div className="space-y-6">
-                    {yearsByNewest.map((year) => (
+                    {readyYearsByNewest.map((year) => (
                       <div key={year.year}>
                         <div className="mb-2 flex items-baseline gap-2">
                           <h2 className="text-sm font-semibold text-dev-text">

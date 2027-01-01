@@ -1,5 +1,6 @@
 import * as THREE from "three"
 import { createSeededRandom } from "./town-grid"
+import type { PackedCoastlineSignedDistanceField } from "./town-packed-types"
 import type { Point2D, TownModel } from "./town-types"
 
 const SIGNED_DISTANCE_MAX_WORLD = 9.0
@@ -347,10 +348,10 @@ function computeDistanceField2D(
   return field
 }
 
-export function buildCoastlineSignedDistanceField(
+export function computeCoastlineSignedDistanceFieldData(
   model: TownModel,
   resolution = 256,
-): CoastlineSignedDistanceField {
+): PackedCoastlineSignedDistanceField {
   const worldHalfExtent = Math.ceil(model.boundsRadius + 6.5)
   const worldSpan = worldHalfExtent * 2
   const cellWorldSize = worldSpan / resolution
@@ -421,10 +422,21 @@ export function buildCoastlineSignedDistanceField(
     rgba[pixelOffset + 3] = 255
   }
 
-  const texture = new THREE.DataTexture(
+  return {
     rgba,
+    worldHalfExtent,
+    maxDistanceWorld: SIGNED_DISTANCE_MAX_WORLD,
     resolution,
-    resolution,
+  }
+}
+
+export function createCoastlineSignedDistanceFieldTexture(
+  data: PackedCoastlineSignedDistanceField,
+): CoastlineSignedDistanceField {
+  const texture = new THREE.DataTexture(
+    data.rgba,
+    data.resolution,
+    data.resolution,
     THREE.RGBAFormat,
   )
   texture.minFilter = THREE.LinearFilter
@@ -436,8 +448,17 @@ export function buildCoastlineSignedDistanceField(
 
   return {
     texture,
-    worldHalfExtent,
-    maxDistanceWorld: SIGNED_DISTANCE_MAX_WORLD,
-    resolution,
+    worldHalfExtent: data.worldHalfExtent,
+    maxDistanceWorld: data.maxDistanceWorld,
+    resolution: data.resolution,
   }
+}
+
+export function buildCoastlineSignedDistanceField(
+  model: TownModel,
+  resolution = 256,
+): CoastlineSignedDistanceField {
+  return createCoastlineSignedDistanceFieldTexture(
+    computeCoastlineSignedDistanceFieldData(model, resolution),
+  )
 }

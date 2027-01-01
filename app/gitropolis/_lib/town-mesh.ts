@@ -1,7 +1,22 @@
 import * as THREE from "three"
 import { match } from "ts-pattern"
-import { DECK_TOP_Y, STORY_HEIGHT } from "./town-grammar"
+import type {
+  AllYearsCombineMode,
+  YearContributions,
+  YearSelection,
+} from "../_components/types"
+import { buildTownModelForSelection, DECK_TOP_Y, STORY_HEIGHT } from "./town-grammar"
 import { createSeededRandom } from "./town-grid"
+import {
+  type ExactOutletAnchor,
+  INSTANCE_PROTOTYPE_SPECIFICATIONS,
+  type InstancePrototypeIdentifier,
+  type MaterialBucketName,
+  type PackedBucketData,
+  type PackedInstanceBatch,
+  type PackedTownBuildResult,
+} from "./town-packed-types"
+import { computeCoastlineSignedDistanceFieldData } from "./town-textures"
 import type {
   AlleyClothesline,
   CanalBridge,
@@ -11,35 +26,26 @@ import type {
   TownModel,
 } from "./town-types"
 
-export type MaterialBucketName =
-  | "stucco"
-  | "roof"
-  | "stone"
-  | "trim"
-  | "window"
-  | "foliage"
+export type { MaterialBucketName } from "./town-packed-types"
 
 export type TownMeshBundle = {
   buckets: Record<MaterialBucketName, THREE.BufferGeometry>
-  pickingGeometry: THREE.BufferGeometry
-  triangleToCellIndex: Int32Array
-  exactChimneyOutlets: {
-    cellIndex: number
-    x: number
-    y: number
-    z: number
-    revealOrder: number
-    phase: number
-  }[]
-  exactWeathervaneAnchors: {
-    cellIndex: number
-    x: number
-    y: number
-    z: number
-    revealOrder: number
-    phase: number
-  }[]
+  instanceBatches: PackedInstanceBatch[]
+  exactChimneyOutlets: ExactOutletAnchor[]
+  exactWeathervaneAnchors: ExactOutletAnchor[]
 }
+
+export type InstancePrototypeEntry = {
+  bucket: MaterialBucketName
+  castShadow: boolean
+  hasInstanceColor: boolean
+  geometry: THREE.BufferGeometry
+}
+
+export type InstancePrototypeRegistry = Record<
+  InstancePrototypeIdentifier,
+  InstancePrototypeEntry
+>
 
 type Vector3Tuple = [number, number, number]
 
@@ -56,17 +62,184 @@ type VertexMeta = {
   swayWeight: number
 }
 
-type GeometryBucketBuilder = {
-  positions: number[]
-  uvs: number[]
-  colors: number[]
-  cellIndices: number[]
-  revealDelays: number[]
-  pivots: number[]
-  windowSeeds: number[]
-  lampFlags: number[]
-  swayWeights: number[]
+const BOX_FACE_FRONT = 1
+const BOX_FACE_BACK = 2
+const BOX_FACE_RIGHT = 4
+const BOX_FACE_LEFT = 8
+const BOX_FACE_TOP = 16
+const BOX_FACE_BOTTOM = 32
+const BOX_ALL_FACES = 63
+const BOX_FACE_NO_BACK = BOX_ALL_FACES & ~BOX_FACE_BACK
+
+const WHITE_COLOR = new THREE.Color("#ffffff")
+const COASTAL_WINDOW_REF_WIDTH = 0.27
+const COASTAL_WINDOW_REF_HEIGHT = 0.34
+const COASTAL_BALCONY_REF_WIDTH = 0.62
+const KYOTO_WINDOW_REF_WIDTH = 0.34
+const KYOTO_WINDOW_REF_HEIGHT = 0.36
+
+class GrowableFloat32Buffer {
+  private data: Float32Array
+  length = 0
+
+  constructor(initialCapacity = 256) {
+    this.data = new Float32Array(Math.max(16, initialCapacity))
+  }
+
+  private ensureCapacity(additional: number) {
+    const required = this.length + additional
+    if (required <= this.data.length) return
+    let nextCapacity = this.data.length * 2
+    while (nextCapacity < required) {
+      nextCapacity *= 2
+    }
+    const next = new Float32Array(nextCapacity)
+    next.set(this.data.subarray(0, this.length))
+    this.data = next
+  }
+
+  push1(value: number) {
+    this.ensureCapacity(1)
+    this.data[this.length++] = value
+  }
+
+  push2(first: number, second: number) {
+    this.ensureCapacity(2)
+    this.data[this.length++] = first
+    this.data[this.length++] = second
+  }
+
+  push3(first: number, second: number, third: number) {
+    this.ensureCapacity(3)
+    this.data[this.length++] = first
+    this.data[this.length++] = second
+    this.data[this.length++] = third
+  }
+
+  push16(
+    m0: number,
+    m1: number,
+    m2: number,
+    m3: number,
+    m4: number,
+    m5: number,
+    m6: number,
+    m7: number,
+    m8: number,
+    m9: number,
+    m10: number,
+    m11: number,
+    m12: number,
+    m13: number,
+    m14: number,
+    m15: number,
+  ) {
+    this.ensureCapacity(16)
+    const offset = this.length
+    this.data[offset] = m0
+    this.data[offset + 1] = m1
+    this.data[offset + 2] = m2
+    this.data[offset + 3] = m3
+    this.data[offset + 4] = m4
+    this.data[offset + 5] = m5
+    this.data[offset + 6] = m6
+    this.data[offset + 7] = m7
+    this.data[offset + 8] = m8
+    this.data[offset + 9] = m9
+    this.data[offset + 10] = m10
+    this.data[offset + 11] = m11
+    this.data[offset + 12] = m12
+    this.data[offset + 13] = m13
+    this.data[offset + 14] = m14
+    this.data[offset + 15] = m15
+    this.length = offset + 16
+  }
+
+  toTrimmedArray(): Float32Array {
+    return this.data.slice(0, this.length)
+  }
 }
+
+class GrowableUint32Buffer {
+  private data: Uint32Array
+  length = 0
+
+  constructor(initialCapacity = 256) {
+    this.data = new Uint32Array(Math.max(16, initialCapacity))
+  }
+
+  private ensureCapacity(additional: number) {
+    const required = this.length + additional
+    if (required <= this.data.length) return
+    let nextCapacity = this.data.length * 2
+    while (nextCapacity < required) {
+      nextCapacity *= 2
+    }
+    const next = new Uint32Array(nextCapacity)
+    next.set(this.data.subarray(0, this.length))
+    this.data = next
+  }
+
+  push3(first: number, second: number, third: number) {
+    this.ensureCapacity(3)
+    this.data[this.length++] = first
+    this.data[this.length++] = second
+    this.data[this.length++] = third
+  }
+
+  push6(
+    i0: number,
+    i1: number,
+    i2: number,
+    i3: number,
+    i4: number,
+    i5: number,
+  ) {
+    this.ensureCapacity(6)
+    const offset = this.length
+    this.data[offset] = i0
+    this.data[offset + 1] = i1
+    this.data[offset + 2] = i2
+    this.data[offset + 3] = i3
+    this.data[offset + 4] = i4
+    this.data[offset + 5] = i5
+    this.length = offset + 6
+  }
+
+  toTrimmedArray(): Uint32Array {
+    return this.data.slice(0, this.length)
+  }
+}
+
+type GeometryBucketBuilder = {
+  positions: GrowableFloat32Buffer
+  normals: GrowableFloat32Buffer
+  uvs: GrowableFloat32Buffer
+  colors: GrowableFloat32Buffer
+  cellIndices: GrowableFloat32Buffer
+  revealDelays: GrowableFloat32Buffer
+  pivots: GrowableFloat32Buffer
+  windowSeeds: GrowableFloat32Buffer
+  lampFlags: GrowableFloat32Buffer
+  swayWeights: GrowableFloat32Buffer
+  indices: GrowableUint32Buffer
+  vertexCount: number
+}
+
+type InstanceBatchBuilder = {
+  count: number
+  matrices: GrowableFloat32Buffer
+  colors: GrowableFloat32Buffer | null
+  cellIndices: GrowableFloat32Buffer
+  revealDelays: GrowableFloat32Buffer
+  pivots: GrowableFloat32Buffer
+  windowSeeds: GrowableFloat32Buffer
+}
+
+type InstanceBatchCollector = Map<
+  InstancePrototypeIdentifier,
+  InstanceBatchBuilder
+>
 
 const SEAWALL_BOTTOM_Y = -0.62
 const WALL_OPEN_INSET = 0.044
@@ -160,79 +333,198 @@ const NEO_SYNTH_FOLIAGE = [
   new THREE.Color("#1f8772"),
 ]
 
-function createBucketBuilder(): GeometryBucketBuilder {
+function createBucketBuilder(initialVertices = 1024): GeometryBucketBuilder {
   return {
-    positions: [],
-    uvs: [],
-    colors: [],
-    cellIndices: [],
-    revealDelays: [],
-    pivots: [],
-    windowSeeds: [],
-    lampFlags: [],
-    swayWeights: [],
+    positions: new GrowableFloat32Buffer(initialVertices * 3),
+    normals: new GrowableFloat32Buffer(initialVertices * 3),
+    uvs: new GrowableFloat32Buffer(initialVertices * 2),
+    colors: new GrowableFloat32Buffer(initialVertices * 3),
+    cellIndices: new GrowableFloat32Buffer(initialVertices),
+    revealDelays: new GrowableFloat32Buffer(initialVertices),
+    pivots: new GrowableFloat32Buffer(initialVertices * 3),
+    windowSeeds: new GrowableFloat32Buffer(initialVertices),
+    lampFlags: new GrowableFloat32Buffer(initialVertices),
+    swayWeights: new GrowableFloat32Buffer(initialVertices),
+    indices: new GrowableUint32Buffer(initialVertices * 2),
+    vertexCount: 0,
   }
 }
 
-function finalizeBucket(builder: GeometryBucketBuilder): THREE.BufferGeometry {
+function createInstanceBatchCollector(): InstanceBatchCollector {
+  return new Map()
+}
+
+function pushInstance(
+  collector: InstanceBatchCollector,
+  prototypeIdentifier: InstancePrototypeIdentifier,
+  center: Vector3Tuple,
+  right: Vector3Tuple,
+  up: Vector3Tuple,
+  forward: Vector3Tuple,
+  scaleX: number,
+  scaleY: number,
+  scaleZ: number,
+  meta: VertexMeta,
+  color?: THREE.Color,
+  windowSeedOverride?: number,
+) {
+  let builder = collector.get(prototypeIdentifier)
+  if (!builder) {
+    const specification =
+      INSTANCE_PROTOTYPE_SPECIFICATIONS[prototypeIdentifier]
+    builder = {
+      count: 0,
+      matrices: new GrowableFloat32Buffer(64 * 16),
+      colors: specification.hasInstanceColor
+        ? new GrowableFloat32Buffer(64 * 3)
+        : null,
+      cellIndices: new GrowableFloat32Buffer(64),
+      revealDelays: new GrowableFloat32Buffer(64),
+      pivots: new GrowableFloat32Buffer(64 * 3),
+      windowSeeds: new GrowableFloat32Buffer(64),
+    }
+    collector.set(prototypeIdentifier, builder)
+  }
+
+  builder.matrices.push16(
+    right[0] * scaleX,
+    right[1] * scaleX,
+    right[2] * scaleX,
+    0,
+    up[0] * scaleY,
+    up[1] * scaleY,
+    up[2] * scaleY,
+    0,
+    forward[0] * scaleZ,
+    forward[1] * scaleZ,
+    forward[2] * scaleZ,
+    0,
+    center[0],
+    center[1],
+    center[2],
+    1,
+  )
+  if (builder.colors) {
+    if (color) {
+      builder.colors.push3(color.r, color.g, color.b)
+    } else {
+      builder.colors.push3(1, 1, 1)
+    }
+  }
+  builder.cellIndices.push1(meta.cellIndex)
+  builder.revealDelays.push1(meta.revealDelay)
+  builder.pivots.push3(meta.pivotX, meta.pivotY, meta.pivotZ)
+  builder.windowSeeds.push1(windowSeedOverride ?? meta.windowSeed)
+  builder.count += 1
+}
+
+function packInstanceBatches(
+  collector: InstanceBatchCollector,
+): PackedInstanceBatch[] {
+  const batches: PackedInstanceBatch[] = []
+  for (const [prototypeIdentifier, builder] of collector.entries()) {
+    if (builder.count === 0) continue
+    batches.push({
+      prototypeIdentifier,
+      count: builder.count,
+      matrices: builder.matrices.toTrimmedArray(),
+      colors: builder.colors ? builder.colors.toTrimmedArray() : null,
+      cellIndices: builder.cellIndices.toTrimmedArray(),
+      revealDelays: builder.revealDelays.toTrimmedArray(),
+      pivots: builder.pivots.toTrimmedArray(),
+      windowSeeds: builder.windowSeeds.toTrimmedArray(),
+    })
+  }
+  return batches
+}
+
+function packBucket(builder: GeometryBucketBuilder): PackedBucketData {
+  return {
+    positions: builder.positions.toTrimmedArray(),
+    normals: builder.normals.toTrimmedArray(),
+    uvs: builder.uvs.toTrimmedArray(),
+    colors: builder.colors.toTrimmedArray(),
+    cellIndices: builder.cellIndices.toTrimmedArray(),
+    revealDelays: builder.revealDelays.toTrimmedArray(),
+    pivots: builder.pivots.toTrimmedArray(),
+    windowSeeds: builder.windowSeeds.toTrimmedArray(),
+    lampFlags: builder.lampFlags.toTrimmedArray(),
+    swayWeights: builder.swayWeights.toTrimmedArray(),
+    indices: builder.indices.toTrimmedArray(),
+  }
+}
+
+export function unpackBucketGeometry(
+  packed: PackedBucketData,
+): THREE.BufferGeometry {
   const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute(
-    "position",
-    new THREE.Float32BufferAttribute(builder.positions, 3),
-  )
-  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(builder.uvs, 2))
-  geometry.setAttribute(
-    "color",
-    new THREE.Float32BufferAttribute(builder.colors, 3),
-  )
+  geometry.setAttribute("position", new THREE.BufferAttribute(packed.positions, 3))
+  geometry.setAttribute("normal", new THREE.BufferAttribute(packed.normals, 3))
+  geometry.setAttribute("uv", new THREE.BufferAttribute(packed.uvs, 2))
+  geometry.setAttribute("color", new THREE.BufferAttribute(packed.colors, 3))
   geometry.setAttribute(
     "aCellIndex",
-    new THREE.Float32BufferAttribute(builder.cellIndices, 1),
+    new THREE.BufferAttribute(packed.cellIndices, 1),
   )
   geometry.setAttribute(
     "aRevealDelay",
-    new THREE.Float32BufferAttribute(builder.revealDelays, 1),
+    new THREE.BufferAttribute(packed.revealDelays, 1),
   )
-  geometry.setAttribute(
-    "aPivot",
-    new THREE.Float32BufferAttribute(builder.pivots, 3),
-  )
+  geometry.setAttribute("aPivot", new THREE.BufferAttribute(packed.pivots, 3))
   geometry.setAttribute(
     "aWindowSeed",
-    new THREE.Float32BufferAttribute(builder.windowSeeds, 1),
+    new THREE.BufferAttribute(packed.windowSeeds, 1),
   )
   geometry.setAttribute(
     "aIsLamp",
-    new THREE.Float32BufferAttribute(builder.lampFlags, 1),
+    new THREE.BufferAttribute(packed.lampFlags, 1),
   )
   geometry.setAttribute(
     "aSwayWeight",
-    new THREE.Float32BufferAttribute(builder.swayWeights, 1),
+    new THREE.BufferAttribute(packed.swayWeights, 1),
   )
-  geometry.computeVertexNormals()
+  geometry.setIndex(new THREE.BufferAttribute(packed.indices, 1))
   geometry.computeBoundingSphere()
   return geometry
+}
+
+function finalizeBucket(builder: GeometryBucketBuilder): THREE.BufferGeometry {
+  return unpackBucketGeometry(packBucket(builder))
+}
+
+function normalizeNormal(
+  normalX: number,
+  normalY: number,
+  normalZ: number,
+): Vector3Tuple {
+  const length = Math.hypot(normalX, normalY, normalZ)
+  if (length < 1e-8) return [0, 1, 0]
+  return [normalX / length, normalY / length, normalZ / length]
 }
 
 function pushVertex(
   bucket: GeometryBucketBuilder,
   point: Vector3Tuple,
+  normal: Vector3Tuple,
   uv: UvTuple,
   red: number,
   green: number,
   blue: number,
   meta: VertexMeta,
   swayOverride?: number,
-) {
-  bucket.positions.push(point[0], point[1], point[2])
-  bucket.uvs.push(uv[0], uv[1])
-  bucket.colors.push(red, green, blue)
-  bucket.cellIndices.push(meta.cellIndex)
-  bucket.revealDelays.push(meta.revealDelay)
-  bucket.pivots.push(meta.pivotX, meta.pivotY, meta.pivotZ)
-  bucket.windowSeeds.push(meta.windowSeed)
-  bucket.lampFlags.push(meta.isLamp)
-  bucket.swayWeights.push(swayOverride ?? meta.swayWeight)
+): number {
+  const index = bucket.vertexCount++
+  bucket.positions.push3(point[0], point[1], point[2])
+  bucket.normals.push3(normal[0], normal[1], normal[2])
+  bucket.uvs.push2(uv[0], uv[1])
+  bucket.colors.push3(red, green, blue)
+  bucket.cellIndices.push1(meta.cellIndex)
+  bucket.revealDelays.push1(meta.revealDelay)
+  bucket.pivots.push3(meta.pivotX, meta.pivotY, meta.pivotZ)
+  bucket.windowSeeds.push1(meta.windowSeed)
+  bucket.lampFlags.push1(meta.isLamp)
+  bucket.swayWeights.push1(swayOverride ?? meta.swayWeight)
+  return index
 }
 
 function computeFaceNormal(
@@ -270,30 +562,36 @@ function pushTriangle(
   swaySecond?: number,
   swayThird?: number,
 ) {
+  const rawNormal = computeFaceNormal(first, second, third)
   let shouldFlip = false
   if (expectedNormal) {
-    const normal = computeFaceNormal(first, second, third)
     const dot =
-      normal[0] * expectedNormal[0]
-      + normal[1] * expectedNormal[1]
-      + normal[2] * expectedNormal[2]
+      rawNormal[0] * expectedNormal[0]
+      + rawNormal[1] * expectedNormal[1]
+      + rawNormal[2] * expectedNormal[2]
     if (dot < 0) shouldFlip = true
   }
 
+  const unitNormal = shouldFlip
+    ? normalizeNormal(-rawNormal[0], -rawNormal[1], -rawNormal[2])
+    : normalizeNormal(rawNormal[0], rawNormal[1], rawNormal[2])
+
+  const i0 = pushVertex(
+    bucket,
+    first,
+    unitNormal,
+    uvFirst,
+    colorFirst[0],
+    colorFirst[1],
+    colorFirst[2],
+    meta,
+    swayFirst,
+  )
   if (shouldFlip) {
-    pushVertex(
-      bucket,
-      first,
-      uvFirst,
-      colorFirst[0],
-      colorFirst[1],
-      colorFirst[2],
-      meta,
-      swayFirst,
-    )
-    pushVertex(
+    const i1 = pushVertex(
       bucket,
       third,
+      unitNormal,
       uvThird,
       colorThird[0],
       colorThird[1],
@@ -301,9 +599,10 @@ function pushTriangle(
       meta,
       swayThird,
     )
-    pushVertex(
+    const i2 = pushVertex(
       bucket,
       second,
+      unitNormal,
       uvSecond,
       colorSecond[0],
       colorSecond[1],
@@ -311,20 +610,12 @@ function pushTriangle(
       meta,
       swaySecond,
     )
+    bucket.indices.push3(i0, i1, i2)
   } else {
-    pushVertex(
-      bucket,
-      first,
-      uvFirst,
-      colorFirst[0],
-      colorFirst[1],
-      colorFirst[2],
-      meta,
-      swayFirst,
-    )
-    pushVertex(
+    const i1 = pushVertex(
       bucket,
       second,
+      unitNormal,
       uvSecond,
       colorSecond[0],
       colorSecond[1],
@@ -332,9 +623,10 @@ function pushTriangle(
       meta,
       swaySecond,
     )
-    pushVertex(
+    const i2 = pushVertex(
       bucket,
       third,
+      unitNormal,
       uvThird,
       colorThird[0],
       colorThird[1],
@@ -342,6 +634,7 @@ function pushTriangle(
       meta,
       swayThird,
     )
+    bucket.indices.push3(i0, i1, i2)
   }
 }
 
@@ -360,38 +653,79 @@ function pushQuad(
   uvScaleX = 1,
   uvScaleY = 1,
 ) {
+  let rawNormal = computeFaceNormal(first, second, third)
+  const rawLengthSquared =
+    rawNormal[0] * rawNormal[0]
+    + rawNormal[1] * rawNormal[1]
+    + rawNormal[2] * rawNormal[2]
+  if (rawLengthSquared < 1e-12) {
+    rawNormal = computeFaceNormal(first, third, fourth)
+  }
+
+  let shouldFlip = false
+  if (expectedNormal) {
+    const dot =
+      rawNormal[0] * expectedNormal[0]
+      + rawNormal[1] * expectedNormal[1]
+      + rawNormal[2] * expectedNormal[2]
+    if (dot < 0) shouldFlip = true
+  }
+
+  const unitNormal = shouldFlip
+    ? normalizeNormal(-rawNormal[0], -rawNormal[1], -rawNormal[2])
+    : normalizeNormal(rawNormal[0], rawNormal[1], rawNormal[2])
+
   const uvFirst: UvTuple = [0, 0]
   const uvSecond: UvTuple = [uvScaleX, 0]
   const uvThird: UvTuple = [uvScaleX, uvScaleY]
   const uvFourth: UvTuple = [0, uvScaleY]
-  pushTriangle(
+
+  const i0 = pushVertex(
     bucket,
     first,
+    unitNormal,
+    uvFirst,
+    colorFirst[0],
+    colorFirst[1],
+    colorFirst[2],
+    meta,
+  )
+  const i1 = pushVertex(
+    bucket,
     second,
-    third,
-    uvFirst,
+    unitNormal,
     uvSecond,
-    uvThird,
-    colorFirst,
-    colorSecond,
-    colorThird,
+    colorSecond[0],
+    colorSecond[1],
+    colorSecond[2],
     meta,
-    expectedNormal,
   )
-  pushTriangle(
+  const i2 = pushVertex(
     bucket,
-    first,
     third,
-    fourth,
-    uvFirst,
+    unitNormal,
     uvThird,
-    uvFourth,
-    colorFirst,
-    colorThird,
-    colorFourth,
+    colorThird[0],
+    colorThird[1],
+    colorThird[2],
     meta,
-    expectedNormal,
   )
+  const i3 = pushVertex(
+    bucket,
+    fourth,
+    unitNormal,
+    uvFourth,
+    colorFourth[0],
+    colorFourth[1],
+    colorFourth[2],
+    meta,
+  )
+
+  if (shouldFlip) {
+    bucket.indices.push6(i0, i3, i2, i0, i2, i1)
+  } else {
+    bucket.indices.push6(i0, i1, i2, i0, i2, i3)
+  }
 }
 
 function pushFlatQuad(
@@ -532,6 +866,7 @@ function pushLocalBox(
   meta: VertexMeta,
   topOcclusion = occlusion,
   bottomOcclusion = occlusion * 0.72,
+  faceMask = BOX_ALL_FACES,
 ) {
   const makeCorner = (sx: number, sy: number, sz: number): Vector3Tuple => [
     center[0]
@@ -562,89 +897,101 @@ function pushLocalBox(
   const bottomColor = shadeColorTuple(color, bottomOcclusion)
 
   // +forward
-  pushQuad(
-    bucket,
-    c001,
-    c101,
-    c111,
-    c011,
-    sideColor,
-    sideColor,
-    sideColor,
-    sideColor,
-    meta,
-    forward,
-  )
+  if (faceMask & BOX_FACE_FRONT) {
+    pushQuad(
+      bucket,
+      c001,
+      c101,
+      c111,
+      c011,
+      sideColor,
+      sideColor,
+      sideColor,
+      sideColor,
+      meta,
+      forward,
+    )
+  }
   // -forward
-  pushQuad(
-    bucket,
-    c100,
-    c000,
-    c010,
-    c110,
-    sideColor,
-    sideColor,
-    sideColor,
-    sideColor,
-    meta,
-    [-forward[0], -forward[1], -forward[2]],
-  )
+  if (faceMask & BOX_FACE_BACK) {
+    pushQuad(
+      bucket,
+      c100,
+      c000,
+      c010,
+      c110,
+      sideColor,
+      sideColor,
+      sideColor,
+      sideColor,
+      meta,
+      [-forward[0], -forward[1], -forward[2]],
+    )
+  }
   // +right
-  pushQuad(
-    bucket,
-    c101,
-    c100,
-    c110,
-    c111,
-    sideColor,
-    sideColor,
-    sideColor,
-    sideColor,
-    meta,
-    right,
-  )
+  if (faceMask & BOX_FACE_RIGHT) {
+    pushQuad(
+      bucket,
+      c101,
+      c100,
+      c110,
+      c111,
+      sideColor,
+      sideColor,
+      sideColor,
+      sideColor,
+      meta,
+      right,
+    )
+  }
   // -right
-  pushQuad(
-    bucket,
-    c000,
-    c001,
-    c011,
-    c010,
-    sideColor,
-    sideColor,
-    sideColor,
-    sideColor,
-    meta,
-    [-right[0], -right[1], -right[2]],
-  )
+  if (faceMask & BOX_FACE_LEFT) {
+    pushQuad(
+      bucket,
+      c000,
+      c001,
+      c011,
+      c010,
+      sideColor,
+      sideColor,
+      sideColor,
+      sideColor,
+      meta,
+      [-right[0], -right[1], -right[2]],
+    )
+  }
   // +up
-  pushQuad(
-    bucket,
-    c011,
-    c111,
-    c110,
-    c010,
-    topColor,
-    topColor,
-    topColor,
-    topColor,
-    meta,
-    up,
-  )
+  if (faceMask & BOX_FACE_TOP) {
+    pushQuad(
+      bucket,
+      c011,
+      c111,
+      c110,
+      c010,
+      topColor,
+      topColor,
+      topColor,
+      topColor,
+      meta,
+      up,
+    )
+  }
   // -up
-  pushQuad(
-    bucket,
-    c000,
-    c100,
-    c101,
-    c001,
-    bottomColor,
-    bottomColor,
-    bottomColor,
-    bottomColor,
-    meta,
-    [-up[0], -up[1], -up[2]],
-  )
+  if (faceMask & BOX_FACE_BOTTOM) {
+    pushQuad(
+      bucket,
+      c000,
+      c100,
+      c101,
+      c001,
+      bottomColor,
+      bottomColor,
+      bottomColor,
+      bottomColor,
+      meta,
+      [-up[0], -up[1], -up[2]],
+    )
+  }
 }
 
 function pushAxisBox(
@@ -688,90 +1035,59 @@ function pushLowPolySphere(
   latSegments = 5,
   lonSegments = 8,
 ) {
-  for (let lat = 0; lat < latSegments; lat++) {
-    const phi0 = (lat / latSegments) * Math.PI
-    const phi1 = ((lat + 1) / latSegments) * Math.PI
-    const sin0 = Math.sin(phi0)
-    const cos0 = Math.cos(phi0)
-    const sin1 = Math.sin(phi1)
-    const cos1 = Math.cos(phi1)
+  const rowStride = lonSegments + 1
+  const baseVertexIndex = bucket.vertexCount
+  const invRadiusX = radiusX > 1e-6 ? 1 / radiusX : 1
+  const invRadiusY = radiusY > 1e-6 ? 1 / radiusY : 1
+  const invRadiusZ = radiusZ > 1e-6 ? 1 / radiusZ : 1
 
+  for (let lat = 0; lat <= latSegments; lat++) {
+    const phi = (lat / latSegments) * Math.PI
+    const sinPhi = Math.sin(phi)
+    const cosPhi = Math.cos(phi)
     // Bottom of canopy puff darker, sunlit crown brighter
-    const occ0 = 0.68 + 0.34 * ((cos0 + 1) * 0.5)
-    const occ1 = 0.68 + 0.34 * ((cos1 + 1) * 0.5)
-    const sway0 = swayAmount * Math.max(0, 0.3 + 0.7 * ((cos0 + 1) * 0.5))
-    const sway1 = swayAmount * Math.max(0, 0.3 + 0.7 * ((cos1 + 1) * 0.5))
+    const occlusion = 0.68 + 0.34 * ((cosPhi + 1) * 0.5)
+    const sway = swayAmount * Math.max(0, 0.3 + 0.7 * ((cosPhi + 1) * 0.5))
+    const ringColor = shadeColorTuple(color, occlusion)
+    const vCoord = lat / latSegments
 
-    const col0 = shadeColorTuple(color, occ0)
-    const col1 = shadeColorTuple(color, occ1)
+    for (let lon = 0; lon <= lonSegments; lon++) {
+      const theta = (lon / lonSegments) * Math.PI * 2
+      const cosTheta = Math.cos(theta)
+      const sinTheta = Math.sin(theta)
+      const localX = sinPhi * cosTheta * radiusX
+      const localY = cosPhi * radiusY
+      const localZ = sinPhi * sinTheta * radiusZ
+      const normal = normalizeNormal(
+        sinPhi * cosTheta * invRadiusX,
+        cosPhi * invRadiusY,
+        sinPhi * sinTheta * invRadiusZ,
+      )
+      pushVertex(
+        bucket,
+        [center[0] + localX, center[1] + localY, center[2] + localZ],
+        normal,
+        [lon / lonSegments, vCoord],
+        ringColor[0],
+        ringColor[1],
+        ringColor[2],
+        meta,
+        sway,
+      )
+    }
+  }
 
+  for (let lat = 0; lat < latSegments; lat++) {
     for (let lon = 0; lon < lonSegments; lon++) {
-      const theta0 = (lon / lonSegments) * Math.PI * 2
-      const theta1 = ((lon + 1) / lonSegments) * Math.PI * 2
-
-      const p00: Vector3Tuple = [
-        center[0] + sin0 * Math.cos(theta0) * radiusX,
-        center[1] + cos0 * radiusY,
-        center[2] + sin0 * Math.sin(theta0) * radiusZ,
-      ]
-      const p10: Vector3Tuple = [
-        center[0] + sin1 * Math.cos(theta0) * radiusX,
-        center[1] + cos1 * radiusY,
-        center[2] + sin1 * Math.sin(theta0) * radiusZ,
-      ]
-      const p11: Vector3Tuple = [
-        center[0] + sin1 * Math.cos(theta1) * radiusX,
-        center[1] + cos1 * radiusY,
-        center[2] + sin1 * Math.sin(theta1) * radiusZ,
-      ]
-      const p01: Vector3Tuple = [
-        center[0] + sin0 * Math.cos(theta1) * radiusX,
-        center[1] + cos0 * radiusY,
-        center[2] + sin0 * Math.sin(theta1) * radiusZ,
-      ]
-
-      const midX = (p00[0] + p11[0]) * 0.5 - center[0]
-      const midY = (p00[1] + p11[1]) * 0.5 - center[1]
-      const midZ = (p00[2] + p11[2]) * 0.5 - center[2]
-      const expected: Vector3Tuple = [midX, midY, midZ]
-
+      const v00 = baseVertexIndex + lat * rowStride + lon
+      const v01 = v00 + 1
+      const v10 = v00 + rowStride
+      const v11 = v10 + 1
       if (lat > 0) {
-        pushTriangle(
-          bucket,
-          p00,
-          p01,
-          p11,
-          [0, 0],
-          [1, 0],
-          [1, 1],
-          col0,
-          col0,
-          col1,
-          meta,
-          expected,
-          sway0,
-          sway0,
-          sway1,
-        )
+        bucket.indices.push3(v00, v01, v11)
       }
       if (lat < latSegments - 1) {
-        pushTriangle(
-          bucket,
-          p00,
-          p11,
-          p10,
-          [0, 0],
-          [1, 1],
-          [0, 1],
-          col0,
-          col1,
-          col1,
-          meta,
-          expected,
-          sway0,
-          sway1,
-          sway1,
-        )
+        bucket.indices.push3(v00, v11, v10)
       }
     }
   }
@@ -795,6 +1111,32 @@ function pushCylinder(
 ) {
   const bottomColor = shadeColorTuple(color, bottomOcclusion)
   const topColor = shadeColorTuple(color, topOcclusion)
+  const topCenterIndex =
+    capTop && topRadius > 0.001
+      ? pushVertex(
+          bucket,
+          [centerX, topY, centerZ],
+          [0, 1, 0],
+          [0.5, 0.5],
+          topColor[0],
+          topColor[1],
+          topColor[2],
+          meta,
+        )
+      : -1
+  const bottomCenterIndex =
+    capBottom && bottomRadius > 0.001
+      ? pushVertex(
+          bucket,
+          [centerX, bottomY, centerZ],
+          [0, -1, 0],
+          [0.5, 0.5],
+          bottomColor[0],
+          bottomColor[1],
+          bottomColor[2],
+          meta,
+        )
+      : -1
 
   for (let segment = 0; segment < segments; segment++) {
     const angle0 = (segment / segments) * Math.PI * 2
@@ -845,37 +1187,51 @@ function pushCylinder(
       radialNormal,
     )
 
-    if (capTop && topRadius > 0.001) {
-      pushTriangle(
+    if (topCenterIndex >= 0) {
+      const iT1 = pushVertex(
         bucket,
-        [centerX, topY, centerZ],
         t1,
-        t0,
-        [0.5, 0.5],
-        [1, 0],
-        [0, 1],
-        topColor,
-        topColor,
-        topColor,
-        meta,
         [0, 1, 0],
-      )
-    }
-    if (capBottom && bottomRadius > 0.001) {
-      pushTriangle(
-        bucket,
-        [centerX, bottomY, centerZ],
-        b0,
-        b1,
-        [0.5, 0.5],
-        [0, 1],
         [1, 0],
-        bottomColor,
-        bottomColor,
-        bottomColor,
+        topColor[0],
+        topColor[1],
+        topColor[2],
         meta,
-        [0, -1, 0],
       )
+      const iT0 = pushVertex(
+        bucket,
+        t0,
+        [0, 1, 0],
+        [0, 1],
+        topColor[0],
+        topColor[1],
+        topColor[2],
+        meta,
+      )
+      bucket.indices.push3(topCenterIndex, iT1, iT0)
+    }
+    if (bottomCenterIndex >= 0) {
+      const iB0 = pushVertex(
+        bucket,
+        b0,
+        [0, -1, 0],
+        [0, 1],
+        bottomColor[0],
+        bottomColor[1],
+        bottomColor[2],
+        meta,
+      )
+      const iB1 = pushVertex(
+        bucket,
+        b1,
+        [0, -1, 0],
+        [1, 0],
+        bottomColor[0],
+        bottomColor[1],
+        bottomColor[2],
+        meta,
+      )
+      bucket.indices.push3(bottomCenterIndex, iB0, iB1)
     }
   }
 }
@@ -895,68 +1251,38 @@ function seawallColorAtY(y: number): Vector3Tuple {
 }
 
 function buildStreetLamp(
-  buckets: Record<MaterialBucketName, GeometryBucketBuilder>,
+  instances: InstanceBatchCollector,
   x: number,
   baseY: number,
   z: number,
   meta: VertexMeta,
 ) {
-  // Cast-iron pedestal & slender pole
-  pushCylinder(
-    buckets.trim,
-    x,
-    baseY,
-    baseY + 0.14,
-    z,
-    0.048,
-    0.032,
-    6,
-    DARK_IRON_COLOR,
-    0.85,
-    0.95,
+  const right: Vector3Tuple = [1, 0, 0]
+  const up: Vector3Tuple = [0, 1, 0]
+  const forward: Vector3Tuple = [0, 0, 1]
+  const position: Vector3Tuple = [x, baseY, z]
+  pushInstance(
+    instances,
+    "coastal-lamp-pole",
+    position,
+    right,
+    up,
+    forward,
+    1,
+    1,
+    1,
     meta,
   )
-  pushCylinder(
-    buckets.trim,
-    x,
-    baseY + 0.14,
-    baseY + 0.54,
-    z,
-    0.022,
-    0.017,
-    6,
-    DARK_IRON_COLOR,
-    0.95,
-    1.0,
-    meta,
-  )
-  // Glowing lantern globe
-  const lampMeta: VertexMeta = { ...meta, isLamp: 1, windowSeed: 0 }
-  pushLowPolySphere(
-    buckets.window,
-    [x, baseY + 0.6, z],
-    0.056,
-    0.068,
-    0.056,
-    LAMP_CORE_COLOR,
-    lampMeta,
-    0,
-    4,
-    6,
-  )
-  // Tiny conical cap
-  pushCylinder(
-    buckets.trim,
-    x,
-    baseY + 0.65,
-    baseY + 0.72,
-    z,
-    0.075,
-    0.008,
-    6,
-    DARK_IRON_COLOR,
-    0.95,
-    1.0,
+  pushInstance(
+    instances,
+    "coastal-lamp-globe",
+    position,
+    right,
+    up,
+    forward,
+    1,
+    1,
+    1,
     meta,
   )
 }
@@ -964,6 +1290,7 @@ function buildStreetLamp(
 function buildPlinthAndCourtyard(
   cell: TownCell,
   buckets: Record<MaterialBucketName, GeometryBucketBuilder>,
+  instances: InstanceBatchCollector,
   meta: VertexMeta,
 ) {
   const corners = cell.quad.corners
@@ -1259,7 +1586,7 @@ function buildPlinthAndCourtyard(
     )
   } else {
     // Cozy cobblestone plaza with streetlamp + stone bench + small shrub
-    buildStreetLamp(buckets, centerX + 0.18, DECK_TOP_Y, centerZ - 0.16, meta)
+    buildStreetLamp(instances, centerX + 0.18, DECK_TOP_Y, centerZ - 0.16, meta)
     pushAxisBox(
       buckets.stone,
       centerX - 0.22,
@@ -1326,7 +1653,7 @@ function buildPlinthAndCourtyard(
 }
 
 function buildFacadeWindow(
-  buckets: Record<MaterialBucketName, GeometryBucketBuilder>,
+  instances: InstanceBatchCollector,
   baseCenter: Vector3Tuple,
   tangent: Vector3Tuple,
   outward: Vector3Tuple,
@@ -1339,204 +1666,103 @@ function buildFacadeWindow(
   meta: VertexMeta,
 ) {
   const up: Vector3Tuple = [0, 1, 0]
-  const glassMeta: VertexMeta = { ...meta, windowSeed, isLamp: 0 }
+  const scaleX = width / COASTAL_WINDOW_REF_WIDTH
+  const scaleY = height / COASTAL_WINDOW_REF_HEIGHT
 
-  // Deep recessed window glass slightly inside the frame
-  pushLocalBox(
-    buckets.window,
-    [
-      baseCenter[0] + outward[0] * 0.012,
-      baseCenter[1],
-      baseCenter[2] + outward[2] * 0.012,
-    ],
+  pushInstance(
+    instances,
+    "coastal-window-glass",
+    baseCenter,
     tangent,
     up,
     outward,
-    width * 0.44,
-    height * 0.44,
-    0.012,
-    WINDOW_GLASS_COLOR,
-    0.85,
-    glassMeta,
-  )
-
-  // Cream frame surround (top lintel, side jambs, bottom sill)
-  const frameDepth = 0.026
-  // Sill (protrudes slightly more)
-  pushLocalBox(
-    buckets.stone,
-    [
-      baseCenter[0] + outward[0] * 0.026,
-      baseCenter[1] - height * 0.48,
-      baseCenter[2] + outward[2] * 0.026,
-    ],
-    tangent,
-    up,
-    outward,
-    width * 0.56,
-    0.028,
-    0.042,
-    LIMESTONE_COLOR,
-    0.92,
+    scaleX,
+    scaleY,
+    1,
     meta,
-    1.03,
+    undefined,
+    windowSeed,
   )
-  // Lintel / arch hood
-  pushLocalBox(
-    buckets.stone,
-    [
-      baseCenter[0] + outward[0] * 0.02,
-      baseCenter[1] + height * 0.49,
-      baseCenter[2] + outward[2] * 0.02,
-    ],
+  pushInstance(
+    instances,
+    "coastal-window-frame",
+    baseCenter,
     tangent,
     up,
     outward,
-    width * 0.53,
-    0.03,
-    0.034,
-    LIMESTONE_COLOR,
-    0.95,
-    meta,
-    1.02,
-  )
-  // Left & right jambs
-  for (const side of [-1, 1]) {
-    pushLocalBox(
-      buckets.stone,
-      [
-        baseCenter[0] + tangent[0] * side * width * 0.46 + outward[0] * 0.015,
-        baseCenter[1],
-        baseCenter[2] + tangent[2] * side * width * 0.46 + outward[2] * 0.015,
-      ],
-      tangent,
-      up,
-      outward,
-      0.022,
-      height * 0.46,
-      frameDepth,
-      LIMESTONE_COLOR,
-      0.86,
-      meta,
-    )
-  }
-
-  // Mullion crossbars
-  pushLocalBox(
-    buckets.trim,
-    [
-      baseCenter[0] + outward[0] * 0.024,
-      baseCenter[1] + height * 0.04,
-      baseCenter[2] + outward[2] * 0.024,
-    ],
-    tangent,
-    up,
-    outward,
-    width * 0.42,
-    0.01,
-    0.01,
-    LIMESTONE_COLOR,
-    0.95,
+    scaleX,
+    scaleY,
+    1,
     meta,
   )
-  pushLocalBox(
-    buckets.trim,
-    [
-      baseCenter[0] + outward[0] * 0.024,
-      baseCenter[1],
-      baseCenter[2] + outward[2] * 0.024,
-    ],
+  pushInstance(
+    instances,
+    "coastal-window-mullions",
+    baseCenter,
     tangent,
     up,
     outward,
-    0.01,
-    height * 0.42,
-    0.01,
-    LIMESTONE_COLOR,
-    0.95,
+    scaleX,
+    scaleY,
+    1,
     meta,
   )
-
-  // Wooden flanking shutters
-  for (const side of [-1, 1]) {
-    pushLocalBox(
-      buckets.trim,
-      [
-        baseCenter[0] + tangent[0] * side * (width * 0.62) + outward[0] * 0.022,
-        baseCenter[1],
-        baseCenter[2] + tangent[2] * side * (width * 0.62) + outward[2] * 0.022,
-      ],
-      tangent,
-      up,
-      outward,
-      width * 0.14,
-      height * 0.44,
-      0.014,
-      shutterColor,
-      0.9,
-      meta,
-    )
-  }
-
-  // Terracotta flower box with tiny swaying blooms
+  pushInstance(
+    instances,
+    "coastal-window-shutters",
+    baseCenter,
+    tangent,
+    up,
+    outward,
+    scaleX,
+    scaleY,
+    1,
+    meta,
+    shutterColor,
+  )
   if (hasFlowerBox) {
-    const boxCenter: Vector3Tuple = [
-      baseCenter[0] + outward[0] * 0.048,
-      baseCenter[1] - height * 0.42,
-      baseCenter[2] + outward[2] * 0.048,
-    ]
-    pushLocalBox(
-      buckets.trim,
-      boxCenter,
+    pushInstance(
+      instances,
+      "coastal-flower-box-pot",
+      baseCenter,
       tangent,
       up,
       outward,
-      width * 0.42,
-      0.036,
-      0.038,
-      TERRACOTTA_POT_COLOR,
-      0.86,
+      scaleX,
+      scaleY,
+      1,
       meta,
     )
-    for (const offset of [-0.22, 0, 0.22]) {
-      pushLowPolySphere(
-        buckets.foliage,
-        [
-          boxCenter[0] + tangent[0] * offset * width,
-          boxCenter[1] + 0.055,
-          boxCenter[2] + tangent[2] * offset * width,
-        ],
-        0.042,
-        0.038,
-        0.038,
-        FOLIAGE_PALETTE[0],
-        meta,
-        0.024,
-        3,
-        5,
-      )
-    }
-    pushLowPolySphere(
-      buckets.foliage,
-      [
-        boxCenter[0] + tangent[0] * 0.06,
-        boxCenter[1] + 0.078,
-        boxCenter[2] + tangent[2] * 0.06,
-      ],
-      0.028,
-      0.026,
-      0.028,
-      flowerColor,
+    pushInstance(
+      instances,
+      "coastal-flower-box-foliage",
+      baseCenter,
+      tangent,
+      up,
+      outward,
+      scaleX,
+      scaleY,
+      1,
       meta,
-      0.028,
-      3,
-      4,
+    )
+    pushInstance(
+      instances,
+      "coastal-flower-box-bloom",
+      baseCenter,
+      tangent,
+      up,
+      outward,
+      scaleX,
+      scaleY,
+      1,
+      meta,
+      flowerColor,
     )
   }
 }
 
 function buildDoor(
-  buckets: Record<MaterialBucketName, GeometryBucketBuilder>,
+  instances: InstanceBatchCollector,
   doorBaseCenter: Vector3Tuple,
   tangent: Vector3Tuple,
   outward: Vector3Tuple,
@@ -1544,104 +1770,42 @@ function buildDoor(
   meta: VertexMeta,
 ) {
   const up: Vector3Tuple = [0, 1, 0]
-  const doorHeight = 0.42
-  const doorWidth = 0.28
-
-  // Threshold stone step
-  pushLocalBox(
-    buckets.stone,
-    [
-      doorBaseCenter[0] + outward[0] * 0.06,
-      doorBaseCenter[1] + 0.035,
-      doorBaseCenter[2] + outward[2] * 0.06,
-    ],
+  pushInstance(
+    instances,
+    "coastal-door-stone",
+    doorBaseCenter,
     tangent,
     up,
     outward,
-    doorWidth * 0.72,
-    0.035,
-    0.075,
-    LIMESTONE_COLOR,
-    0.85,
+    1,
+    1,
+    1,
     meta,
-    1.0,
   )
-  // Recessed timber door panel
-  pushLocalBox(
-    buckets.trim,
-    [
-      doorBaseCenter[0] + outward[0] * 0.012,
-      doorBaseCenter[1] + doorHeight * 0.5 + 0.03,
-      doorBaseCenter[2] + outward[2] * 0.012,
-    ],
+  pushInstance(
+    instances,
+    "coastal-door-panel",
+    doorBaseCenter,
     tangent,
     up,
     outward,
-    doorWidth * 0.46,
-    doorHeight * 0.46,
-    0.016,
+    1,
+    1,
+    1,
+    meta,
     doorColor,
-    0.72,
-    meta,
   )
-  // Limestone surround arch & jambs
-  pushLocalBox(
-    buckets.stone,
-    [
-      doorBaseCenter[0] + outward[0] * 0.022,
-      doorBaseCenter[1] + doorHeight + 0.02,
-      doorBaseCenter[2] + outward[2] * 0.022,
-    ],
+  pushInstance(
+    instances,
+    "coastal-door-sconce",
+    doorBaseCenter,
     tangent,
     up,
     outward,
-    doorWidth * 0.6,
-    0.038,
-    0.038,
-    LIMESTONE_COLOR,
-    0.92,
+    1,
+    1,
+    1,
     meta,
-  )
-  for (const side of [-1, 1]) {
-    pushLocalBox(
-      buckets.stone,
-      [
-        doorBaseCenter[0]
-          + tangent[0] * side * doorWidth * 0.5
-          + outward[0] * 0.018,
-        doorBaseCenter[1] + doorHeight * 0.52,
-        doorBaseCenter[2]
-          + tangent[2] * side * doorWidth * 0.5
-          + outward[2] * 0.018,
-      ],
-      tangent,
-      up,
-      outward,
-      0.03,
-      doorHeight * 0.48,
-      0.032,
-      LIMESTONE_COLOR,
-      0.84,
-      meta,
-    )
-  }
-  // Tiny porch sconce lantern beside door
-  const lampMeta: VertexMeta = { ...meta, isLamp: 1, windowSeed: 0 }
-  pushLowPolySphere(
-    buckets.window,
-    [
-      doorBaseCenter[0] + tangent[0] * (doorWidth * 0.72) + outward[0] * 0.052,
-      doorBaseCenter[1] + doorHeight * 0.78,
-      doorBaseCenter[2] + tangent[2] * (doorWidth * 0.72) + outward[2] * 0.052,
-    ],
-    0.032,
-    0.038,
-    0.032,
-    LAMP_CORE_COLOR,
-    lampMeta,
-    0,
-    3,
-    5,
   )
 }
 
@@ -1718,7 +1882,7 @@ function buildStripedAwning(
 }
 
 function buildJulietBalcony(
-  buckets: Record<MaterialBucketName, GeometryBucketBuilder>,
+  instances: InstanceBatchCollector,
   baseCenter: Vector3Tuple,
   tangent: Vector3Tuple,
   outward: Vector3Tuple,
@@ -1726,65 +1890,31 @@ function buildJulietBalcony(
   meta: VertexMeta,
 ) {
   const up: Vector3Tuple = [0, 1, 0]
-  const depth = 0.16
-  // Stone balcony slab
-  pushLocalBox(
-    buckets.stone,
-    [
-      baseCenter[0] + outward[0] * depth * 0.5,
-      baseCenter[1],
-      baseCenter[2] + outward[2] * depth * 0.5,
-    ],
+  const scaleX = width / COASTAL_BALCONY_REF_WIDTH
+  pushInstance(
+    instances,
+    "coastal-balcony-stone",
+    baseCenter,
     tangent,
     up,
     outward,
-    width * 0.5,
-    0.028,
-    depth * 0.5,
-    LIMESTONE_COLOR,
-    0.92,
+    scaleX,
+    1,
+    1,
     meta,
-    1.03,
   )
-  // Top wrought-iron rail
-  pushLocalBox(
-    buckets.trim,
-    [
-      baseCenter[0] + outward[0] * (depth - 0.015),
-      baseCenter[1] + 0.17,
-      baseCenter[2] + outward[2] * (depth - 0.015),
-    ],
+  pushInstance(
+    instances,
+    "coastal-balcony-iron",
+    baseCenter,
     tangent,
     up,
     outward,
-    width * 0.49,
-    0.012,
-    0.012,
-    DARK_IRON_COLOR,
-    0.88,
+    scaleX,
+    1,
+    1,
     meta,
   )
-  // Vertical iron pickets
-  for (let picketIndex = -2; picketIndex <= 2; picketIndex++) {
-    const offset = (picketIndex / 2) * (width * 0.44)
-    pushLocalBox(
-      buckets.trim,
-      [
-        baseCenter[0] + tangent[0] * offset + outward[0] * (depth - 0.015),
-        baseCenter[1] + 0.09,
-        baseCenter[2] + tangent[2] * offset + outward[2] * (depth - 0.015),
-      ],
-      tangent,
-      up,
-      outward,
-      0.01,
-      0.08,
-      0.01,
-      DARK_IRON_COLOR,
-      0.85,
-      meta,
-    )
-  }
 }
 
 function buildRoof(
@@ -2672,9 +2802,10 @@ function buildRoof(
 function buildBuilding(
   cell: TownCell,
   buckets: Record<MaterialBucketName, GeometryBucketBuilder>,
+  instances: InstanceBatchCollector,
   meta: VertexMeta,
-  chimneyOutlets: TownMeshBundle["exactChimneyOutlets"],
-  weathervaneAnchors: TownMeshBundle["exactWeathervaneAnchors"],
+  chimneyOutlets: ExactOutletAnchor[],
+  weathervaneAnchors: ExactOutletAnchor[],
 ) {
   const corners = cell.quad.corners
   const random = createSeededRandom(cell.seed + 101)
@@ -2854,6 +2985,8 @@ function buildBuilding(
           0.95,
           meta,
           1.03,
+          0.95 * 0.72,
+          BOX_FACE_NO_BACK,
         )
       }
 
@@ -2881,7 +3014,7 @@ function buildBuilding(
           && random() < 0.72
         ) {
           const doorBase = mapQuadPoint(corners, bu, bv, bottomY, 0.1)
-          buildDoor(buckets, doorBase, tangent, outward, shutterColor, meta)
+          buildDoor(instances, doorBase, tangent, outward, shutterColor, meta)
           if (cell.hasAwning && edgeIndex === cell.awningEdgeIndex) {
             buildStripedAwning(
               buckets,
@@ -2898,7 +3031,7 @@ function buildBuilding(
           const flowerColor =
             FLOWER_PALETTE[Math.floor(random() * FLOWER_PALETTE.length)]
           buildFacadeWindow(
-            buckets,
+            instances,
             facadeCenter,
             tangent,
             outward,
@@ -2922,7 +3055,7 @@ function buildBuilding(
         const [bu, bv] = edgeLocalToUV(edgeIndex, 0.5, edgeInsets[edgeIndex])
         const balconyBase = mapQuadPoint(corners, bu, bv, bottomY + 0.14, 0.1)
         buildJulietBalcony(
-          buckets,
+          instances,
           balconyBase,
           tangent,
           outward,
@@ -2965,7 +3098,7 @@ function buildBuilding(
     const edgeIndex = cell.streetLampEdgeIndex
     const [lu, lv] = edgeLocalToUV(edgeIndex, 0.85, 0.01)
     const lampPos = mapQuadPoint(corners, lu, lv, DECK_TOP_Y, 0.2)
-    buildStreetLamp(buckets, lampPos[0], DECK_TOP_Y, lampPos[2], meta)
+    buildStreetLamp(instances, lampPos[0], DECK_TOP_Y, lampPos[2], meta)
   }
 
   // Waterfront timber pier with submerged pilings & mooring bollard
@@ -3369,46 +3502,6 @@ function buildClothesline(
   }
 }
 
-function appendPickingCell(
-  positions: number[],
-  triangleToCellIndex: number[],
-  cell: TownCell,
-) {
-  const topY =
-    cell.kind === "building"
-      ? DECK_TOP_Y + cell.storyCount * STORY_HEIGHT + 0.5
-      : DECK_TOP_Y + 0.1
-  const bottomY = 0
-  const corners = cell.quad.corners
-
-  const addTri = (a: Vector3Tuple, b: Vector3Tuple, c: Vector3Tuple) => {
-    positions.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2])
-    triangleToCellIndex.push(cell.cellIndex)
-  }
-
-  const t0: Vector3Tuple = [corners[0].x, topY, corners[0].z]
-  const t1: Vector3Tuple = [corners[1].x, topY, corners[1].z]
-  const t2: Vector3Tuple = [corners[2].x, topY, corners[2].z]
-  const t3: Vector3Tuple = [corners[3].x, topY, corners[3].z]
-  const b0: Vector3Tuple = [corners[0].x, bottomY, corners[0].z]
-  const b1: Vector3Tuple = [corners[1].x, bottomY, corners[1].z]
-  const b2: Vector3Tuple = [corners[2].x, bottomY, corners[2].z]
-  const b3: Vector3Tuple = [corners[3].x, bottomY, corners[3].z]
-
-  // Top face
-  addTri(t0, t1, t2)
-  addTri(t0, t2, t3)
-  // 4 sides
-  addTri(b0, b1, t1)
-  addTri(b0, t1, t0)
-  addTri(b1, b2, t2)
-  addTri(b1, t2, t1)
-  addTri(b2, b3, t3)
-  addTri(b2, t3, t2)
-  addTri(b3, b0, t0)
-  addTri(b3, t0, t3)
-}
-
 function kyotoSeawallColorAtY(y: number): Vector3Tuple {
   if (y <= 0.04) {
     return [KYOTO_ISHIGAKI_DARK.r, KYOTO_ISHIGAKI_DARK.g, KYOTO_ISHIGAKI_DARK.b]
@@ -3438,7 +3531,7 @@ function neoHarborSeawallColorAtY(y: number): Vector3Tuple {
 }
 
 function buildChochinLantern(
-  buckets: Record<MaterialBucketName, GeometryBucketBuilder>,
+  instances: InstanceBatchCollector,
   x: number,
   centerY: number,
   z: number,
@@ -3446,69 +3539,41 @@ function buildChochinLantern(
   radius: number,
   height: number,
   meta: VertexMeta,
-  swayAmount = 0,
 ) {
-  const lanternMeta: VertexMeta = { ...meta, isLamp: 1.6, windowSeed: 0 }
-  pushCylinder(
-    buckets.window,
-    x,
-    centerY - height * 0.5,
-    centerY + height * 0.5,
-    z,
-    radius * 0.92,
-    radius * 0.92,
-    7,
-    lanternColor,
-    0.96,
-    1.04,
-    lanternMeta,
-    false,
-    false,
-  )
-  pushLowPolySphere(
-    buckets.window,
-    [x, centerY, z],
-    radius * 1.06,
-    height * 0.56,
-    radius * 1.06,
-    lanternColor,
-    lanternMeta,
-    swayAmount,
-    4,
-    7,
-  )
-  pushCylinder(
-    buckets.trim,
-    x,
-    centerY + height * 0.44,
-    centerY + height * 0.54,
-    z,
-    radius * 0.72,
-    radius * 0.65,
-    6,
-    KYOTO_YAKISUGI,
-    0.72,
-    0.9,
+  const position: Vector3Tuple = [x, centerY, z]
+  const right: Vector3Tuple = [1, 0, 0]
+  const up: Vector3Tuple = [0, 1, 0]
+  const forward: Vector3Tuple = [0, 0, 1]
+  pushInstance(
+    instances,
+    "kyoto-lantern-body",
+    position,
+    right,
+    up,
+    forward,
+    radius,
+    height,
+    radius,
     meta,
+    lanternColor,
   )
-  pushCylinder(
-    buckets.trim,
-    x,
-    centerY - height * 0.54,
-    centerY - height * 0.44,
-    z,
-    radius * 0.65,
-    radius * 0.72,
-    6,
-    KYOTO_YAKISUGI,
-    0.68,
-    0.84,
+  pushInstance(
+    instances,
+    "kyoto-lantern-caps",
+    position,
+    right,
+    up,
+    forward,
+    radius,
+    height,
+    radius,
     meta,
   )
 }
 
 function buildKyotoStreetLamp(
   buckets: Record<MaterialBucketName, GeometryBucketBuilder>,
+  instances: InstanceBatchCollector,
   x: number,
   baseY: number,
   z: number,
@@ -3568,7 +3633,7 @@ function buildKyotoStreetLamp(
     meta,
   )
   buildChochinLantern(
-    buckets,
+    instances,
     x + 0.1,
     baseY + 0.56,
     z,
@@ -3576,13 +3641,13 @@ function buildKyotoStreetLamp(
     0.052,
     0.11,
     meta,
-    0.015,
   )
 }
 
 function buildKyotoPlinthAndCourtyard(
   cell: TownCell,
   buckets: Record<MaterialBucketName, GeometryBucketBuilder>,
+  instances: InstanceBatchCollector,
   meta: VertexMeta,
 ) {
   const corners = cell.quad.corners
@@ -3920,6 +3985,7 @@ function buildKyotoPlinthAndCourtyard(
     // Lantern courtyard with tea bench & miniature vermilion torii gate
     buildKyotoStreetLamp(
       buckets,
+      instances,
       centerX + 0.2,
       DECK_TOP_Y,
       centerZ - 0.16,
@@ -3998,7 +4064,7 @@ function buildKyotoPlinthAndCourtyard(
 }
 
 function buildKyotoWindow(
-  buckets: Record<MaterialBucketName, GeometryBucketBuilder>,
+  instances: InstanceBatchCollector,
   baseCenter: Vector3Tuple,
   tangent: Vector3Tuple,
   outward: Vector3Tuple,
@@ -4008,73 +4074,39 @@ function buildKyotoWindow(
   meta: VertexMeta,
 ) {
   const up: Vector3Tuple = [0, 1, 0]
-  const shojiMeta: VertexMeta = { ...meta, windowSeed, isLamp: 0 }
-
-  // Warm cream rice-paper shoji pane
-  pushLocalBox(
-    buckets.window,
-    [
-      baseCenter[0] + outward[0] * 0.012,
-      baseCenter[1],
-      baseCenter[2] + outward[2] * 0.012,
-    ],
+  const scaleX = width / KYOTO_WINDOW_REF_WIDTH
+  const scaleY = height / KYOTO_WINDOW_REF_HEIGHT
+  pushInstance(
+    instances,
+    "kyoto-window-shoji",
+    baseCenter,
     tangent,
     up,
     outward,
-    width * 0.45,
-    height * 0.44,
-    0.012,
-    KYOTO_SHOJI_PAPER,
-    0.92,
-    shojiMeta,
+    scaleX,
+    scaleY,
+    1,
+    meta,
+    undefined,
+    windowSeed,
   )
-  // Dark cedar frame & lattice grid (koshi/kumiko)
-  for (const verticalOffset of [-0.46, 0, 0.46]) {
-    pushLocalBox(
-      buckets.trim,
-      [
-        baseCenter[0] + outward[0] * 0.024,
-        baseCenter[1] + verticalOffset * height,
-        baseCenter[2] + outward[2] * 0.024,
-      ],
-      tangent,
-      up,
-      outward,
-      width * 0.5,
-      verticalOffset === 0 ? 0.011 : 0.022,
-      0.018,
-      KYOTO_YAKISUGI,
-      0.78,
-      meta,
-    )
-  }
-  for (const horizontalOffset of [-0.47, 0, 0.47]) {
-    pushLocalBox(
-      buckets.trim,
-      [
-        baseCenter[0]
-          + tangent[0] * horizontalOffset * width
-          + outward[0] * 0.024,
-        baseCenter[1],
-        baseCenter[2]
-          + tangent[2] * horizontalOffset * width
-          + outward[2] * 0.024,
-      ],
-      tangent,
-      up,
-      outward,
-      horizontalOffset === 0 ? 0.011 : 0.022,
-      height * 0.46,
-      0.018,
-      KYOTO_YAKISUGI,
-      0.78,
-      meta,
-    )
-  }
+  pushInstance(
+    instances,
+    "kyoto-window-lattice",
+    baseCenter,
+    tangent,
+    up,
+    outward,
+    scaleX,
+    scaleY,
+    1,
+    meta,
+  )
 }
 
 function buildKyotoDoorAndNoren(
   buckets: Record<MaterialBucketName, GeometryBucketBuilder>,
+  instances: InstanceBatchCollector,
   doorBaseCenter: Vector3Tuple,
   tangent: Vector3Tuple,
   outward: Vector3Tuple,
@@ -4170,7 +4202,7 @@ function buildKyotoDoorAndNoren(
   }
   // Hanging chochin lantern beside doorway
   buildChochinLantern(
-    buckets,
+    instances,
     doorBaseCenter[0] + tangent[0] * (doorWidth * 0.68) + outward[0] * 0.068,
     doorBaseCenter[1] + doorHeight * 0.78,
     doorBaseCenter[2] + tangent[2] * (doorWidth * 0.68) + outward[2] * 0.068,
@@ -4178,7 +4210,6 @@ function buildKyotoDoorAndNoren(
     0.046,
     0.1,
     meta,
-    0.012,
   )
 }
 
@@ -5114,6 +5145,7 @@ function buildKyotoRoof(
 function buildKyotoBuilding(
   cell: TownCell,
   buckets: Record<MaterialBucketName, GeometryBucketBuilder>,
+  instances: InstanceBatchCollector,
   meta: VertexMeta,
 ) {
   const corners = cell.quad.corners
@@ -5213,6 +5245,9 @@ function buildKyotoBuilding(
         KYOTO_YAKISUGI,
         0.78,
         meta,
+        0.78,
+        0.78 * 0.72,
+        BOX_FACE_NO_BACK,
       )
 
       const bayCount = edgeLength > 1.38 ? 2 : 1
@@ -5239,6 +5274,7 @@ function buildKyotoBuilding(
           const doorBase = mapQuadPoint(corners, bu, bv, bottomY, 0.1)
           buildKyotoDoorAndNoren(
             buckets,
+            instances,
             doorBase,
             tangent,
             outward,
@@ -5250,7 +5286,7 @@ function buildKyotoBuilding(
         } else if (isGroundFloor) {
           // Vertical koshi timber lattice screen over warm interior glow
           buildKyotoWindow(
-            buckets,
+            instances,
             facadeCenter,
             tangent,
             outward,
@@ -5276,11 +5312,14 @@ function buildKyotoBuilding(
               KYOTO_CEDAR,
               0.82,
               meta,
+              0.82,
+              0.82 * 0.72,
+              BOX_FACE_NO_BACK,
             )
           }
         } else {
           buildKyotoWindow(
-            buckets,
+            instances,
             facadeCenter,
             tangent,
             outward,
@@ -5319,6 +5358,7 @@ function buildKyotoBuilding(
     const lampPos = mapQuadPoint(corners, lu, lv, DECK_TOP_Y, 0.15)
     buildKyotoStreetLamp(
       buckets,
+      instances,
       lampPos[0],
       DECK_TOP_Y,
       lampPos[2],
@@ -5365,7 +5405,7 @@ function buildKyotoBuilding(
       }
     }
     buildChochinLantern(
-      buckets,
+      instances,
       edgeMid[0] + outward[0] * 0.62 + tangent[0] * 0.21,
       0.52,
       edgeMid[2] + outward[2] * 0.62 + tangent[2] * 0.21,
@@ -5373,7 +5413,6 @@ function buildKyotoBuilding(
       0.042,
       0.095,
       meta,
-      0.014,
     )
   }
 
@@ -5535,6 +5574,7 @@ function buildKyotoBridge(
 function buildKyotoLanternString(
   line: AlleyClothesline,
   buckets: Record<MaterialBucketName, GeometryBucketBuilder>,
+  instances: InstanceBatchCollector,
 ) {
   const meta: VertexMeta = {
     cellIndex: -1,
@@ -5557,7 +5597,7 @@ function buildKyotoLanternString(
     const t = 0.18 + (index / Math.max(1, lanternCount - 1)) * 0.64
     const y = line.height - Math.sin(t * Math.PI) * sag
     buildChochinLantern(
-      buckets,
+      instances,
       line.startPoint.x + dx * t,
       y - 0.1,
       line.startPoint.z + dz * t,
@@ -5565,7 +5605,6 @@ function buildKyotoLanternString(
       0.068,
       0.135,
       meta,
-      0.055,
     )
   }
   const cordSteps = 8
@@ -5595,66 +5634,48 @@ function buildKyotoLanternString(
 }
 
 function buildNeoHarborLightPylon(
-  buckets: Record<MaterialBucketName, GeometryBucketBuilder>,
+  instances: InstanceBatchCollector,
   x: number,
   baseY: number,
   z: number,
   neonColor: THREE.Color,
   meta: VertexMeta,
 ) {
-  pushAxisBox(
-    buckets.trim,
-    x,
-    baseY + 0.06,
-    z,
-    0.13,
-    0.12,
-    0.13,
-    NEO_DARK_STEEL,
-    0.82,
+  const position: Vector3Tuple = [x, baseY, z]
+  const right: Vector3Tuple = [1, 0, 0]
+  const up: Vector3Tuple = [0, 1, 0]
+  const forward: Vector3Tuple = [0, 0, 1]
+  pushInstance(
+    instances,
+    "neo-pylon-frame",
+    position,
+    right,
+    up,
+    forward,
+    1,
+    1,
+    1,
     meta,
   )
-  pushAxisBox(
-    buckets.trim,
-    x,
-    baseY + 0.42,
-    z,
-    0.052,
-    0.66,
-    0.052,
-    NEO_DARK_STEEL,
-    0.9,
+  pushInstance(
+    instances,
+    "neo-pylon-glow",
+    position,
+    right,
+    up,
+    forward,
+    1,
+    1,
+    1,
     meta,
-  )
-  pushAxisBox(
-    buckets.window,
-    x,
-    baseY + 0.58,
-    z + 0.032,
-    0.032,
-    0.34,
-    0.024,
     neonColor,
-    1.0,
-    { ...meta, isLamp: 2.0, windowSeed: 0 },
-  )
-  pushAxisBox(
-    buckets.trim,
-    x,
-    baseY + 0.76,
-    z + 0.05,
-    0.08,
-    0.04,
-    0.14,
-    NEO_DARK_STEEL,
-    0.96,
-    meta,
   )
 }
 
 function buildNeoHarborPlinthAndCourtyard(
   cell: TownCell,
   buckets: Record<MaterialBucketName, GeometryBucketBuilder>,
+  instances: InstanceBatchCollector,
   meta: VertexMeta,
 ) {
   const corners = cell.quad.corners
@@ -5891,7 +5912,7 @@ function buildNeoHarborPlinthAndCourtyard(
   } else {
     // Transit deck with neon pylon & glowing cargo crates
     buildNeoHarborLightPylon(
-      buckets,
+      instances,
       centerX + 0.2,
       DECK_TOP_Y,
       centerZ - 0.16,
@@ -6431,9 +6452,10 @@ function buildNeoHarborRoof(
 function buildNeoHarborBuilding(
   cell: TownCell,
   buckets: Record<MaterialBucketName, GeometryBucketBuilder>,
+  instances: InstanceBatchCollector,
   meta: VertexMeta,
-  chimneyOutlets: TownMeshBundle["exactChimneyOutlets"],
-  weathervaneAnchors: TownMeshBundle["exactWeathervaneAnchors"],
+  chimneyOutlets: ExactOutletAnchor[],
+  weathervaneAnchors: ExactOutletAnchor[],
 ) {
   const corners = cell.quad.corners
   const random = createSeededRandom(cell.seed + 101)
@@ -6575,6 +6597,9 @@ function buildNeoHarborBuilding(
         NEO_DARK_STEEL,
         0.94,
         meta,
+        0.94,
+        0.94 * 0.72,
+        BOX_FACE_NO_BACK,
       )
 
       // Horizontal ribbon glass windows (or ground airlock door + neon canopy)
@@ -6605,6 +6630,9 @@ function buildNeoHarborBuilding(
           NEO_DARK_STEEL,
           0.85,
           meta,
+          0.85,
+          0.85 * 0.72,
+          BOX_FACE_NO_BACK,
         )
         // Lit neon overhang canopy
         if (cell.hasAwning || random() < 0.52) {
@@ -6624,6 +6652,9 @@ function buildNeoHarborBuilding(
             NEO_DARK_STEEL,
             0.94,
             meta,
+            0.94,
+            0.94 * 0.72,
+            BOX_FACE_NO_BACK,
           )
           pushLocalBox(
             buckets.window,
@@ -6641,49 +6672,39 @@ function buildNeoHarborBuilding(
             neonColor,
             1.0,
             neonMeta,
+            1.0,
+            0.72,
+            BOX_FACE_NO_BACK,
           )
         }
       } else {
         // Two-segment sleek ribbon glazing
-        const ribbonMeta: VertexMeta = {
-          ...meta,
-          windowSeed: random(),
-          isLamp: 0,
-        }
         const ribbonHalfW = Math.max(0.18, edgeLength * 0.38)
-        pushLocalBox(
-          buckets.window,
-          [
-            midPoint[0] + outward[0] * 0.014,
-            midPoint[1],
-            midPoint[2] + outward[2] * 0.014,
-          ],
+        pushInstance(
+          instances,
+          "neo-ribbon-glass",
+          midPoint,
           tangent,
           [0, 1, 0],
           outward,
           ribbonHalfW,
-          0.14,
-          0.014,
-          NEO_RIBBON_GLASS,
-          0.92,
-          ribbonMeta,
+          1,
+          1,
+          meta,
+          undefined,
+          random(),
         )
         // Slim center mullion divider
-        pushLocalBox(
-          buckets.trim,
-          [
-            midPoint[0] + outward[0] * 0.026,
-            midPoint[1],
-            midPoint[2] + outward[2] * 0.026,
-          ],
+        pushInstance(
+          instances,
+          "neo-ribbon-mullion",
+          midPoint,
           tangent,
           [0, 1, 0],
           outward,
-          0.022,
-          0.16,
-          0.02,
-          NEO_DARK_STEEL,
-          0.9,
+          1,
+          1,
+          1,
           meta,
         )
       }
@@ -6707,43 +6728,30 @@ function buildNeoHarborBuilding(
           bottomY + STORY_HEIGHT * 0.45,
           0,
         )
-        // Standoff brackets
-        for (const bracketY of [-0.18, 0.18]) {
-          pushLocalBox(
-            buckets.trim,
-            [
-              signBase[0] + outward[0] * 0.09,
-              signBase[1] + bracketY,
-              signBase[2] + outward[2] * 0.09,
-            ],
-            tangent,
-            [0, 1, 0],
-            outward,
-            0.018,
-            0.018,
-            0.09,
-            NEO_DARK_STEEL,
-            0.9,
-            meta,
-          )
-        }
-        // Vertical glowing sign blade perpendicular to wall
-        pushLocalBox(
-          buckets.window,
-          [
-            signBase[0] + outward[0] * 0.19,
-            signBase[1],
-            signBase[2] + outward[2] * 0.19,
-          ],
+        pushInstance(
+          instances,
+          "neo-sign-brackets",
+          signBase,
           tangent,
           [0, 1, 0],
           outward,
-          0.026,
-          0.3,
-          0.095,
+          1,
+          1,
+          1,
+          meta,
+        )
+        pushInstance(
+          instances,
+          "neo-sign-blade",
+          signBase,
+          tangent,
+          [0, 1, 0],
+          outward,
+          1,
+          1,
+          1,
+          meta,
           signNeon,
-          1.0,
-          neonMeta,
         )
       }
     }
@@ -6777,7 +6785,7 @@ function buildNeoHarborBuilding(
     const [lu, lv] = edgeLocalToUV(cell.streetLampEdgeIndex, 0.85, 0.01)
     const lampPos = mapQuadPoint(corners, lu, lv, DECK_TOP_Y, 0)
     buildNeoHarborLightPylon(
-      buckets,
+      instances,
       lampPos[0],
       DECK_TOP_Y,
       lampPos[2],
@@ -7048,20 +7056,24 @@ function buildNeoHarborCableSigns(
   }
 }
 
-export function buildTownMeshes(model: TownModel): TownMeshBundle {
+export function buildPackedTownMeshes(model: TownModel): {
+  buckets: Record<MaterialBucketName, PackedBucketData>
+  instanceBatches: PackedInstanceBatch[]
+  exactChimneyOutlets: ExactOutletAnchor[]
+  exactWeathervaneAnchors: ExactOutletAnchor[]
+} {
+  const solidEstimate = Math.max(64, Math.ceil(model.cells.length * 0.6))
   const buckets: Record<MaterialBucketName, GeometryBucketBuilder> = {
-    stucco: createBucketBuilder(),
-    roof: createBucketBuilder(),
-    stone: createBucketBuilder(),
-    trim: createBucketBuilder(),
-    window: createBucketBuilder(),
-    foliage: createBucketBuilder(),
+    stucco: createBucketBuilder(solidEstimate * 28),
+    roof: createBucketBuilder(solidEstimate * 40),
+    stone: createBucketBuilder(solidEstimate * 48),
+    trim: createBucketBuilder(solidEstimate * 48),
+    window: createBucketBuilder(solidEstimate * 16),
+    foliage: createBucketBuilder(solidEstimate * 16),
   }
-
-  const pickingPositions: number[] = []
-  const triangleToCellIndex: number[] = []
-  const exactChimneyOutlets: TownMeshBundle["exactChimneyOutlets"] = []
-  const exactWeathervaneAnchors: TownMeshBundle["exactWeathervaneAnchors"] = []
+  const instances = createInstanceBatchCollector()
+  const exactChimneyOutlets: ExactOutletAnchor[] = []
+  const exactWeathervaneAnchors: ExactOutletAnchor[] = []
 
   for (const cell of model.cells) {
     if (cell.kind === "water") continue
@@ -7078,11 +7090,12 @@ export function buildTownMeshes(model: TownModel): TownMeshBundle {
 
     match(model.buildingStyle)
       .with("coastal", () => {
-        buildPlinthAndCourtyard(cell, buckets, meta)
+        buildPlinthAndCourtyard(cell, buckets, instances, meta)
         if (cell.kind === "building") {
           buildBuilding(
             cell,
             buckets,
+            instances,
             meta,
             exactChimneyOutlets,
             exactWeathervaneAnchors,
@@ -7090,17 +7103,18 @@ export function buildTownMeshes(model: TownModel): TownMeshBundle {
         }
       })
       .with("kyoto", () => {
-        buildKyotoPlinthAndCourtyard(cell, buckets, meta)
+        buildKyotoPlinthAndCourtyard(cell, buckets, instances, meta)
         if (cell.kind === "building") {
-          buildKyotoBuilding(cell, buckets, meta)
+          buildKyotoBuilding(cell, buckets, instances, meta)
         }
       })
       .with("neo-harbor", () => {
-        buildNeoHarborPlinthAndCourtyard(cell, buckets, meta)
+        buildNeoHarborPlinthAndCourtyard(cell, buckets, instances, meta)
         if (cell.kind === "building") {
           buildNeoHarborBuilding(
             cell,
             buckets,
+            instances,
             meta,
             exactChimneyOutlets,
             exactWeathervaneAnchors,
@@ -7108,8 +7122,6 @@ export function buildTownMeshes(model: TownModel): TownMeshBundle {
         }
       })
       .exhaustive()
-
-    appendPickingCell(pickingPositions, triangleToCellIndex, cell)
   }
 
   for (const bridge of model.bridges) {
@@ -7123,31 +7135,68 @@ export function buildTownMeshes(model: TownModel): TownMeshBundle {
   for (const line of model.clotheslines) {
     match(model.buildingStyle)
       .with("coastal", () => buildClothesline(line, buckets))
-      .with("kyoto", () => buildKyotoLanternString(line, buckets))
+      .with("kyoto", () => buildKyotoLanternString(line, buckets, instances))
       .with("neo-harbor", () => buildNeoHarborCableSigns(line, buckets))
       .exhaustive()
   }
 
-  const pickingGeometry = new THREE.BufferGeometry()
-  pickingGeometry.setAttribute(
-    "position",
-    new THREE.Float32BufferAttribute(pickingPositions, 3),
-  )
-  pickingGeometry.computeBoundingSphere()
-
   return {
     buckets: {
-      stucco: finalizeBucket(buckets.stucco),
-      roof: finalizeBucket(buckets.roof),
-      stone: finalizeBucket(buckets.stone),
-      trim: finalizeBucket(buckets.trim),
-      window: finalizeBucket(buckets.window),
-      foliage: finalizeBucket(buckets.foliage),
+      stucco: packBucket(buckets.stucco),
+      roof: packBucket(buckets.roof),
+      stone: packBucket(buckets.stone),
+      trim: packBucket(buckets.trim),
+      window: packBucket(buckets.window),
+      foliage: packBucket(buckets.foliage),
     },
-    pickingGeometry,
-    triangleToCellIndex: Int32Array.from(triangleToCellIndex),
+    instanceBatches: packInstanceBatches(instances),
     exactChimneyOutlets,
     exactWeathervaneAnchors,
+  }
+}
+
+export function buildPackedTownData(
+  years: YearContributions[],
+  selection: YearSelection,
+  combineMode: AllYearsCombineMode = "archipelago",
+  buildingStyle: TownBuildingStyle = "coastal",
+): PackedTownBuildResult {
+  const model = buildTownModelForSelection(
+    years,
+    selection,
+    combineMode,
+    buildingStyle,
+  )
+  const packedMeshes = buildPackedTownMeshes(model)
+  const sdfResolution = model.boundsRadius > 22 ? 512 : 256
+  const coastlineSignedDistanceField = computeCoastlineSignedDistanceFieldData(
+    model,
+    sdfResolution,
+  )
+  return {
+    model,
+    buckets: packedMeshes.buckets,
+    instanceBatches: packedMeshes.instanceBatches,
+    exactChimneyOutlets: packedMeshes.exactChimneyOutlets,
+    exactWeathervaneAnchors: packedMeshes.exactWeathervaneAnchors,
+    coastlineSignedDistanceField,
+  }
+}
+
+export function buildTownMeshes(model: TownModel): TownMeshBundle {
+  const packed = buildPackedTownMeshes(model)
+  return {
+    buckets: {
+      stucco: unpackBucketGeometry(packed.buckets.stucco),
+      roof: unpackBucketGeometry(packed.buckets.roof),
+      stone: unpackBucketGeometry(packed.buckets.stone),
+      trim: unpackBucketGeometry(packed.buckets.trim),
+      window: unpackBucketGeometry(packed.buckets.window),
+      foliage: unpackBucketGeometry(packed.buckets.foliage),
+    },
+    instanceBatches: packed.instanceBatches,
+    exactChimneyOutlets: packed.exactChimneyOutlets,
+    exactWeathervaneAnchors: packed.exactWeathervaneAnchors,
   }
 }
 
@@ -7155,7 +7204,721 @@ export function disposeTownMeshBundle(bundle: TownMeshBundle) {
   for (const geometry of Object.values(bundle.buckets)) {
     geometry.dispose()
   }
-  bundle.pickingGeometry.dispose()
+}
+
+function finalizePrototypeGeometry(
+  builder: GeometryBucketBuilder,
+): THREE.BufferGeometry {
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute(
+    "position",
+    new THREE.BufferAttribute(builder.positions.toTrimmedArray(), 3),
+  )
+  geometry.setAttribute(
+    "normal",
+    new THREE.BufferAttribute(builder.normals.toTrimmedArray(), 3),
+  )
+  geometry.setAttribute(
+    "uv",
+    new THREE.BufferAttribute(builder.uvs.toTrimmedArray(), 2),
+  )
+  geometry.setAttribute(
+    "color",
+    new THREE.BufferAttribute(builder.colors.toTrimmedArray(), 3),
+  )
+  geometry.setAttribute(
+    "aIsLamp",
+    new THREE.BufferAttribute(builder.lampFlags.toTrimmedArray(), 1),
+  )
+  geometry.setAttribute(
+    "aSwayWeight",
+    new THREE.BufferAttribute(builder.swayWeights.toTrimmedArray(), 1),
+  )
+  geometry.setIndex(
+    new THREE.BufferAttribute(builder.indices.toTrimmedArray(), 1),
+  )
+  geometry.computeBoundingSphere()
+  return geometry
+}
+
+export function createInstancePrototypeRegistry(): InstancePrototypeRegistry {
+  const right: Vector3Tuple = [1, 0, 0]
+  const up: Vector3Tuple = [0, 1, 0]
+  const forward: Vector3Tuple = [0, 0, 1]
+  const baseMeta: VertexMeta = {
+    cellIndex: 0,
+    revealDelay: 0,
+    pivotX: 0,
+    pivotY: 0,
+    pivotZ: 0,
+    windowSeed: 0,
+    isLamp: 0,
+    swayWeight: 0,
+  }
+
+  const buildPrototype = (
+    prototypeIdentifier: InstancePrototypeIdentifier,
+    populate: (builder: GeometryBucketBuilder) => void,
+  ): InstancePrototypeEntry => {
+    const specification =
+      INSTANCE_PROTOTYPE_SPECIFICATIONS[prototypeIdentifier]
+    const builder = createBucketBuilder(64)
+    populate(builder)
+    return {
+      bucket: specification.bucket,
+      castShadow: specification.castShadow,
+      hasInstanceColor: specification.hasInstanceColor,
+      geometry: finalizePrototypeGeometry(builder),
+    }
+  }
+
+  const refW = COASTAL_WINDOW_REF_WIDTH
+  const refH = COASTAL_WINDOW_REF_HEIGHT
+  const doorWidth = 0.28
+  const doorHeight = 0.42
+  const balconyW = COASTAL_BALCONY_REF_WIDTH
+  const balconyDepth = 0.16
+  const kyotoW = KYOTO_WINDOW_REF_WIDTH
+  const kyotoH = KYOTO_WINDOW_REF_HEIGHT
+
+  return {
+    "coastal-window-glass": buildPrototype("coastal-window-glass", (builder) => {
+      pushLocalBox(
+        builder,
+        [0, 0, 0.012],
+        right,
+        up,
+        forward,
+        refW * 0.44,
+        refH * 0.44,
+        0.012,
+        WINDOW_GLASS_COLOR,
+        0.85,
+        baseMeta,
+        0.85,
+        0.85 * 0.72,
+        BOX_FACE_FRONT,
+      )
+    }),
+    "coastal-window-frame": buildPrototype("coastal-window-frame", (builder) => {
+      pushLocalBox(
+        builder,
+        [0, -refH * 0.48, 0.026],
+        right,
+        up,
+        forward,
+        refW * 0.56,
+        0.028,
+        0.042,
+        LIMESTONE_COLOR,
+        0.92,
+        baseMeta,
+        1.03,
+        0.92 * 0.72,
+        BOX_FACE_NO_BACK,
+      )
+      pushLocalBox(
+        builder,
+        [0, refH * 0.49, 0.02],
+        right,
+        up,
+        forward,
+        refW * 0.53,
+        0.03,
+        0.034,
+        LIMESTONE_COLOR,
+        0.95,
+        baseMeta,
+        1.02,
+        0.95 * 0.72,
+        BOX_FACE_NO_BACK,
+      )
+      for (const side of [-1, 1]) {
+        pushLocalBox(
+          builder,
+          [side * refW * 0.46, 0, 0.015],
+          right,
+          up,
+          forward,
+          0.022,
+          refH * 0.46,
+          0.026,
+          LIMESTONE_COLOR,
+          0.86,
+          baseMeta,
+          0.86,
+          0.86 * 0.72,
+          BOX_FACE_NO_BACK,
+        )
+      }
+    }),
+    "coastal-window-mullions": buildPrototype(
+      "coastal-window-mullions",
+      (builder) => {
+        pushLocalBox(
+          builder,
+          [0, refH * 0.04, 0.024],
+          right,
+          up,
+          forward,
+          refW * 0.42,
+          0.01,
+          0.01,
+          LIMESTONE_COLOR,
+          0.95,
+          baseMeta,
+          0.95,
+          0.95 * 0.72,
+          BOX_FACE_NO_BACK,
+        )
+        pushLocalBox(
+          builder,
+          [0, 0, 0.024],
+          right,
+          up,
+          forward,
+          0.01,
+          refH * 0.42,
+          0.01,
+          LIMESTONE_COLOR,
+          0.95,
+          baseMeta,
+          0.95,
+          0.95 * 0.72,
+          BOX_FACE_NO_BACK,
+        )
+      },
+    ),
+    "coastal-window-shutters": buildPrototype(
+      "coastal-window-shutters",
+      (builder) => {
+        for (const side of [-1, 1]) {
+          pushLocalBox(
+            builder,
+            [side * refW * 0.62, 0, 0.022],
+            right,
+            up,
+            forward,
+            refW * 0.14,
+            refH * 0.44,
+            0.014,
+            WHITE_COLOR,
+            0.9,
+            baseMeta,
+            0.9,
+            0.9 * 0.72,
+            BOX_FACE_NO_BACK,
+          )
+        }
+      },
+    ),
+    "coastal-flower-box-pot": buildPrototype(
+      "coastal-flower-box-pot",
+      (builder) => {
+        pushLocalBox(
+          builder,
+          [0, -refH * 0.42, 0.048],
+          right,
+          up,
+          forward,
+          refW * 0.42,
+          0.036,
+          0.038,
+          TERRACOTTA_POT_COLOR,
+          0.86,
+          baseMeta,
+          0.86,
+          0.86 * 0.72,
+          BOX_FACE_NO_BACK,
+        )
+      },
+    ),
+    "coastal-flower-box-foliage": buildPrototype(
+      "coastal-flower-box-foliage",
+      (builder) => {
+        for (const offset of [-0.22, 0, 0.22]) {
+          pushLowPolySphere(
+            builder,
+            [offset * refW, -refH * 0.42 + 0.055, 0.048],
+            0.042,
+            0.038,
+            0.038,
+            FOLIAGE_PALETTE[0],
+            baseMeta,
+            0.024,
+            3,
+            5,
+          )
+        }
+      },
+    ),
+    "coastal-flower-box-bloom": buildPrototype(
+      "coastal-flower-box-bloom",
+      (builder) => {
+        pushLowPolySphere(
+          builder,
+          [0.06, -refH * 0.42 + 0.078, 0.048],
+          0.028,
+          0.026,
+          0.028,
+          WHITE_COLOR,
+          baseMeta,
+          0.028,
+          3,
+          4,
+        )
+      },
+    ),
+    "coastal-door-stone": buildPrototype("coastal-door-stone", (builder) => {
+      pushLocalBox(
+        builder,
+        [0, 0.035, 0.06],
+        right,
+        up,
+        forward,
+        doorWidth * 0.72,
+        0.035,
+        0.075,
+        LIMESTONE_COLOR,
+        0.85,
+        baseMeta,
+        1.0,
+        0.85 * 0.72,
+        BOX_FACE_NO_BACK,
+      )
+      pushLocalBox(
+        builder,
+        [0, doorHeight + 0.02, 0.022],
+        right,
+        up,
+        forward,
+        doorWidth * 0.6,
+        0.038,
+        0.038,
+        LIMESTONE_COLOR,
+        0.92,
+        baseMeta,
+        0.92,
+        0.92 * 0.72,
+        BOX_FACE_NO_BACK,
+      )
+      for (const side of [-1, 1]) {
+        pushLocalBox(
+          builder,
+          [side * doorWidth * 0.5, doorHeight * 0.52, 0.018],
+          right,
+          up,
+          forward,
+          0.03,
+          doorHeight * 0.48,
+          0.032,
+          LIMESTONE_COLOR,
+          0.84,
+          baseMeta,
+          0.84,
+          0.84 * 0.72,
+          BOX_FACE_NO_BACK,
+        )
+      }
+    }),
+    "coastal-door-panel": buildPrototype("coastal-door-panel", (builder) => {
+      pushLocalBox(
+        builder,
+        [0, doorHeight * 0.5 + 0.03, 0.012],
+        right,
+        up,
+        forward,
+        doorWidth * 0.46,
+        doorHeight * 0.46,
+        0.016,
+        WHITE_COLOR,
+        0.72,
+        baseMeta,
+        0.72,
+        0.72 * 0.72,
+        BOX_FACE_NO_BACK,
+      )
+    }),
+    "coastal-door-sconce": buildPrototype("coastal-door-sconce", (builder) => {
+      pushLowPolySphere(
+        builder,
+        [doorWidth * 0.72, doorHeight * 0.78, 0.052],
+        0.032,
+        0.038,
+        0.032,
+        LAMP_CORE_COLOR,
+        { ...baseMeta, isLamp: 1 },
+        0,
+        3,
+        5,
+      )
+    }),
+    "coastal-balcony-stone": buildPrototype(
+      "coastal-balcony-stone",
+      (builder) => {
+        pushLocalBox(
+          builder,
+          [0, 0, balconyDepth * 0.5],
+          right,
+          up,
+          forward,
+          balconyW * 0.5,
+          0.028,
+          balconyDepth * 0.5,
+          LIMESTONE_COLOR,
+          0.92,
+          baseMeta,
+          1.03,
+          0.92 * 0.72,
+          BOX_FACE_NO_BACK,
+        )
+      },
+    ),
+    "coastal-balcony-iron": buildPrototype("coastal-balcony-iron", (builder) => {
+      pushLocalBox(
+        builder,
+        [0, 0.17, balconyDepth - 0.015],
+        right,
+        up,
+        forward,
+        balconyW * 0.49,
+        0.012,
+        0.012,
+        DARK_IRON_COLOR,
+        0.88,
+        baseMeta,
+      )
+      for (let picketIndex = -2; picketIndex <= 2; picketIndex++) {
+        const offset = (picketIndex / 2) * (balconyW * 0.44)
+        pushLocalBox(
+          builder,
+          [offset, 0.09, balconyDepth - 0.015],
+          right,
+          up,
+          forward,
+          0.01,
+          0.08,
+          0.01,
+          DARK_IRON_COLOR,
+          0.85,
+          baseMeta,
+        )
+      }
+    }),
+    "coastal-lamp-pole": buildPrototype("coastal-lamp-pole", (builder) => {
+      pushCylinder(
+        builder,
+        0,
+        0,
+        0.14,
+        0,
+        0.048,
+        0.032,
+        6,
+        DARK_IRON_COLOR,
+        0.85,
+        0.95,
+        baseMeta,
+      )
+      pushCylinder(
+        builder,
+        0,
+        0.14,
+        0.54,
+        0,
+        0.022,
+        0.017,
+        6,
+        DARK_IRON_COLOR,
+        0.95,
+        1.0,
+        baseMeta,
+      )
+      pushCylinder(
+        builder,
+        0,
+        0.65,
+        0.72,
+        0,
+        0.075,
+        0.008,
+        6,
+        DARK_IRON_COLOR,
+        0.95,
+        1.0,
+        baseMeta,
+      )
+    }),
+    "coastal-lamp-globe": buildPrototype("coastal-lamp-globe", (builder) => {
+      pushLowPolySphere(
+        builder,
+        [0, 0.6, 0],
+        0.056,
+        0.068,
+        0.056,
+        LAMP_CORE_COLOR,
+        { ...baseMeta, isLamp: 1 },
+        0,
+        4,
+        6,
+      )
+    }),
+    "kyoto-window-shoji": buildPrototype("kyoto-window-shoji", (builder) => {
+      pushLocalBox(
+        builder,
+        [0, 0, 0.012],
+        right,
+        up,
+        forward,
+        kyotoW * 0.45,
+        kyotoH * 0.44,
+        0.012,
+        KYOTO_SHOJI_PAPER,
+        0.92,
+        baseMeta,
+        0.92,
+        0.92 * 0.72,
+        BOX_FACE_FRONT,
+      )
+    }),
+    "kyoto-window-lattice": buildPrototype("kyoto-window-lattice", (builder) => {
+      for (const verticalOffset of [-0.46, 0, 0.46]) {
+        pushLocalBox(
+          builder,
+          [0, verticalOffset * kyotoH, 0.024],
+          right,
+          up,
+          forward,
+          kyotoW * 0.5,
+          verticalOffset === 0 ? 0.011 : 0.022,
+          0.018,
+          KYOTO_YAKISUGI,
+          0.78,
+          baseMeta,
+          0.78,
+          0.78 * 0.72,
+          BOX_FACE_NO_BACK,
+        )
+      }
+      for (const horizontalOffset of [-0.47, 0, 0.47]) {
+        pushLocalBox(
+          builder,
+          [horizontalOffset * kyotoW, 0, 0.024],
+          right,
+          up,
+          forward,
+          horizontalOffset === 0 ? 0.011 : 0.022,
+          kyotoH * 0.46,
+          0.018,
+          KYOTO_YAKISUGI,
+          0.78,
+          baseMeta,
+          0.78,
+          0.78 * 0.72,
+          BOX_FACE_NO_BACK,
+        )
+      }
+    }),
+    "kyoto-lantern-body": buildPrototype("kyoto-lantern-body", (builder) => {
+      const lanternMeta: VertexMeta = { ...baseMeta, isLamp: 1.6 }
+      pushCylinder(
+        builder,
+        0,
+        -0.5,
+        0.5,
+        0,
+        0.92,
+        0.92,
+        7,
+        WHITE_COLOR,
+        0.96,
+        1.04,
+        lanternMeta,
+        false,
+        false,
+      )
+      pushLowPolySphere(
+        builder,
+        [0, 0, 0],
+        1.06,
+        0.56,
+        1.06,
+        WHITE_COLOR,
+        lanternMeta,
+        0.015,
+        4,
+        7,
+      )
+    }),
+    "kyoto-lantern-caps": buildPrototype("kyoto-lantern-caps", (builder) => {
+      pushCylinder(
+        builder,
+        0,
+        0.44,
+        0.54,
+        0,
+        0.72,
+        0.65,
+        6,
+        KYOTO_YAKISUGI,
+        0.72,
+        0.9,
+        baseMeta,
+      )
+      pushCylinder(
+        builder,
+        0,
+        -0.54,
+        -0.44,
+        0,
+        0.65,
+        0.72,
+        6,
+        KYOTO_YAKISUGI,
+        0.68,
+        0.84,
+        baseMeta,
+      )
+    }),
+    "neo-ribbon-glass": buildPrototype("neo-ribbon-glass", (builder) => {
+      pushLocalBox(
+        builder,
+        [0, 0, 0.014],
+        right,
+        up,
+        forward,
+        1.0,
+        0.14,
+        0.014,
+        NEO_RIBBON_GLASS,
+        0.92,
+        baseMeta,
+        0.92,
+        0.92 * 0.72,
+        BOX_FACE_FRONT,
+      )
+    }),
+    "neo-ribbon-mullion": buildPrototype("neo-ribbon-mullion", (builder) => {
+      pushLocalBox(
+        builder,
+        [0, 0, 0.026],
+        right,
+        up,
+        forward,
+        0.022,
+        0.16,
+        0.02,
+        NEO_DARK_STEEL,
+        0.9,
+        baseMeta,
+        0.9,
+        0.9 * 0.72,
+        BOX_FACE_NO_BACK,
+      )
+    }),
+    "neo-sign-brackets": buildPrototype("neo-sign-brackets", (builder) => {
+      for (const bracketY of [-0.18, 0.18]) {
+        pushLocalBox(
+          builder,
+          [0, bracketY, 0.09],
+          right,
+          up,
+          forward,
+          0.018,
+          0.018,
+          0.09,
+          NEO_DARK_STEEL,
+          0.9,
+          baseMeta,
+          0.9,
+          0.9 * 0.72,
+          BOX_FACE_NO_BACK,
+        )
+      }
+    }),
+    "neo-sign-blade": buildPrototype("neo-sign-blade", (builder) => {
+      pushLocalBox(
+        builder,
+        [0, 0, 0.19],
+        right,
+        up,
+        forward,
+        0.026,
+        0.3,
+        0.095,
+        WHITE_COLOR,
+        1.0,
+        { ...baseMeta, isLamp: 2.0 },
+      )
+    }),
+    "neo-pylon-frame": buildPrototype("neo-pylon-frame", (builder) => {
+      pushLocalBox(
+        builder,
+        [0, 0.06, 0],
+        right,
+        up,
+        forward,
+        0.065,
+        0.06,
+        0.065,
+        NEO_DARK_STEEL,
+        0.82,
+        baseMeta,
+      )
+      pushLocalBox(
+        builder,
+        [0, 0.42, 0],
+        right,
+        up,
+        forward,
+        0.026,
+        0.33,
+        0.026,
+        NEO_DARK_STEEL,
+        0.9,
+        baseMeta,
+      )
+      pushLocalBox(
+        builder,
+        [0, 0.76, 0.05],
+        right,
+        up,
+        forward,
+        0.04,
+        0.02,
+        0.07,
+        NEO_DARK_STEEL,
+        0.96,
+        baseMeta,
+      )
+    }),
+    "neo-pylon-glow": buildPrototype("neo-pylon-glow", (builder) => {
+      pushLocalBox(
+        builder,
+        [0, 0.58, 0.032],
+        right,
+        up,
+        forward,
+        0.016,
+        0.17,
+        0.012,
+        WHITE_COLOR,
+        1.0,
+        { ...baseMeta, isLamp: 2.0 },
+        1.0,
+        0.72,
+        BOX_FACE_NO_BACK,
+      )
+    }),
+  }
+}
+
+export function disposeInstancePrototypeRegistry(
+  registry: InstancePrototypeRegistry,
+) {
+  for (const entry of Object.values(registry)) {
+    entry.geometry.dispose()
+  }
 }
 
 export function buildRowboatGeometry(
