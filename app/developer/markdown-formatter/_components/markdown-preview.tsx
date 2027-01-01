@@ -23,7 +23,7 @@ const PREVIEW_STYLES = [
   "[&_pre]:bg-dev-inset [&_pre]:p-3 [&_pre]:rounded [&_pre]:overflow-auto [&_pre]:my-2",
   "[&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_pre_code]:text-sm",
   "[&_blockquote]:border-l-2 [&_blockquote]:border-dev-border-muted [&_blockquote]:pl-3 [&_blockquote]:text-dev-text-secondary [&_blockquote]:my-2",
-  "[&_table]:border-collapse [&_table]:my-3 [&_table]:w-full",
+  "[&_table]:block [&_table]:max-w-full [&_table]:overflow-x-auto [&_table]:border-collapse [&_table]:my-3",
   "[&_th]:border [&_th]:border-dev-border [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_th]:bg-dev-button [&_th]:font-medium",
   "[&_td]:border [&_td]:border-dev-border [&_td]:px-2 [&_td]:py-1",
   "[&_hr]:border-dev-border [&_hr]:my-4",

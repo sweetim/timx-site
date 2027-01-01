@@ -788,7 +788,7 @@ function AspectRatioToolbar({
               min="1"
               value={numerator}
               onChange={(e) => onNumeratorChange(e.target.value)}
-              className="w-14 rounded border border-dev-border bg-dev-inset px-1.5 py-1 text-xs text-dev-text text-center"
+              className="w-16 sm:w-14 rounded border border-dev-border bg-dev-inset px-1.5 py-1 text-base sm:text-xs text-dev-text text-center"
             />
             <span className="text-xs text-dev-text-secondary">:</span>
             <input
@@ -796,7 +796,7 @@ function AspectRatioToolbar({
               min="1"
               value={denominator}
               onChange={(e) => onDenominatorChange(e.target.value)}
-              className="w-14 rounded border border-dev-border bg-dev-inset px-1.5 py-1 text-xs text-dev-text text-center"
+              className="w-16 sm:w-14 rounded border border-dev-border bg-dev-inset px-1.5 py-1 text-base sm:text-xs text-dev-text text-center"
             />
           </div>
         )}
@@ -835,7 +835,7 @@ function AspectRatioToolbar({
             min="1"
             value={numerator}
             onChange={(e) => onNumeratorChange(e.target.value)}
-            className="w-full rounded border border-dev-border bg-dev-inset px-2 py-1.5 text-xs text-dev-text text-center"
+            className="w-full rounded border border-dev-border bg-dev-inset px-2 py-1.5 text-base sm:text-xs text-dev-text text-center"
           />
           <span className="text-xs text-dev-text-secondary">:</span>
           <input
@@ -843,7 +843,7 @@ function AspectRatioToolbar({
             min="1"
             value={denominator}
             onChange={(e) => onDenominatorChange(e.target.value)}
-            className="w-full rounded border border-dev-border bg-dev-inset px-2 py-1.5 text-xs text-dev-text text-center"
+            className="w-full rounded border border-dev-border bg-dev-inset px-2 py-1.5 text-base sm:text-xs text-dev-text text-center"
           />
         </div>
       )}

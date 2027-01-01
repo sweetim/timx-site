@@ -193,7 +193,7 @@ const BitGrid: FC<BitGridProps> = ({
                       title={`Bit ${index}`}
                       onClick={() => onToggle?.(index)}
                       className={clsx(
-                        "flex size-7 items-center justify-center transition-colors",
+                        "flex size-9 sm:size-7 items-center justify-center transition-colors",
                         editable && "no-bounce cursor-pointer hover:opacity-80",
                         isDiff
                           && "rounded-sm ring-1 ring-inset ring-dev-accent-orange",
@@ -202,7 +202,7 @@ const BitGrid: FC<BitGridProps> = ({
                     >
                       <span
                         className={clsx(
-                          "flex size-5 items-center justify-center rounded-sm font-mono text-xs",
+                          "flex size-7 sm:size-5 items-center justify-center rounded-sm font-mono text-xs",
                           isSet
                             ? "bg-dev-accent-blue text-dev-canvas"
                             : "bg-dev-inset text-dev-text-secondary",
@@ -218,7 +218,7 @@ const BitGrid: FC<BitGridProps> = ({
                 {[3, 2, 1, 0].map((offset) => (
                   <span
                     key={offset}
-                    className="flex h-4 w-7 items-center justify-center font-mono text-[10px] text-dev-text-secondary"
+                    className="flex h-4 w-9 sm:w-7 items-center justify-center font-mono text-[10px] text-dev-text-secondary"
                   >
                     {offset === 3 ? shift + 3 : ""}
                   </span>
@@ -283,13 +283,14 @@ const OperandEditor: FC<OperandEditorProps> = ({
             </span>
             <input
               type="text"
+              inputMode={field === "hex" ? "text" : "numeric"}
               value={fieldText(field)}
               onFocus={() => setDraft({ field, text: format(value, field) })}
               onChange={(event) => handleChange(field, event.target.value)}
               onBlur={() => setDraft(null)}
               spellCheck={false}
               autoComplete="off"
-              className="rounded border border-dev-border bg-dev-inset px-2 py-1.5 font-mono text-sm text-dev-text focus:border-dev-link focus:outline-none"
+              className="rounded border border-dev-border bg-dev-inset px-2 py-2 sm:py-1.5 font-mono text-base sm:text-sm text-dev-text focus:border-dev-link focus:outline-none"
             />
           </label>
         ))}
@@ -351,7 +352,7 @@ export default function BitwiseVisualizer() {
   const resultDiffMask = useMemo(() => result ^ a, [result, a])
 
   return (
-    <div className="mx-auto max-w-[1600px] px-6 py-8">
+    <div className="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 sm:py-8">
       <h1 className="mb-1 text-2xl font-semibold text-dev-text">
         Bitwise Visualizer
       </h1>
@@ -370,7 +371,7 @@ export default function BitwiseVisualizer() {
                 type="button"
                 onClick={() => handleWidth(option)}
                 className={clsx(
-                  "no-bounce cursor-pointer rounded px-2.5 py-1 font-mono text-xs transition-colors",
+                  "no-bounce cursor-pointer rounded min-h-9 px-3 py-1.5 sm:min-h-0 sm:px-2.5 sm:py-1 font-mono text-xs transition-colors",
                   width === option
                     ? "bg-dev-button text-dev-text"
                     : "text-dev-text-secondary hover:text-dev-text",
@@ -388,7 +389,7 @@ export default function BitwiseVisualizer() {
               type="button"
               onClick={() => setOperator(option.id)}
               className={clsx(
-                "no-bounce cursor-pointer rounded px-2.5 py-1 font-mono text-xs transition-colors",
+                "no-bounce cursor-pointer rounded min-h-9 px-3 py-1.5 sm:min-h-0 sm:px-2.5 sm:py-1 font-mono text-xs transition-colors",
                 operator === option.id
                   ? "bg-dev-button text-dev-text"
                   : "text-dev-text-secondary hover:text-dev-text",
@@ -469,9 +470,9 @@ export default function BitwiseVisualizer() {
       </div>
 
       <p className="mt-6 text-xs text-dev-text-secondary">
-        Tip: click any bit cell in A or B to toggle it. Orange rings mark bits
-        that differ from A — on B where it disagrees, and on the Result where
-        the operation changed a bit.
+        Tip: tap or click any bit cell in A or B to toggle it. Orange rings mark
+        bits that differ from A — on B where it disagrees, and on the Result
+        where the operation changed a bit.
       </p>
     </div>
   )

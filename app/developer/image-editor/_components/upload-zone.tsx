@@ -27,8 +27,8 @@ function UploadZone({
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       className={clsx(
-        "flex flex-col items-center justify-center rounded-md border-2 border-dashed cursor-pointer transition-colors w-full text-left",
-        "min-h-75 p-8",
+        "flex flex-col items-center justify-center rounded-md border-2 border-dashed cursor-pointer transition-colors w-full text-center",
+        "min-h-48 sm:min-h-75 p-5 sm:p-8",
         match(isDragOver)
           .with(true, () => "border-dev-accent-blue bg-dev-inset")
           .with(

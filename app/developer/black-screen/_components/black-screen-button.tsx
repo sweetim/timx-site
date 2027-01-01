@@ -32,7 +32,7 @@ export default function BlackScreenButton() {
   const exit = useCallback(() => {
     clearHintTimer()
     if (document.fullscreenElement) {
-      document.exitFullscreen()
+      void document.exitFullscreen().catch(() => {})
     }
     setActive(false)
     setShowExitHint(false)

@@ -13,15 +13,17 @@ function EndpointDetail({
   spec,
   suggestions,
   showSuggestions,
+  onOpenSidebar,
 }: {
   endpoint: OpenApiOperation | null
   spec: OpenApiSpec
   suggestions: Suggestion[]
   showSuggestions: boolean
+  onOpenSidebar?: () => void
 }) {
   if (showSuggestions) {
     return (
-      <div className="p-6">
+      <div className="p-4 sm:p-6">
         <h3 className="text-base font-medium text-dev-text mb-4 flex items-center gap-2">
           <CheckCircle
             size={16}
@@ -52,17 +54,26 @@ function EndpointDetail({
 
   if (!endpoint) {
     return (
-      <div className="flex items-center justify-center h-full">
-        <p className="text-dev-text-secondary">
+      <div className="flex flex-col items-center justify-center gap-3 h-full p-4 text-center">
+        <p className="text-sm text-dev-text-secondary">
           Select an endpoint from the sidebar
         </p>
+        {onOpenSidebar ? (
+          <button
+            type="button"
+            onClick={onOpenSidebar}
+            className="md:hidden inline-flex min-h-10 items-center gap-1.5 rounded bg-dev-button px-4 py-2 text-sm font-medium text-dev-text hover:bg-dev-button-hover transition-colors cursor-pointer"
+          >
+            Browse Endpoints
+          </button>
+        ) : null}
       </div>
     )
   }
 
   return (
-    <div className="p-6">
-      <div className="flex items-center gap-3 mb-4">
+    <div className="p-4 sm:p-6">
+      <div className="flex flex-wrap items-center gap-2 sm:gap-3 mb-4">
         <span
           className={clsx(
             "text-sm font-mono font-bold uppercase px-2 py-1 rounded",
@@ -72,7 +83,9 @@ function EndpointDetail({
         >
           {endpoint.method}
         </span>
-        <span className="font-mono text-dev-text text-lg">{endpoint.path}</span>
+        <span className="font-mono text-dev-text text-base sm:text-lg break-all">
+          {endpoint.path}
+        </span>
         {endpoint.deprecated && (
           <span className="text-xs bg-dev-accent-orange/15 text-dev-accent-orange px-2 py-0.5 rounded">
             Deprecated

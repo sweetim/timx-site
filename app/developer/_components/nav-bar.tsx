@@ -233,7 +233,7 @@ const NavBar = () => {
         {isMobileMenuOpen && (
           <div
             id="mobile-developer-menu"
-            className="absolute inset-x-0 top-full z-30 max-h-[calc(100dvh-4rem)] overflow-y-auto border-b border-dev-border bg-dev-canvas px-3 py-3 shadow-xl sm:hidden"
+            className="absolute inset-x-0 top-full z-30 max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain border-b border-dev-border bg-dev-canvas px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-xl sm:hidden"
           >
             <div className="mb-2 grid grid-cols-2 gap-2 border-b border-dev-border pb-3">
               <Link
