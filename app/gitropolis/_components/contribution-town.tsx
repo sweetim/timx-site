@@ -1,0 +1,507 @@
+"use client"
+
+import clsx from "clsx"
+import { format, parseISO } from "date-fns"
+import {
+  CalendarDays,
+  Download,
+  LogOut,
+  Moon,
+  RotateCcw,
+  Sun,
+  Sunset,
+  Volume2,
+  VolumeX,
+} from "lucide-react"
+import Image from "next/image"
+import Link from "next/link"
+import {
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
+import { match } from "ts-pattern"
+import { buildTownModel } from "../_lib/town-grammar"
+import type { TimeOfDayPreset } from "../_lib/town-types"
+import { type HoveredCellPayload, TownSceneController } from "./town-scene"
+import type { GithubUser, YearContributions } from "./types"
+
+type ContributionTownProps = {
+  yearContributions: YearContributions
+  availableYears?: number[]
+  selectedYear?: number
+  onSelectYear?: (year: number) => void
+  initialTimeOfDay?: TimeOfDayPreset
+  disableInitialPopIn?: boolean
+  isDemoMode?: boolean
+  user?: GithubUser
+  onSwitchToHeatmap?: () => void
+  onSignOut?: () => void
+  headerRightSlot?: ReactNode
+  hideChrome?: boolean
+}
+
+const TIME_OPTIONS: {
+  preset: TimeOfDayPreset
+  label: string
+  icon: typeof Sun
+}[] = [
+  { preset: "morning", label: "Morning", icon: Sun },
+  { preset: "golden-hour", label: "Golden", icon: Sunset },
+  { preset: "twilight", label: "Twilight", icon: Moon },
+]
+
+let cachedWebGlSupport: boolean | null = null
+
+function detectWebGlSupport(): boolean {
+  if (typeof window === "undefined") return true
+  if (cachedWebGlSupport !== null) return cachedWebGlSupport
+  try {
+    const canvas = document.createElement("canvas")
+    cachedWebGlSupport = Boolean(
+      (window.WebGL2RenderingContext && canvas.getContext("webgl2"))
+        || canvas.getContext("webgl"),
+    )
+  } catch {
+    cachedWebGlSupport = false
+  }
+  return cachedWebGlSupport
+}
+
+function subscribeNever() {
+  return () => undefined
+}
+
+export function ContributionTown({
+  yearContributions,
+  availableYears,
+  selectedYear,
+  onSelectYear,
+  initialTimeOfDay = "morning",
+  disableInitialPopIn = false,
+  isDemoMode = false,
+  user,
+  onSwitchToHeatmap,
+  onSignOut,
+  headerRightSlot,
+  hideChrome = false,
+}: ContributionTownProps) {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const controllerRef = useRef<TownSceneController | null>(null)
+  const activeYearRef = useRef(yearContributions.year)
+  const webGlSupported = useSyncExternalStore(
+    subscribeNever,
+    detectWebGlSupport,
+    () => true,
+  )
+  const [timeOfDay, setTimeOfDay] = useState<TimeOfDayPreset>(initialTimeOfDay)
+  const [muted, setMuted] = useState(true)
+  const [hoveredState, setHoveredState] = useState<{
+    year: number
+    payload: HoveredCellPayload | null
+  }>({ year: yearContributions.year, payload: null })
+  const [selectedState, setSelectedState] = useState<{
+    year: number
+    payload: HoveredCellPayload | null
+  }>({ year: yearContributions.year, payload: null })
+
+  const townModel = useMemo(
+    () => buildTownModel(yearContributions),
+    [yearContributions],
+  )
+
+  useEffect(() => {
+    activeYearRef.current = yearContributions.year
+  }, [yearContributions.year])
+
+  useEffect(() => {
+    if (!webGlSupported) return
+    const container = containerRef.current
+    if (!container) return
+
+    const controller = new TownSceneController({
+      container,
+      initialTimeOfDay,
+      disableInitialPopIn,
+      onHoverCell: (payload) =>
+        setHoveredState({ year: activeYearRef.current, payload }),
+      onSelectCell: (payload) =>
+        setSelectedState({ year: activeYearRef.current, payload }),
+    })
+    controllerRef.current = controller
+
+    return () => {
+      controller.dispose()
+      controllerRef.current = null
+    }
+  }, [disableInitialPopIn, initialTimeOfDay, webGlSupported])
+
+  useEffect(() => {
+    controllerRef.current?.setTownModel(townModel)
+  }, [townModel])
+
+  useEffect(() => {
+    controllerRef.current?.setTimeOfDay(timeOfDay)
+  }, [timeOfDay])
+
+  useEffect(() => {
+    controllerRef.current?.setMuted(muted)
+  }, [muted])
+
+  const hovered =
+    hoveredState.year === yearContributions.year ? hoveredState.payload : null
+  const selected =
+    selectedState.year === yearContributions.year ? selectedState.payload : null
+  const activeInspection = hovered ?? selected
+  const isTwilight = timeOfDay === "twilight"
+
+  const glassSurfaceClass = isTwilight
+    ? "border-white/15 bg-slate-950/60 text-slate-100"
+    : "border-[#122033]/12 bg-[#fffaf2]/78 text-[#122033]"
+
+  const mutedTextClass = isTwilight ? "text-slate-300" : "text-[#425a75]"
+
+  const handleExportPng = () => {
+    const controller = controllerRef.current
+    if (!controller) return
+    const dataUrl = controller.exportPngDataUrl()
+    const link = document.createElement("a")
+    link.href = dataUrl
+    link.download = `gitropolis-${yearContributions.year}.png`
+    link.click()
+  }
+
+  const handleReplay = () => {
+    controllerRef.current?.replayBuildAnimation()
+  }
+
+  const formatTooltipDate = (isoDate: string): string => {
+    try {
+      return format(parseISO(isoDate), "MMM d, yyyy")
+    } catch {
+      return isoDate
+    }
+  }
+
+  if (!webGlSupported) {
+    return (
+      <div className="flex h-full w-full items-center justify-center bg-[#cbe4f5] p-6 text-center text-[#122033]">
+        <div className="max-w-sm rounded-2xl border border-[#122033]/15 bg-[#fffaf2]/90 p-6 shadow-lg backdrop-blur-md">
+          <h2 className="font-display text-xl font-bold">WebGL unavailable</h2>
+          <p className="mt-2 text-sm text-[#3d546e]">
+            Your browser could not start a 3D context for Gitropolis. You can
+            still view the contribution calendar heatmap.
+          </p>
+          {onSwitchToHeatmap ? (
+            <button
+              type="button"
+              onClick={onSwitchToHeatmap}
+              className="mt-4 inline-flex cursor-pointer items-center gap-2 rounded-full bg-[#122033] px-4 py-2 text-sm font-semibold text-[#fffaf2]"
+            >
+              <CalendarDays className="size-4" />
+              Open Heatmap
+            </button>
+          ) : null}
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="relative h-full w-full overflow-hidden select-none">
+      <div
+        ref={containerRef}
+        role="img"
+        className="h-full w-full"
+        aria-label={`Interactive 3D coastal town representing ${yearContributions.totalContributions.toLocaleString()} contributions in ${yearContributions.year}`}
+      />
+
+      {!hideChrome && (
+        <>
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-wrap items-start justify-between gap-2 p-3 sm:p-4">
+            <div
+              className={clsx(
+                "pointer-events-auto flex flex-wrap items-center gap-2.5 rounded-2xl border px-3 py-2 shadow-sm backdrop-blur-md transition-colors duration-300",
+                glassSurfaceClass,
+              )}
+            >
+              <Link
+                href="/"
+                className="font-display text-sm font-extrabold tracking-tight hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b]"
+              >
+                timx
+              </Link>
+              <span
+                className={clsx(
+                  "h-4 w-px",
+                  isTwilight ? "bg-white/20" : "bg-[#122033]/15",
+                )}
+                aria-hidden="true"
+              />
+              <span className="font-display text-sm font-bold">Gitropolis</span>
+
+              {user ? (
+                <div className="flex items-center gap-1.5">
+                  <Image
+                    src={user.avatarUrl}
+                    alt={user.login}
+                    width={22}
+                    height={22}
+                    className="size-5.5 rounded-full"
+                  />
+                  <span
+                    className={clsx(
+                      "hidden text-xs font-medium sm:inline",
+                      mutedTextClass,
+                    )}
+                  >
+                    @{user.login}
+                  </span>
+                </div>
+              ) : isDemoMode ? (
+                <span
+                  className={clsx(
+                    "rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                    isTwilight
+                      ? "bg-amber-400/20 text-amber-200"
+                      : "bg-[#d94b2b]/12 text-[#a8351c]",
+                  )}
+                >
+                  Demo Island
+                </span>
+              ) : null}
+
+              {availableYears && availableYears.length > 1 && onSelectYear ? (
+                <select
+                  aria-label="Select contribution year"
+                  value={selectedYear ?? yearContributions.year}
+                  onChange={(event) => onSelectYear(Number(event.target.value))}
+                  className={clsx(
+                    "cursor-pointer rounded-lg border px-2 py-1 text-xs font-semibold outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b]",
+                    isTwilight
+                      ? "border-white/20 bg-slate-900/80 text-slate-100"
+                      : "border-[#122033]/15 bg-white/80 text-[#122033]",
+                  )}
+                >
+                  {availableYears.map((year) => (
+                    <option
+                      key={year}
+                      value={year}
+                    >
+                      {year}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span
+                  className={clsx(
+                    "tabular-nums text-xs font-semibold",
+                    mutedTextClass,
+                  )}
+                >
+                  {yearContributions.year}
+                </span>
+              )}
+
+              <span
+                className={clsx(
+                  "hidden tabular-nums text-xs font-medium md:inline",
+                  mutedTextClass,
+                )}
+              >
+                {yearContributions.totalContributions.toLocaleString()}{" "}
+                contribution
+                {yearContributions.totalContributions === 1 ? "" : "s"}
+              </span>
+            </div>
+
+            <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-2">
+              <fieldset
+                aria-label="Time of day"
+                className={clsx(
+                  "flex items-center gap-0.5 rounded-full border p-1 shadow-sm backdrop-blur-md transition-colors duration-300",
+                  glassSurfaceClass,
+                )}
+              >
+                {TIME_OPTIONS.map((option) => {
+                  const Icon = option.icon
+                  const isActive = timeOfDay === option.preset
+                  return (
+                    <button
+                      key={option.preset}
+                      type="button"
+                      onClick={() => setTimeOfDay(option.preset)}
+                      aria-pressed={isActive}
+                      aria-label={`${option.label} lighting`}
+                      className={clsx(
+                        "flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition-colors",
+                        isActive
+                          ? isTwilight
+                            ? "bg-amber-300 text-slate-950"
+                            : "bg-[#122033] text-[#fffaf2]"
+                          : isTwilight
+                            ? "text-slate-200 hover:bg-white/10"
+                            : "text-[#2c445f] hover:bg-[#122033]/8",
+                      )}
+                    >
+                      <Icon
+                        className="size-3.5"
+                        aria-hidden="true"
+                      />
+                      <span className="hidden sm:inline">{option.label}</span>
+                    </button>
+                  )
+                })}
+              </fieldset>
+
+              <div
+                className={clsx(
+                  "flex items-center gap-1 rounded-full border p-1 shadow-sm backdrop-blur-md transition-colors duration-300",
+                  glassSurfaceClass,
+                )}
+              >
+                {onSwitchToHeatmap ? (
+                  <button
+                    type="button"
+                    onClick={onSwitchToHeatmap}
+                    aria-label="Switch to heatmap view"
+                    title="View heatmap"
+                    className={clsx(
+                      "flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition-colors",
+                      isTwilight ? "hover:bg-white/10" : "hover:bg-[#122033]/8",
+                    )}
+                  >
+                    <CalendarDays
+                      className="size-3.5"
+                      aria-hidden="true"
+                    />
+                    <span className="hidden md:inline">Heatmap</span>
+                  </button>
+                ) : null}
+
+                <button
+                  type="button"
+                  onClick={() => setMuted((previous) => !previous)}
+                  aria-label={
+                    muted ? "Unmute sound effects" : "Mute sound effects"
+                  }
+                  title={muted ? "Enable cozy plop sound" : "Mute sound"}
+                  className={clsx(
+                    "flex size-7 cursor-pointer items-center justify-center rounded-full transition-colors",
+                    isTwilight ? "hover:bg-white/10" : "hover:bg-[#122033]/8",
+                  )}
+                >
+                  {muted ? (
+                    <VolumeX
+                      className="size-3.5"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Volume2
+                      className="size-3.5"
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleReplay}
+                  aria-label="Replay town build animation"
+                  title="Replay build animation"
+                  className={clsx(
+                    "flex size-7 cursor-pointer items-center justify-center rounded-full transition-colors",
+                    isTwilight ? "hover:bg-white/10" : "hover:bg-[#122033]/8",
+                  )}
+                >
+                  <RotateCcw
+                    className="size-3.5"
+                    aria-hidden="true"
+                  />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleExportPng}
+                  aria-label="Export town as PNG"
+                  title="Save PNG snapshot"
+                  className={clsx(
+                    "flex size-7 cursor-pointer items-center justify-center rounded-full transition-colors",
+                    isTwilight ? "hover:bg-white/10" : "hover:bg-[#122033]/8",
+                  )}
+                >
+                  <Download
+                    className="size-3.5"
+                    aria-hidden="true"
+                  />
+                </button>
+
+                {onSignOut ? (
+                  <button
+                    type="button"
+                    onClick={onSignOut}
+                    aria-label="Sign out"
+                    title="Sign out"
+                    className={clsx(
+                      "flex size-7 cursor-pointer items-center justify-center rounded-full transition-colors",
+                      isTwilight ? "hover:bg-white/10" : "hover:bg-[#122033]/8",
+                    )}
+                  >
+                    <LogOut
+                      className="size-3.5"
+                      aria-hidden="true"
+                    />
+                  </button>
+                ) : null}
+              </div>
+
+              {headerRightSlot}
+            </div>
+          </div>
+
+          {activeInspection ? (
+            <div
+              className={clsx(
+                "pointer-events-none absolute bottom-14 left-3 z-20 rounded-2xl border px-3.5 py-2.5 shadow-md backdrop-blur-md transition-colors duration-200 sm:bottom-4 sm:right-4 sm:left-auto",
+                glassSurfaceClass,
+              )}
+              role="status"
+            >
+              <p className="font-display text-sm font-bold leading-tight">
+                {activeInspection.cell.buildingLabel}
+              </p>
+              <p
+                className={clsx("mt-0.5 tabular-nums text-xs", mutedTextClass)}
+              >
+                {activeInspection.cell.day
+                  ? `${activeInspection.cell.day.contributionCount} contribution${
+                      activeInspection.cell.day.contributionCount === 1
+                        ? ""
+                        : "s"
+                    } · ${formatTooltipDate(activeInspection.cell.day.date)}`
+                  : match(activeInspection.cell.kind)
+                      .with("courtyard", () => "Enclosed courtyard pocket")
+                      .with("building", () => "Coastal building")
+                      .with("water", () => "Harbor water")
+                      .exhaustive()}
+              </p>
+            </div>
+          ) : null}
+
+          <p
+            className={clsx(
+              "pointer-events-none absolute bottom-3 left-3 z-10 rounded-full border px-3 py-1 text-[11px] font-medium backdrop-blur-sm sm:bottom-4 sm:left-4",
+              glassSurfaceClass,
+              mutedTextClass,
+            )}
+          >
+            Drag to orbit · Scroll to zoom · Click a house
+          </p>
+        </>
+      )}
+    </div>
+  )
+}

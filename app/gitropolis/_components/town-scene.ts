@@ -1,0 +1,1746 @@
+import * as THREE from "three"
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js"
+import { TownAudioController } from "../_lib/town-audio"
+import {
+  buildRowboatGeometry,
+  buildTownMeshes,
+  disposeTownMeshBundle,
+  type MaterialBucketName,
+  type TownMeshBundle,
+} from "../_lib/town-mesh"
+import {
+  buildCoastlineSignedDistanceField,
+  type CoastlineSignedDistanceField,
+  createLimestoneBumpTexture,
+  createRoofTileBumpTexture,
+  createStuccoBumpTexture,
+} from "../_lib/town-textures"
+import type { TimeOfDayPreset, TownCell, TownModel } from "../_lib/town-types"
+
+export type HoveredCellPayload = {
+  cell: TownCell
+  screenX: number
+  screenY: number
+}
+
+export type TownSceneOptions = {
+  container: HTMLElement
+  initialTimeOfDay: TimeOfDayPreset
+  disableInitialPopIn: boolean
+  onHoverCell?: (payload: HoveredCellPayload | null) => void
+  onSelectCell?: (payload: HoveredCellPayload | null) => void
+}
+
+type LightingPreset = {
+  sunDirection: THREE.Vector3
+  sunColor: THREE.Color
+  sunIntensity: number
+  skyZenith: THREE.Color
+  skyMid: THREE.Color
+  skyHorizon: THREE.Color
+  hemiSky: THREE.Color
+  hemiGround: THREE.Color
+  hemiIntensity: number
+  fillColor: THREE.Color
+  fillIntensity: number
+  waterShallow: THREE.Color
+  waterDeep: THREE.Color
+  foamColor: THREE.Color
+  sunDiscColor: THREE.Color
+  fogDensity: number
+  twilightAmount: number
+  exposure: number
+}
+
+const LIGHTING_PRESETS: Record<TimeOfDayPreset, LightingPreset> = {
+  morning: {
+    sunDirection: new THREE.Vector3(0.62, 0.72, 0.34).normalize(),
+    sunColor: new THREE.Color("#fff3dc"),
+    sunIntensity: 2.35,
+    skyZenith: new THREE.Color("#68aee6"),
+    skyMid: new THREE.Color("#a8d6f5"),
+    skyHorizon: new THREE.Color("#e8f1f4"),
+    hemiSky: new THREE.Color("#b8dcfa"),
+    hemiGround: new THREE.Color("#88a5b5"),
+    hemiIntensity: 1.08,
+    fillColor: new THREE.Color("#a8cef5"),
+    fillIntensity: 0.62,
+    waterShallow: new THREE.Color("#5bc1c4"),
+    waterDeep: new THREE.Color("#2b82a8"),
+    foamColor: new THREE.Color("#f5fbfc"),
+    sunDiscColor: new THREE.Color("#fff9e6"),
+    fogDensity: 0.0085,
+    twilightAmount: 0.0,
+    exposure: 1.06,
+  },
+  "golden-hour": {
+    sunDirection: new THREE.Vector3(-0.78, 0.34, 0.44).normalize(),
+    sunColor: new THREE.Color("#ffbe78"),
+    sunIntensity: 2.65,
+    skyZenith: new THREE.Color("#567bb8"),
+    skyMid: new THREE.Color("#d9a39b"),
+    skyHorizon: new THREE.Color("#f7d4ac"),
+    hemiSky: new THREE.Color("#f5c199"),
+    hemiGround: new THREE.Color("#6f6e8a"),
+    hemiIntensity: 0.92,
+    fillColor: new THREE.Color("#9fb4e0"),
+    fillIntensity: 0.68,
+    waterShallow: new THREE.Color("#5ca9ad"),
+    waterDeep: new THREE.Color("#2e6a8e"),
+    foamColor: new THREE.Color("#fff0de"),
+    sunDiscColor: new THREE.Color("#ffe0a3"),
+    fogDensity: 0.0095,
+    twilightAmount: 0.46,
+    exposure: 1.04,
+  },
+  twilight: {
+    sunDirection: new THREE.Vector3(-0.68, 0.24, -0.52).normalize(),
+    sunColor: new THREE.Color("#a5b8e8"),
+    sunIntensity: 0.85,
+    skyZenith: new THREE.Color("#182848"),
+    skyMid: new THREE.Color("#334c78"),
+    skyHorizon: new THREE.Color("#7f6c8a"),
+    hemiSky: new THREE.Color("#5670a6"),
+    hemiGround: new THREE.Color("#2b3650"),
+    hemiIntensity: 0.78,
+    fillColor: new THREE.Color("#8a9dd1"),
+    fillIntensity: 0.56,
+    waterShallow: new THREE.Color("#2b6e82"),
+    waterDeep: new THREE.Color("#163854"),
+    foamColor: new THREE.Color("#9ec0d4"),
+    sunDiscColor: new THREE.Color("#dde8ff"),
+    fogDensity: 0.011,
+    twilightAmount: 1.0,
+    exposure: 1.08,
+  },
+}
+
+type SharedTownUniforms = {
+  uBuildTime: { value: number }
+  uHoverCellIndex: { value: number }
+  uBounceCellIndex: { value: number }
+  uBounceTime: { value: number }
+  uTime: { value: number }
+  uTwilightAmount: { value: number }
+}
+
+type SeagullEntry = {
+  group: THREE.Group
+  leftWing: THREE.Mesh
+  rightWing: THREE.Mesh
+  orbitRadius: number
+  height: number
+  speed: number
+  angleOffset: number
+  flapSpeed: number
+  direction: 1 | -1
+}
+
+type RippleEvent = {
+  x: number
+  z: number
+  startTime: number
+  maxRadius: number
+}
+
+type SmokeParticle = {
+  outletIndex: number
+  age: number
+  lifetime: number
+  driftX: number
+  driftZ: number
+}
+
+type PoofBurst = {
+  x: number
+  y: number
+  z: number
+  dirX: number
+  dirY: number
+  dirZ: number
+  startTime: number
+  scale: number
+}
+
+const SKY_VERTEX_SHADER = /* glsl */ `
+varying vec3 vWorldDirection;
+void main() {
+  vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+  vWorldDirection = normalize(position);
+  gl_Position = projectionMatrix * viewMatrix * worldPosition;
+}
+`
+
+const SKY_FRAGMENT_SHADER = /* glsl */ `
+uniform vec3 uSkyZenith;
+uniform vec3 uSkyMid;
+uniform vec3 uSkyHorizon;
+uniform vec3 uSunDirection;
+uniform vec3 uSunDiscColor;
+uniform float uTime;
+varying vec3 vWorldDirection;
+
+float hashValue(vec2 point) {
+  return fract(sin(dot(point, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float valueNoise(vec2 point) {
+  vec2 cell = floor(point);
+  vec2 local = fract(point);
+  vec2 smoothLocal = local * local * (3.0 - 2.0 * local);
+  float a = hashValue(cell);
+  float b = hashValue(cell + vec2(1.0, 0.0));
+  float c = hashValue(cell + vec2(0.0, 1.0));
+  float d = hashValue(cell + vec2(1.0, 1.0));
+  return mix(mix(a, b, smoothLocal.x), mix(c, d, smoothLocal.x), smoothLocal.y);
+}
+
+void main() {
+  vec3 direction = normalize(vWorldDirection);
+  float elevation = clamp(direction.y, 0.0, 1.0);
+  vec3 gradient = mix(uSkyHorizon, uSkyMid, smoothstep(0.0, 0.34, elevation));
+  gradient = mix(gradient, uSkyZenith, smoothstep(0.28, 0.88, elevation));
+
+  float sunDot = max(dot(direction, normalize(uSunDirection)), 0.0);
+  gradient += uSunDiscColor * pow(sunDot, 22.0) * 0.24;
+  gradient += uSunDiscColor * smoothstep(0.9965, 0.999, sunDot) * 0.85;
+
+  // Soft stylized coastal clouds drifting gently across the sky
+  if (direction.y > 0.04) {
+    vec2 cloudUv = direction.xz / (direction.y + 0.22) * 1.6;
+    cloudUv.x += uTime * 0.014;
+    float cloudNoise = valueNoise(cloudUv) * 0.65 + valueNoise(cloudUv * 2.1 + 4.3) * 0.35;
+    float cloudMask = smoothstep(0.57, 0.78, cloudNoise) * smoothstep(0.04, 0.26, direction.y) * smoothstep(0.92, 0.45, direction.y);
+    vec3 cloudColor = mix(uSkyHorizon, vec3(1.0, 0.98, 0.95), 0.55);
+    gradient = mix(gradient, cloudColor, cloudMask * 0.42);
+  }
+
+  gl_FragColor = vec4(gradient, 1.0);
+}
+`
+
+const WATER_VERTEX_SHADER = /* glsl */ `
+varying vec3 vWorldPosition;
+void main() {
+  vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+  vWorldPosition = worldPosition.xyz;
+  gl_Position = projectionMatrix * viewMatrix * worldPosition;
+}
+`
+
+const WATER_FRAGMENT_SHADER = /* glsl */ `
+uniform sampler2D uCoastSignedDistanceField;
+uniform float uWorldHalfExtent;
+uniform float uMaxDistanceWorld;
+uniform float uTime;
+uniform vec3 uWaterShallow;
+uniform vec3 uWaterDeep;
+uniform vec3 uFoamColor;
+uniform vec3 uHorizonColor;
+uniform vec3 uSunDirection;
+uniform vec3 uSunColor;
+uniform float uFogDensity;
+
+varying vec3 vWorldPosition;
+
+float ripplePattern(vec2 point, float time) {
+  float waveOne = sin(point.x * 1.45 + point.y * 0.95 + time * 1.1);
+  float waveTwo = sin(point.x * -0.85 + point.y * 1.65 - time * 0.92);
+  float waveThree = sin(point.x * 2.3 - point.y * 1.9 + time * 1.35);
+  return (waveOne + waveTwo * 0.8 + waveThree * 0.5) / 2.3;
+}
+
+void main() {
+  vec2 sdfUv = vWorldPosition.xz / (2.0 * uWorldHalfExtent) + 0.5;
+  float encoded = texture2D(uCoastSignedDistanceField, clamp(sdfUv, 0.0, 1.0)).r;
+  float signedDistance = (encoded - 0.5) * (2.0 * uMaxDistanceWorld);
+
+  // Smooth depth gradient: vibrant shallow coastal turquoise -> calm cerulean offshore
+  float shallowFactor = 1.0 - smoothstep(0.0, 4.4, max(signedDistance, 0.0));
+  vec3 waterColor = mix(uWaterDeep, uWaterShallow, shallowFactor);
+
+  // Soft animated coastal ripple shading
+  float ripple = ripplePattern(vWorldPosition.xz * 0.62, uTime);
+  waterColor += vec3(0.025, 0.04, 0.045) * ripple;
+
+  // Under-seawall ambient darkening for grounded contact
+  float wallShadow = smoothstep(0.0, 0.68, max(signedDistance, 0.0));
+  waterColor *= mix(0.68, 1.0, wallShadow);
+
+  // Townscaper signature: crisp shoreline hug + refined pulsing concentric foam rings
+  float shoreBand = 1.0 - smoothstep(0.02, 0.24, max(signedDistance, 0.0));
+  float ringWave = sin(signedDistance * 4.2 - uTime * 1.45 + ripple * 0.65);
+  float rings = smoothstep(0.68, 0.90, ringWave) * exp(-max(signedDistance, 0.0) * 0.72);
+  rings *= smoothstep(-0.06, 0.12, signedDistance);
+
+  // Subtle serene horizontal shimmer streaks (replaces periodic offshore polka dots)
+  float shimmer = smoothstep(
+    0.86,
+    0.98,
+    sin(vWorldPosition.z * 0.9 + sin(vWorldPosition.x * 0.42 + uTime * 0.25) * 1.8 - uTime * 0.65)
+      * cos(vWorldPosition.x * 0.28 + vWorldPosition.z * 0.17 + uTime * 0.2)
+  );
+  float foamMask = clamp(shoreBand * 0.9 + rings * 0.58 + shimmer * 0.08, 0.0, 1.0);
+
+  // Fresnel sky reflection & warm sun sparkle
+  vec3 viewDir = normalize(cameraPosition - vWorldPosition);
+  float fresnel = pow(1.0 - clamp(viewDir.y, 0.0, 1.0), 3.4);
+  waterColor = mix(waterColor, uHorizonColor, fresnel * 0.48);
+
+  vec3 waterNormal = normalize(vec3(
+    ripplePattern(vWorldPosition.xz * 0.8 + vec2(0.4, 0.0), uTime) * 0.075,
+    1.0,
+    ripplePattern(vWorldPosition.xz * 0.8 + vec2(0.0, 0.4), uTime) * 0.075
+  ));
+  vec3 halfVector = normalize(normalize(uSunDirection) + viewDir);
+  float specular = pow(max(dot(waterNormal, halfVector), 0.0), 96.0);
+  waterColor += uSunColor * specular * 0.42;
+
+  vec3 finalColor = mix(waterColor, uFoamColor, foamMask);
+
+  // Merge seamlessly into the horizon sky fog
+  float distanceToCamera = length(cameraPosition - vWorldPosition);
+  float fogAmount = 1.0 - exp(-pow(distanceToCamera * uFogDensity * 1.18, 2.0));
+  finalColor = mix(finalColor, uHorizonColor, clamp(fogAmount, 0.0, 1.0));
+
+  gl_FragColor = vec4(finalColor, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`
+
+const CONTACT_AO_VERTEX_SHADER = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+}
+`
+
+const CONTACT_AO_FRAGMENT_SHADER = /* glsl */ `
+#include <packing>
+uniform sampler2D tDiffuse;
+uniform sampler2D tDepth;
+uniform vec2 uResolution;
+uniform float uCameraNear;
+uniform float uCameraFar;
+uniform float uStrength;
+varying vec2 vUv;
+
+float readViewZ(vec2 uv) {
+  float fragCoordZ = texture2D(tDepth, uv).x;
+  return perspectiveDepthToViewZ(fragCoordZ, uCameraNear, uCameraFar);
+}
+
+void main() {
+  vec4 baseSample = texture2D(tDiffuse, vUv);
+  float centerRawDepth = texture2D(tDepth, vUv).x;
+
+  // Never darken sky dome pixels
+  if (centerRawDepth >= 0.99985) {
+    gl_FragColor = baseSample;
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    return;
+  }
+
+  float centerViewZ = perspectiveDepthToViewZ(centerRawDepth, uCameraNear, uCameraFar);
+  vec2 texelSize = 1.0 / uResolution;
+  float sampleRadius = clamp(180.0 / max(1.0, -centerViewZ), 2.5, 9.5);
+
+  float occlusionSum = 0.0;
+  // 8-tap golden-angle Vogel disk for smooth, fast crevice AO
+  const float goldenAngle = 2.39996323;
+  for (int index = 0; index < 8; index++) {
+    float radiusScale = sqrt((float(index) + 0.5) / 8.0);
+    float angle = float(index) * goldenAngle;
+    vec2 offset = vec2(cos(angle), sin(angle)) * radiusScale * sampleRadius * texelSize;
+    vec2 sampleUv = clamp(vUv + offset, 0.0, 1.0);
+    float sampleRawDepth = texture2D(tDepth, sampleUv).x;
+    if (sampleRawDepth >= 0.99985) continue;
+
+    float sampleViewZ = perspectiveDepthToViewZ(sampleRawDepth, uCameraNear, uCameraFar);
+    float depthDelta = sampleViewZ - centerViewZ;
+    // Reject far-away foreground/background edges so roofs never get dark halos against sky
+    float rangeCheck = smoothstep(0.0, 1.0, 1.35 / (abs(depthDelta) + 0.45));
+    float occluder = smoothstep(0.04, 0.28, depthDelta) * (1.0 - smoothstep(1.3, 2.8, depthDelta));
+    occlusionSum += occluder * rangeCheck;
+  }
+
+  float occlusion = clamp(occlusionSum / 8.0, 0.0, 1.0) * uStrength;
+  // Soft cool-periwinkle occlusion tint matching painted clay diorama lighting
+  vec3 tint = mix(vec3(1.0), vec3(0.46, 0.54, 0.72), occlusion);
+  gl_FragColor = vec4(baseSample.rgb * tint, baseSample.a);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`
+
+const FADING_RIPPLE_VERTEX_SHADER = /* glsl */ `
+attribute float aAlpha;
+varying float vAlpha;
+void main() {
+  vAlpha = aAlpha;
+  vec4 worldPosition = modelMatrix * instanceMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * viewMatrix * worldPosition;
+}
+`
+
+const FADING_RIPPLE_FRAGMENT_SHADER = /* glsl */ `
+uniform vec3 uColor;
+varying float vAlpha;
+void main() {
+  if (vAlpha <= 0.01) discard;
+  gl_FragColor = vec4(uColor, vAlpha);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`
+
+const FADING_SMOKE_VERTEX_SHADER = /* glsl */ `
+attribute float aAlpha;
+varying float vAlpha;
+varying float vTopLight;
+void main() {
+  vAlpha = aAlpha;
+  vec3 worldNormal = normalize(mat3(instanceMatrix) * normal);
+  vTopLight = 0.72 + 0.28 * clamp(worldNormal.y * 0.5 + 0.5, 0.0, 1.0);
+  vec4 worldPosition = modelMatrix * instanceMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * viewMatrix * worldPosition;
+}
+`
+
+const FADING_SMOKE_FRAGMENT_SHADER = /* glsl */ `
+uniform vec3 uColor;
+varying float vAlpha;
+varying float vTopLight;
+void main() {
+  if (vAlpha <= 0.01) discard;
+  gl_FragColor = vec4(uColor * vTopLight, vAlpha);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`
+
+function attachTownVertexAnimation(
+  material: THREE.MeshStandardMaterial | THREE.MeshDepthMaterial,
+  sharedUniforms: SharedTownUniforms,
+  options: { isWindowMaterial: boolean; isDepthMaterial: boolean },
+) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uBuildTime = sharedUniforms.uBuildTime
+    shader.uniforms.uHoverCellIndex = sharedUniforms.uHoverCellIndex
+    shader.uniforms.uBounceCellIndex = sharedUniforms.uBounceCellIndex
+    shader.uniforms.uBounceTime = sharedUniforms.uBounceTime
+    shader.uniforms.uTime = sharedUniforms.uTime
+    shader.uniforms.uTwilightAmount = sharedUniforms.uTwilightAmount
+
+    const vertexHeader = /* glsl */ `
+attribute float aCellIndex;
+attribute float aRevealDelay;
+attribute vec3 aPivot;
+attribute float aWindowSeed;
+attribute float aIsLamp;
+attribute float aSwayWeight;
+
+uniform float uBuildTime;
+uniform float uHoverCellIndex;
+uniform float uBounceCellIndex;
+uniform float uBounceTime;
+uniform float uTime;
+${
+  options.isWindowMaterial
+    ? "varying float vWindowSeed;\nvarying float vIsLamp;\nvarying float vWindowHover;"
+    : ""
+}
+`
+    shader.vertexShader = shader.vertexShader.replace(
+      "#include <common>",
+      `#include <common>\n${vertexHeader}`,
+    )
+
+    const vertexBody = /* glsl */ `
+#include <begin_vertex>
+float townHoverActive = (aCellIndex >= 0.0 && abs(aCellIndex - uHoverCellIndex) < 0.25) ? 1.0 : 0.0;
+${
+  options.isWindowMaterial
+    ? "vWindowSeed = aWindowSeed;\nvIsLamp = aIsLamp;\nvWindowHover = townHoverActive;"
+    : ""
+}
+
+vec3 townOffset = transformed - aPivot;
+float townLocalTime = uBuildTime - aRevealDelay;
+if (townLocalTime <= 0.0) {
+  transformed = aPivot + vec3(0.0, -24.0, 0.0);
+} else {
+  float clampedTime = min(townLocalTime, 3.0);
+  float springWave = 1.0 - exp(-7.2 * clampedTime) * cos(12.5 * clampedTime);
+  float settleFactor = smoothstep(0.85, 1.45, clampedTime);
+  float scaleY = mix(max(0.06, springWave), 1.0, settleFactor);
+  float scaleXZ = mix(clamp(1.0 / sqrt(scaleY), 0.72, 1.38), 1.0, smoothstep(0.65, 1.25, clampedTime));
+
+  if (aCellIndex >= 0.0 && abs(aCellIndex - uBounceCellIndex) < 0.25 && uBounceTime < 1.0) {
+    float bounce = exp(-6.8 * uBounceTime) * sin(16.5 * uBounceTime);
+    scaleY *= 1.0 + bounce * 0.24;
+    scaleXZ *= 1.0 - bounce * 0.1;
+  }
+
+  townOffset.x *= scaleXZ;
+  townOffset.z *= scaleXZ;
+  townOffset.y *= scaleY;
+
+  if (townHoverActive > 0.5) {
+    townOffset.y += 0.095;
+    townOffset.x *= 1.018;
+    townOffset.z *= 1.018;
+  }
+
+  transformed = aPivot + townOffset;
+  if (aSwayWeight > 0.001) {
+    float breeze = sin(uTime * 1.9 + aPivot.x * 0.65 + aPivot.z * 0.55);
+    float gust = sin(uTime * 0.8 + aPivot.x * 0.22);
+    transformed.x += (breeze * 0.75 + gust * 0.25) * aSwayWeight;
+    transformed.z += breeze * 0.45 * aSwayWeight;
+  }
+}
+`
+    shader.vertexShader = shader.vertexShader.replace(
+      "#include <begin_vertex>",
+      vertexBody,
+    )
+
+    if (options.isWindowMaterial && !options.isDepthMaterial) {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <common>",
+        `#include <common>
+uniform float uTwilightAmount;
+varying float vWindowSeed;
+varying float vIsLamp;
+varying float vWindowHover;`,
+      )
+
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <emissivemap_fragment>",
+        `#include <emissivemap_fragment>
+if (vIsLamp >= 0.5) {
+  float lampIntensity = mix(0.28, 2.35, smoothstep(0.0, 1.0, uTwilightAmount));
+  totalEmissiveRadiance += vec3(1.0, 0.78, 0.42) * lampIntensity;
+} else if (vIsLamp > 0.05 && vIsLamp < 0.35) {
+  // Bright fountain water catchlight
+  totalEmissiveRadiance += vec3(0.14, 0.32, 0.36) * mix(0.4, 0.9, uTwilightAmount);
+} else {
+  float duskThreshold = mix(1.25, 0.15, uTwilightAmount);
+  float litWindow = smoothstep(duskThreshold - 0.12, duskThreshold + 0.12, 1.0 - vWindowSeed);
+  float glowStrength = litWindow * smoothstep(0.2, 0.85, uTwilightAmount) * 1.65;
+  glowStrength += vWindowHover * 0.55;
+  totalEmissiveRadiance += vec3(1.0, 0.74, 0.38) * glowStrength;
+}`,
+      )
+    }
+  }
+  material.customProgramCacheKey = () =>
+    options.isDepthMaterial
+      ? "town-depth-popin-v1"
+      : options.isWindowMaterial
+        ? "town-window-popin-glow-v1"
+        : "town-standard-popin-v1"
+}
+
+export class TownSceneController {
+  private container: HTMLElement
+  private renderer: THREE.WebGLRenderer
+  private scene: THREE.Scene
+  private camera: THREE.PerspectiveCamera
+  private controls: OrbitControls
+  private audio = new TownAudioController()
+
+  private onHoverCell?: (payload: HoveredCellPayload | null) => void
+  private onSelectCell?: (payload: HoveredCellPayload | null) => void
+
+  private sharedUniforms: SharedTownUniforms = {
+    uBuildTime: { value: 0 },
+    uHoverCellIndex: { value: -1 },
+    uBounceCellIndex: { value: -1 },
+    uBounceTime: { value: 2.0 },
+    uTime: { value: 0 },
+    uTwilightAmount: { value: 0 },
+  }
+
+  private materials: Record<MaterialBucketName, THREE.MeshStandardMaterial>
+  private sharedDepthMaterial: THREE.MeshDepthMaterial
+  private textures: THREE.Texture[] = []
+
+  private townGroup = new THREE.Group()
+  private ambientGroup = new THREE.Group()
+  private currentBundle: TownMeshBundle | null = null
+  private currentModel: TownModel | null = null
+  private pickingMesh: THREE.Mesh | null = null
+  private sdfData: CoastlineSignedDistanceField | null = null
+
+  private skyMaterial: THREE.ShaderMaterial
+  private waterMaterial: THREE.ShaderMaterial
+  private waterMesh: THREE.Mesh
+  private fog: THREE.FogExp2
+  private sunLight: THREE.DirectionalLight
+  private fillLight: THREE.DirectionalLight
+  private hemiLight: THREE.HemisphereLight
+
+  // Post-processing depth contact AO
+  private useContactAo = true
+  private sceneRenderTarget: THREE.WebGLRenderTarget | null = null
+  private aoScene: THREE.Scene | null = null
+  private aoCamera: THREE.OrthographicCamera | null = null
+  private aoMaterial: THREE.ShaderMaterial | null = null
+
+  // Living coastal ambient state
+  private seagulls: SeagullEntry[] = []
+  private boatGroups: {
+    group: THREE.Group
+    baseY: number
+    phase: number
+    revealDelay: number
+  }[] = []
+  private weathervaneMeshes: {
+    group: THREE.Group
+    phase: number
+    revealDelay: number
+  }[] = []
+  private smokeMesh: THREE.InstancedMesh | null = null
+  private smokeAlphaAttribute: THREE.InstancedBufferAttribute | null = null
+  private smokeMaterial: THREE.ShaderMaterial | null = null
+  private smokeParticles: SmokeParticle[] = []
+  private rippleMesh: THREE.InstancedMesh | null = null
+  private rippleAlphaAttribute: THREE.InstancedBufferAttribute | null = null
+  private rippleMaterial: THREE.ShaderMaterial | null = null
+  private rippleEvents: RippleEvent[] = []
+  private poofMesh: THREE.InstancedMesh | null = null
+  private poofBursts: PoofBurst[] = []
+  private nextPoofIndex = 0
+  private nextRippleIndex = 0
+  private revealedCells = new Uint8Array(0)
+  private tempMatrix = new THREE.Matrix4()
+  private tempPosition = new THREE.Vector3()
+  private tempQuaternion = new THREE.Quaternion()
+  private tempScale = new THREE.Vector3()
+  private tempEuler = new THREE.Euler()
+
+  // Time-of-day smooth interpolation
+  private currentPreset: LightingPreset
+  private targetPreset: LightingPreset
+  private activeTimeOfDay: TimeOfDayPreset
+
+  // Interaction & animation loop state
+  private raycaster = new THREE.Raycaster()
+  private pointerNormalized = new THREE.Vector2()
+  private pointerDownPoint = { x: 0, y: 0 }
+  private animationFrameId: number | null = null
+  private lastTimestamp = 0
+  private disableInitialPopIn: boolean
+  private reducedMotion = false
+  private resizeObserver: ResizeObserver | null = null
+  private disposed = false
+
+  constructor(options: TownSceneOptions) {
+    this.container = options.container
+    this.onHoverCell = options.onHoverCell
+    this.onSelectCell = options.onSelectCell
+    this.activeTimeOfDay = options.initialTimeOfDay
+    this.disableInitialPopIn = options.disableInitialPopIn
+    this.reducedMotion =
+      typeof window !== "undefined"
+      && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+
+    this.currentPreset = this.clonePreset(
+      LIGHTING_PRESETS[options.initialTimeOfDay],
+    )
+    this.targetPreset = LIGHTING_PRESETS[options.initialTimeOfDay]
+
+    const width = Math.max(1, this.container.clientWidth)
+    const height = Math.max(1, this.container.clientHeight)
+
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      preserveDrawingBuffer: true,
+      powerPreference: "high-performance",
+    })
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+    this.renderer.setSize(width, height)
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping
+    this.renderer.toneMappingExposure = this.currentPreset.exposure
+    this.renderer.shadowMap.enabled = true
+    this.renderer.shadowMap.type = THREE.PCFShadowMap
+    this.renderer.domElement.style.display = "block"
+    this.renderer.domElement.style.width = "100%"
+    this.renderer.domElement.style.height = "100%"
+    this.container.appendChild(this.renderer.domElement)
+
+    this.scene = new THREE.Scene()
+    this.fog = new THREE.FogExp2(
+      this.currentPreset.skyHorizon.getHex(),
+      this.currentPreset.fogDensity,
+    )
+    this.scene.fog = this.fog
+    this.scene.background = this.currentPreset.skyHorizon.clone()
+
+    this.camera = new THREE.PerspectiveCamera(30, width / height, 0.5, 220)
+    this.camera.position.set(22, 18, 22)
+
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement)
+    this.controls.enableDamping = true
+    this.controls.dampingFactor = 0.06
+    this.controls.minPolarAngle = 0.28
+    this.controls.maxPolarAngle = Math.PI * 0.5 - 0.14
+    this.controls.minDistance = 8
+    this.controls.maxDistance = 68
+    this.controls.target.set(0, 1.4, 0)
+    this.controls.update()
+
+    // Sky dome
+    this.skyMaterial = new THREE.ShaderMaterial({
+      vertexShader: SKY_VERTEX_SHADER,
+      fragmentShader: SKY_FRAGMENT_SHADER,
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      uniforms: {
+        uSkyZenith: { value: this.currentPreset.skyZenith.clone() },
+        uSkyMid: { value: this.currentPreset.skyMid.clone() },
+        uSkyHorizon: { value: this.currentPreset.skyHorizon.clone() },
+        uSunDirection: { value: this.currentPreset.sunDirection.clone() },
+        uSunDiscColor: { value: this.currentPreset.sunDiscColor.clone() },
+        uTime: { value: 0 },
+      },
+    })
+    const skyDome = new THREE.Mesh(
+      new THREE.SphereGeometry(125, 32, 20),
+      this.skyMaterial,
+    )
+    this.scene.add(skyDome)
+
+    // Lighting rig: warm directional key + cool sky bounce + gentle rim fill
+    this.hemiLight = new THREE.HemisphereLight(
+      this.currentPreset.hemiSky.clone(),
+      this.currentPreset.hemiGround.clone(),
+      this.currentPreset.hemiIntensity,
+    )
+    this.scene.add(this.hemiLight)
+
+    this.sunLight = new THREE.DirectionalLight(
+      this.currentPreset.sunColor.clone(),
+      this.currentPreset.sunIntensity,
+    )
+    this.sunLight.position
+      .copy(this.currentPreset.sunDirection)
+      .multiplyScalar(32)
+    this.sunLight.castShadow = true
+    this.sunLight.shadow.mapSize.set(2048, 2048)
+    this.sunLight.shadow.camera.near = 6
+    this.sunLight.shadow.camera.far = 78
+    const shadowExtent = 20
+    this.sunLight.shadow.camera.left = -shadowExtent
+    this.sunLight.shadow.camera.right = shadowExtent
+    this.sunLight.shadow.camera.top = shadowExtent
+    this.sunLight.shadow.camera.bottom = -shadowExtent
+    this.sunLight.shadow.bias = -0.0004
+    this.sunLight.shadow.normalBias = 0.032
+    this.scene.add(this.sunLight)
+
+    this.fillLight = new THREE.DirectionalLight(
+      this.currentPreset.fillColor.clone(),
+      this.currentPreset.fillIntensity,
+    )
+    this.fillLight.position.set(-18, 12, -20)
+    this.scene.add(this.fillLight)
+
+    // Procedural bump textures
+    const stuccoBump = createStuccoBumpTexture()
+    const roofBump = createRoofTileBumpTexture()
+    const limestoneBump = createLimestoneBumpTexture()
+    this.textures.push(stuccoBump, roofBump, limestoneBump)
+
+    // Shared custom depth material keeps cast shadows synchronized with pop-in spring
+    this.sharedDepthMaterial = new THREE.MeshDepthMaterial({
+      depthPacking: THREE.RGBADepthPacking,
+    })
+    attachTownVertexAnimation(this.sharedDepthMaterial, this.sharedUniforms, {
+      isWindowMaterial: false,
+      isDepthMaterial: true,
+    })
+
+    // 6 batched PBR materials
+    this.materials = {
+      stucco: new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.91,
+        metalness: 0.0,
+        bumpMap: stuccoBump,
+        bumpScale: 0.025,
+      }),
+      roof: new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.78,
+        metalness: 0.02,
+        bumpMap: roofBump,
+        bumpScale: 0.045,
+      }),
+      stone: new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.9,
+        metalness: 0.0,
+        bumpMap: limestoneBump,
+        bumpScale: 0.04,
+      }),
+      trim: new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.72,
+        metalness: 0.08,
+      }),
+      window: new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.18,
+        metalness: 0.12,
+      }),
+      foliage: new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.88,
+        metalness: 0.0,
+      }),
+    }
+
+    for (const [name, material] of Object.entries(this.materials)) {
+      attachTownVertexAnimation(material, this.sharedUniforms, {
+        isWindowMaterial: name === "window",
+        isDepthMaterial: false,
+      })
+    }
+
+    // Coastline-SDF calm water shader plane
+    const placeholderData = new Uint8Array([255, 255, 255, 255])
+    const placeholderTexture = new THREE.DataTexture(
+      placeholderData,
+      1,
+      1,
+      THREE.RGBAFormat,
+    )
+    placeholderTexture.needsUpdate = true
+    this.waterMaterial = new THREE.ShaderMaterial({
+      vertexShader: WATER_VERTEX_SHADER,
+      fragmentShader: WATER_FRAGMENT_SHADER,
+      toneMapped: true,
+      uniforms: {
+        uCoastSignedDistanceField: { value: placeholderTexture },
+        uWorldHalfExtent: { value: 22.0 },
+        uMaxDistanceWorld: { value: 9.0 },
+        uTime: { value: 0 },
+        uWaterShallow: { value: this.currentPreset.waterShallow.clone() },
+        uWaterDeep: { value: this.currentPreset.waterDeep.clone() },
+        uFoamColor: { value: this.currentPreset.foamColor.clone() },
+        uHorizonColor: { value: this.currentPreset.skyHorizon.clone() },
+        uSunDirection: { value: this.currentPreset.sunDirection.clone() },
+        uSunColor: { value: this.currentPreset.sunColor.clone() },
+        uFogDensity: { value: this.currentPreset.fogDensity },
+      },
+    })
+    this.waterMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(210, 210, 1, 1),
+      this.waterMaterial,
+    )
+    this.waterMesh.rotation.x = -Math.PI * 0.5
+    this.waterMesh.position.y = 0
+    this.scene.add(this.waterMesh)
+
+    this.scene.add(this.townGroup)
+    this.scene.add(this.ambientGroup)
+
+    this.initContactAo(width, height)
+    this.initPopInEffectPools()
+    this.initSeagulls()
+
+    // Bind events
+    this.renderer.domElement.addEventListener(
+      "pointerdown",
+      this.handlePointerDown,
+    )
+    this.renderer.domElement.addEventListener(
+      "pointermove",
+      this.handlePointerMove,
+    )
+    this.renderer.domElement.addEventListener("pointerup", this.handlePointerUp)
+    this.renderer.domElement.addEventListener(
+      "pointerleave",
+      this.handlePointerLeave,
+    )
+
+    this.resizeObserver = new ResizeObserver(this.handleResize)
+    this.resizeObserver.observe(this.container)
+
+    this.lastTimestamp = performance.now()
+    this.animationFrameId = requestAnimationFrame(this.tick)
+  }
+
+  private clonePreset(preset: LightingPreset): LightingPreset {
+    return {
+      sunDirection: preset.sunDirection.clone(),
+      sunColor: preset.sunColor.clone(),
+      sunIntensity: preset.sunIntensity,
+      skyZenith: preset.skyZenith.clone(),
+      skyMid: preset.skyMid.clone(),
+      skyHorizon: preset.skyHorizon.clone(),
+      hemiSky: preset.hemiSky.clone(),
+      hemiGround: preset.hemiGround.clone(),
+      hemiIntensity: preset.hemiIntensity,
+      fillColor: preset.fillColor.clone(),
+      fillIntensity: preset.fillIntensity,
+      waterShallow: preset.waterShallow.clone(),
+      waterDeep: preset.waterDeep.clone(),
+      foamColor: preset.foamColor.clone(),
+      sunDiscColor: preset.sunDiscColor.clone(),
+      fogDensity: preset.fogDensity,
+      twilightAmount: preset.twilightAmount,
+      exposure: preset.exposure,
+    }
+  }
+
+  private initContactAo(width: number, height: number) {
+    try {
+      const capabilities = this.renderer.capabilities
+      if (!capabilities.isWebGL2) {
+        this.useContactAo = false
+        return
+      }
+      const pixelRatio = this.renderer.getPixelRatio()
+      const targetWidth = Math.max(1, Math.floor(width * pixelRatio))
+      const targetHeight = Math.max(1, Math.floor(height * pixelRatio))
+
+      const depthTexture = new THREE.DepthTexture(targetWidth, targetHeight)
+      depthTexture.type = THREE.UnsignedIntType
+      depthTexture.format = THREE.DepthFormat
+      depthTexture.minFilter = THREE.NearestFilter
+      depthTexture.magFilter = THREE.NearestFilter
+
+      this.sceneRenderTarget = new THREE.WebGLRenderTarget(
+        targetWidth,
+        targetHeight,
+        {
+          type: THREE.HalfFloatType,
+          minFilter: THREE.LinearFilter,
+          magFilter: THREE.LinearFilter,
+          depthTexture,
+          samples: 0,
+        },
+      )
+
+      this.aoMaterial = new THREE.ShaderMaterial({
+        vertexShader: CONTACT_AO_VERTEX_SHADER,
+        fragmentShader: CONTACT_AO_FRAGMENT_SHADER,
+        depthWrite: false,
+        depthTest: false,
+        toneMapped: true,
+        uniforms: {
+          tDiffuse: { value: this.sceneRenderTarget.texture },
+          tDepth: { value: depthTexture },
+          uResolution: { value: new THREE.Vector2(targetWidth, targetHeight) },
+          uCameraNear: { value: this.camera.near },
+          uCameraFar: { value: this.camera.far },
+          uStrength: { value: 0.44 },
+        },
+      })
+
+      this.aoCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
+      this.aoScene = new THREE.Scene()
+      const quad = new THREE.Mesh(
+        new THREE.PlaneGeometry(2, 2),
+        this.aoMaterial,
+      )
+      this.aoScene.add(quad)
+      this.useContactAo = true
+    } catch {
+      this.useContactAo = false
+    }
+  }
+
+  private initPopInEffectPools() {
+    // Thin, smoothly fading white pop-in water ripple rings
+    const rippleGeometry = new THREE.RingGeometry(0.8, 0.87, 28)
+    rippleGeometry.rotateX(-Math.PI * 0.5)
+    const rippleAlphas = new Float32Array(42)
+    this.rippleAlphaAttribute = new THREE.InstancedBufferAttribute(
+      rippleAlphas,
+      1,
+    )
+    rippleGeometry.setAttribute("aAlpha", this.rippleAlphaAttribute)
+    this.rippleMaterial = new THREE.ShaderMaterial({
+      vertexShader: FADING_RIPPLE_VERTEX_SHADER,
+      fragmentShader: FADING_RIPPLE_FRAGMENT_SHADER,
+      transparent: true,
+      depthWrite: false,
+      toneMapped: true,
+      uniforms: {
+        uColor: { value: this.currentPreset.foamColor.clone() },
+      },
+    })
+    this.rippleMesh = new THREE.InstancedMesh(
+      rippleGeometry,
+      this.rippleMaterial,
+      42,
+    )
+    this.rippleMesh.frustumCulled = false
+    this.rippleEvents = Array.from({ length: 42 }, () => ({
+      x: 0,
+      z: 0,
+      startTime: -10,
+      maxRadius: 1.5,
+    }))
+    this.ambientGroup.add(this.rippleMesh)
+
+    // Stylized cream placement cloud poofs
+    const poofGeometry = new THREE.IcosahedronGeometry(0.24, 1)
+    const poofMaterial = new THREE.MeshStandardMaterial({
+      color: "#fff8ee",
+      roughness: 0.96,
+      metalness: 0,
+      transparent: true,
+      opacity: 0.88,
+      depthWrite: false,
+    })
+    this.poofMesh = new THREE.InstancedMesh(poofGeometry, poofMaterial, 96)
+    this.poofMesh.frustumCulled = false
+    this.poofBursts = Array.from({ length: 96 }, () => ({
+      x: 0,
+      y: -10,
+      z: 0,
+      dirX: 0,
+      dirY: 1,
+      dirZ: 0,
+      startTime: -10,
+      scale: 0,
+    }))
+    this.ambientGroup.add(this.poofMesh)
+  }
+
+  private initSeagulls() {
+    const bodyMaterial = new THREE.MeshStandardMaterial({
+      color: "#f7f4ee",
+      roughness: 0.85,
+      metalness: 0,
+      side: THREE.DoubleSide,
+    })
+    // Slender swept-back tapered low-poly gull wing blade
+    const wingGeometry = new THREE.BufferGeometry()
+    wingGeometry.setAttribute(
+      "position",
+      new THREE.Float32BufferAttribute(
+        [
+          0, 0, -0.075, 0.26, 0.02, -0.015, 0, 0, 0.065, 0.26, 0.02, -0.015,
+          0.52, -0.01, 0.14, 0, 0, 0.065,
+        ],
+        3,
+      ),
+    )
+    wingGeometry.computeVertexNormals()
+    const bodyGeometry = new THREE.ConeGeometry(0.052, 0.28, 5)
+    bodyGeometry.rotateX(Math.PI * 0.5)
+
+    for (let index = 0; index < 7; index++) {
+      const group = new THREE.Group()
+      group.scale.setScalar(0.78)
+      const body = new THREE.Mesh(bodyGeometry, bodyMaterial)
+      group.add(body)
+
+      const rightWing = new THREE.Mesh(wingGeometry, bodyMaterial)
+      group.add(rightWing)
+
+      const leftWing = new THREE.Mesh(wingGeometry, bodyMaterial)
+      leftWing.rotation.y = Math.PI
+      group.add(leftWing)
+
+      this.ambientGroup.add(group)
+      this.seagulls.push({
+        group,
+        leftWing,
+        rightWing,
+        orbitRadius: 5.5 + (index % 4) * 2.8,
+        height: 6.4 + (index % 3) * 1.45,
+        speed: 0.22 + (index % 3) * 0.05,
+        angleOffset: (index / 7) * Math.PI * 2,
+        flapSpeed: 5.2 + (index % 4) * 0.8,
+        direction: index % 2 === 0 ? 1 : -1,
+      })
+    }
+  }
+
+  setMuted(muted: boolean) {
+    this.audio.setMuted(muted)
+  }
+
+  setTimeOfDay(preset: TimeOfDayPreset, instant = false) {
+    this.activeTimeOfDay = preset
+    this.targetPreset = LIGHTING_PRESETS[preset]
+    if (instant) {
+      this.currentPreset = this.clonePreset(this.targetPreset)
+      this.applyLightingToScene()
+    }
+  }
+
+  setCameraPose(
+    position: [number, number, number],
+    target: [number, number, number],
+  ) {
+    this.camera.position.set(position[0], position[1], position[2])
+    this.controls.target.set(target[0], target[1], target[2])
+    this.controls.update()
+  }
+
+  replayBuildAnimation() {
+    this.sharedUniforms.uBuildTime.value = 0
+    this.revealedCells.fill(0)
+    for (const event of this.rippleEvents) event.startTime = -10
+    for (const burst of this.poofBursts) burst.startTime = -10
+  }
+
+  setTownModel(model: TownModel) {
+    this.currentModel = model
+
+    // Clean up previous town geometry & SDF
+    if (this.currentBundle) {
+      disposeTownMeshBundle(this.currentBundle)
+      this.currentBundle = null
+    }
+    this.townGroup.clear()
+    this.pickingMesh = null
+
+    if (this.sdfData) {
+      this.sdfData.texture.dispose()
+      this.sdfData = null
+    }
+
+    for (const entry of this.boatGroups) {
+      entry.group.traverse((child) => {
+        if (child instanceof THREE.Mesh) {
+          child.geometry.dispose()
+        }
+      })
+      this.ambientGroup.remove(entry.group)
+    }
+    this.boatGroups = []
+
+    for (const entry of this.weathervaneMeshes) {
+      entry.group.traverse((child) => {
+        if (child instanceof THREE.Mesh) {
+          child.geometry.dispose()
+        }
+      })
+      this.ambientGroup.remove(entry.group)
+    }
+    this.weathervaneMeshes = []
+
+    if (this.smokeMesh) {
+      this.smokeMesh.geometry.dispose()
+      if (this.smokeMesh.material instanceof THREE.Material) {
+        this.smokeMesh.material.dispose()
+      }
+      this.ambientGroup.remove(this.smokeMesh)
+      this.smokeMesh = null
+    }
+
+    // Build fresh Townscaper meshes
+    const bundle = buildTownMeshes(model)
+    this.currentBundle = bundle
+    this.revealedCells = new Uint8Array(model.cells.length)
+
+    for (const [bucketName, geometry] of Object.entries(bundle.buckets)) {
+      const material = this.materials[bucketName as MaterialBucketName]
+      const mesh = new THREE.Mesh(geometry, material)
+      mesh.castShadow = bucketName !== "window"
+      mesh.receiveShadow = true
+      mesh.customDepthMaterial = this.sharedDepthMaterial
+      this.townGroup.add(mesh)
+    }
+
+    // Invisible picking mesh for snappy hover & click inspection
+    this.pickingMesh = new THREE.Mesh(
+      bundle.pickingGeometry,
+      new THREE.MeshBasicMaterial({ visible: false }),
+    )
+    this.townGroup.add(this.pickingMesh)
+
+    // Coastline SDF for pulsing shoreline foam shader
+    this.sdfData = buildCoastlineSignedDistanceField(model, 256)
+    this.waterMaterial.uniforms.uCoastSignedDistanceField.value =
+      this.sdfData.texture
+    this.waterMaterial.uniforms.uWorldHalfExtent.value =
+      this.sdfData.worldHalfExtent
+    this.waterMaterial.uniforms.uMaxDistanceWorld.value =
+      this.sdfData.maxDistanceWorld
+
+    // Bobbing pastel moored rowboats
+    for (const boat of model.boats) {
+      const boatGroup = new THREE.Group()
+      const geometry = buildRowboatGeometry(boat.hullHex, boat.stripeHex)
+      const boatMesh = new THREE.Mesh(geometry, this.materials.trim)
+      boatMesh.castShadow = true
+      boatMesh.receiveShadow = true
+      boatGroup.add(boatMesh)
+      boatGroup.position.set(boat.position.x, 0.015, boat.position.z)
+      boatGroup.rotation.y = boat.rotationY
+      boatGroup.scale.setScalar(boat.scale)
+      this.ambientGroup.add(boatGroup)
+      this.boatGroups.push({
+        group: boatGroup,
+        baseY: 0.015,
+        phase: boat.phase,
+        revealDelay: boat.revealOrder * 2.6,
+      })
+    }
+
+    // Rotating weathervanes atop bell spires
+    const vaneMaterial = new THREE.MeshStandardMaterial({
+      color: "#dfb868",
+      roughness: 0.4,
+      metalness: 0.65,
+    })
+    for (const anchor of bundle.exactWeathervaneAnchors) {
+      const vaneGroup = new THREE.Group()
+      const mast = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.014, 0.014, 0.36, 5),
+        vaneMaterial,
+      )
+      mast.position.y = 0.14
+      const flag = new THREE.Mesh(
+        new THREE.BoxGeometry(0.32, 0.12, 0.02),
+        vaneMaterial,
+      )
+      flag.position.set(0.14, 0.24, 0)
+      vaneGroup.add(mast, flag)
+      vaneGroup.position.set(anchor.x, anchor.y, anchor.z)
+      this.ambientGroup.add(vaneGroup)
+      this.weathervaneMeshes.push({
+        group: vaneGroup,
+        phase: anchor.phase,
+        revealDelay: anchor.revealOrder * 2.6 + 0.35,
+      })
+    }
+
+    // Delicate dissolving chimney smoke wisps
+    const outletCount = bundle.exactChimneyOutlets.length
+    if (outletCount > 0) {
+      const smokeCount = Math.min(48, outletCount * 2)
+      const smokeGeometry = new THREE.IcosahedronGeometry(0.085, 1)
+      const smokeAlphas = new Float32Array(smokeCount)
+      this.smokeAlphaAttribute = new THREE.InstancedBufferAttribute(
+        smokeAlphas,
+        1,
+      )
+      smokeGeometry.setAttribute("aAlpha", this.smokeAlphaAttribute)
+      this.smokeMaterial = new THREE.ShaderMaterial({
+        vertexShader: FADING_SMOKE_VERTEX_SHADER,
+        fragmentShader: FADING_SMOKE_FRAGMENT_SHADER,
+        transparent: true,
+        depthWrite: false,
+        toneMapped: true,
+        uniforms: {
+          uColor: { value: new THREE.Color("#f8f5ef") },
+        },
+      })
+      this.smokeMesh = new THREE.InstancedMesh(
+        smokeGeometry,
+        this.smokeMaterial,
+        smokeCount,
+      )
+      this.smokeMesh.frustumCulled = false
+      this.smokeParticles = Array.from({ length: smokeCount }, (_, index) => ({
+        outletIndex: index % outletCount,
+        age: Math.random() * 4.5,
+        lifetime: 3.4 + Math.random() * 2.2,
+        driftX: (Math.random() - 0.5) * 0.25,
+        driftZ: (Math.random() - 0.5) * 0.25,
+      }))
+      this.ambientGroup.add(this.smokeMesh)
+    }
+
+    // Fit camera comfortably so sky dome, clouds, and horizon frame the spires
+    const radius = Math.max(8, model.boundsRadius)
+    const distance = radius * 1.92
+    this.camera.position.set(
+      model.islandCenter.x + distance * 0.72,
+      distance * 0.44,
+      model.islandCenter.z + distance * 0.76,
+    )
+    this.controls.target.set(model.islandCenter.x, 2.0, model.islandCenter.z)
+    this.controls.maxDistance = radius * 3.8
+    this.controls.update()
+
+    // Fit directional shadow frustum tightly around the town for crisp miniature shadows
+    const shadowHalf = radius + 2.5
+    this.sunLight.shadow.camera.left = -shadowHalf
+    this.sunLight.shadow.camera.right = shadowHalf
+    this.sunLight.shadow.camera.top = shadowHalf
+    this.sunLight.shadow.camera.bottom = -shadowHalf
+    this.sunLight.shadow.camera.updateProjectionMatrix()
+
+    if (this.disableInitialPopIn || this.reducedMotion) {
+      this.sharedUniforms.uBuildTime.value = 10.0
+      this.revealedCells.fill(1)
+    } else {
+      this.replayBuildAnimation()
+    }
+  }
+
+  private spawnRipple(x: number, z: number, maxRadius = 1.5) {
+    const slot =
+      this.rippleEvents[this.nextRippleIndex % this.rippleEvents.length]
+    this.nextRippleIndex += 1
+    slot.x = x
+    slot.z = z
+    slot.startTime = this.sharedUniforms.uTime.value
+    slot.maxRadius = maxRadius
+  }
+
+  private spawnPoofCluster(x: number, y: number, z: number, scale = 1) {
+    for (let index = 0; index < 4; index++) {
+      const slot = this.poofBursts[this.nextPoofIndex % this.poofBursts.length]
+      this.nextPoofIndex += 1
+      const angle = (index / 4) * Math.PI * 2 + Math.random() * 0.7
+      slot.x = x + Math.cos(angle) * 0.25
+      slot.y = y + 0.15
+      slot.z = z + Math.sin(angle) * 0.25
+      slot.dirX = Math.cos(angle) * (0.45 + Math.random() * 0.35)
+      slot.dirY = 0.75 + Math.random() * 0.45
+      slot.dirZ = Math.sin(angle) * (0.45 + Math.random() * 0.35)
+      slot.startTime = this.sharedUniforms.uTime.value
+      slot.scale = scale * (0.78 + Math.random() * 0.48)
+    }
+  }
+
+  private applyLightingToScene() {
+    const preset = this.currentPreset
+    this.sunLight.position.copy(preset.sunDirection).multiplyScalar(34)
+    this.sunLight.color.copy(preset.sunColor)
+    this.sunLight.intensity = preset.sunIntensity
+    this.hemiLight.color.copy(preset.hemiSky)
+    this.hemiLight.groundColor.copy(preset.hemiGround)
+    this.hemiLight.intensity = preset.hemiIntensity
+    this.fillLight.color.copy(preset.fillColor)
+    this.fillLight.intensity = preset.fillIntensity
+
+    this.fog.color.copy(preset.skyHorizon)
+    this.fog.density = preset.fogDensity
+    this.scene.background = preset.skyHorizon
+    this.renderer.toneMappingExposure = preset.exposure
+
+    this.skyMaterial.uniforms.uSkyZenith.value.copy(preset.skyZenith)
+    this.skyMaterial.uniforms.uSkyMid.value.copy(preset.skyMid)
+    this.skyMaterial.uniforms.uSkyHorizon.value.copy(preset.skyHorizon)
+    this.skyMaterial.uniforms.uSunDirection.value.copy(preset.sunDirection)
+    this.skyMaterial.uniforms.uSunDiscColor.value.copy(preset.sunDiscColor)
+
+    this.waterMaterial.uniforms.uWaterShallow.value.copy(preset.waterShallow)
+    this.waterMaterial.uniforms.uWaterDeep.value.copy(preset.waterDeep)
+    this.waterMaterial.uniforms.uFoamColor.value.copy(preset.foamColor)
+    this.waterMaterial.uniforms.uHorizonColor.value.copy(preset.skyHorizon)
+    this.waterMaterial.uniforms.uSunDirection.value.copy(preset.sunDirection)
+    this.waterMaterial.uniforms.uSunColor.value.copy(preset.sunColor)
+    this.waterMaterial.uniforms.uFogDensity.value = preset.fogDensity
+    if (this.rippleMaterial) {
+      this.rippleMaterial.uniforms.uColor.value.copy(preset.foamColor)
+    }
+    if (this.smokeMaterial) {
+      this.smokeMaterial.uniforms.uColor.value
+        .set("#f8f5ef")
+        .lerp(preset.skyHorizon, 0.32)
+    }
+
+    this.sharedUniforms.uTwilightAmount.value = preset.twilightAmount
+  }
+
+  private updateAmbientEffects(deltaSeconds: number) {
+    const time = this.sharedUniforms.uTime.value
+    const buildTime = this.sharedUniforms.uBuildTime.value
+
+    // Trigger pop-in ripples & cloud poofs synchronously with reveal wave
+    if (this.currentModel && buildTime < 4.5 && !this.disableInitialPopIn) {
+      let playedThisFrame = false
+      for (const cell of this.currentModel.cells) {
+        if (cell.kind === "water") continue
+        if (this.revealedCells[cell.cellIndex] === 1) continue
+        const revealDelay = cell.revealOrder * 2.6
+        if (buildTime >= revealDelay) {
+          this.revealedCells[cell.cellIndex] = 1
+          this.spawnRipple(cell.quad.center.x, cell.quad.center.z, 1.55)
+          if (cell.cellIndex % 2 === 0 || cell.storyCount >= 4) {
+            this.spawnPoofCluster(
+              cell.quad.center.x,
+              0.55,
+              cell.quad.center.z,
+              0.85,
+            )
+          }
+          if (!playedThisFrame && cell.kind === "building") {
+            this.audio.playPlop(cell.storyCount, 0.42)
+            playedThisFrame = true
+          }
+        }
+      }
+    }
+
+    // Thin smoothly fading ripple rings
+    if (this.rippleMesh && this.rippleAlphaAttribute) {
+      const alphas = this.rippleAlphaAttribute.array as Float32Array
+      for (let index = 0; index < this.rippleEvents.length; index++) {
+        const event = this.rippleEvents[index]
+        const age = time - event.startTime
+        const lifetime = 1.05
+        if (age < 0 || age > lifetime) {
+          this.tempScale.set(0, 0, 0)
+          this.tempPosition.set(0, -10, 0)
+          alphas[index] = 0
+        } else {
+          const progress = age / lifetime
+          const radius = 0.45 + progress * event.maxRadius
+          this.tempPosition.set(event.x, 0.025 + progress * 0.015, event.z)
+          this.tempScale.set(radius, 1, radius)
+          alphas[index] = (1 - progress) * (1 - progress) * 0.65
+        }
+        this.tempMatrix.compose(
+          this.tempPosition,
+          this.tempQuaternion.identity(),
+          this.tempScale,
+        )
+        this.rippleMesh.setMatrixAt(index, this.tempMatrix)
+      }
+      this.rippleMesh.instanceMatrix.needsUpdate = true
+      this.rippleAlphaAttribute.needsUpdate = true
+    }
+
+    // Cloud poof bursts
+    if (this.poofMesh) {
+      for (let index = 0; index < this.poofBursts.length; index++) {
+        const burst = this.poofBursts[index]
+        const age = time - burst.startTime
+        const lifetime = 0.72
+        if (age < 0 || age > lifetime) {
+          this.tempScale.set(0, 0, 0)
+          this.tempPosition.set(0, -10, 0)
+        } else {
+          const progress = age / lifetime
+          const easeOut = 1 - (1 - progress) * (1 - progress)
+          this.tempPosition.set(
+            burst.x + burst.dirX * easeOut * 0.9,
+            burst.y + burst.dirY * easeOut * 0.9,
+            burst.z + burst.dirZ * easeOut * 0.9,
+          )
+          const size = burst.scale * Math.sin(progress * Math.PI) * 1.15
+          this.tempScale.set(size, size, size)
+        }
+        this.tempMatrix.compose(
+          this.tempPosition,
+          this.tempQuaternion.identity(),
+          this.tempScale,
+        )
+        this.poofMesh.setMatrixAt(index, this.tempMatrix)
+      }
+      this.poofMesh.instanceMatrix.needsUpdate = true
+    }
+
+    // Gliding flapping seagulls
+    for (const gull of this.seagulls) {
+      const angle = time * gull.speed * gull.direction + gull.angleOffset
+      const x = Math.cos(angle) * gull.orbitRadius
+      const z = Math.sin(angle) * gull.orbitRadius
+      const y = gull.height + Math.sin(time * 1.1 + gull.angleOffset) * 0.35
+      gull.group.position.set(x, y, z)
+      gull.group.rotation.y = -angle + (gull.direction === 1 ? Math.PI : 0)
+      const flap = Math.sin(time * gull.flapSpeed + gull.angleOffset) * 0.55
+      gull.rightWing.rotation.z = flap
+      gull.leftWing.rotation.z = -flap
+    }
+
+    // Bobbing moored wooden rowboats
+    for (const boat of this.boatGroups) {
+      const visible = buildTime >= boat.revealDelay
+      boat.group.visible = visible
+      if (!visible) continue
+      boat.group.position.y =
+        boat.baseY + Math.sin(time * 1.65 + boat.phase) * 0.04
+      boat.group.rotation.z = Math.sin(time * 1.3 + boat.phase) * 0.055
+      boat.group.rotation.x = Math.cos(time * 1.1 + boat.phase) * 0.035
+    }
+
+    // Turning spire weathervanes
+    for (const vane of this.weathervaneMeshes) {
+      const visible = buildTime >= vane.revealDelay
+      vane.group.visible = visible
+      if (!visible) continue
+      vane.group.rotation.y = Math.sin(time * 0.72 + vane.phase) * 0.45 + 0.3
+    }
+
+    // Rising soft dissolving chimney smoke
+    if (this.smokeMesh && this.smokeAlphaAttribute && this.currentBundle) {
+      const outlets = this.currentBundle.exactChimneyOutlets
+      const alphas = this.smokeAlphaAttribute.array as Float32Array
+      for (let index = 0; index < this.smokeParticles.length; index++) {
+        const particle = this.smokeParticles[index]
+        particle.age += deltaSeconds
+        if (particle.age >= particle.lifetime) {
+          particle.age = 0
+        }
+        const outlet = outlets[particle.outletIndex]
+        if (!outlet || buildTime < outlet.revealOrder * 2.6 + 0.5) {
+          this.tempScale.set(0, 0, 0)
+          this.tempPosition.set(0, -10, 0)
+          alphas[index] = 0
+        } else {
+          const progress = particle.age / particle.lifetime
+          const windX =
+            progress * 0.85 + Math.sin(time * 0.9 + outlet.phase) * 0.12
+          const windZ = progress * 0.42 + particle.driftZ * progress
+          this.tempPosition.set(
+            outlet.x + windX + particle.driftX * progress,
+            outlet.y + progress * 2.15,
+            outlet.z + windZ,
+          )
+          const size = 0.65 + progress * 1.45
+          this.tempScale.set(size, size * 0.82, size)
+          alphas[index] = Math.sin(progress * Math.PI) * 0.4
+        }
+        this.tempMatrix.compose(
+          this.tempPosition,
+          this.tempQuaternion.setFromEuler(this.tempEuler),
+          this.tempScale,
+        )
+        this.smokeMesh.setMatrixAt(index, this.tempMatrix)
+      }
+      this.smokeMesh.instanceMatrix.needsUpdate = true
+      this.smokeAlphaAttribute.needsUpdate = true
+    }
+  }
+
+  private renderFrame() {
+    if (
+      this.useContactAo
+      && this.sceneRenderTarget
+      && this.aoScene
+      && this.aoCamera
+      && this.aoMaterial
+    ) {
+      this.aoMaterial.uniforms.uCameraNear.value = this.camera.near
+      this.aoMaterial.uniforms.uCameraFar.value = this.camera.far
+      this.renderer.setRenderTarget(this.sceneRenderTarget)
+      this.renderer.clear()
+      this.renderer.render(this.scene, this.camera)
+
+      this.renderer.setRenderTarget(null)
+      this.renderer.render(this.aoScene, this.aoCamera)
+      return
+    }
+    this.renderer.render(this.scene, this.camera)
+  }
+
+  private tick = (timestamp: number) => {
+    if (this.disposed) return
+    const deltaSeconds = Math.min(
+      0.08,
+      Math.max(0.001, (timestamp - this.lastTimestamp) / 1000),
+    )
+    this.lastTimestamp = timestamp
+
+    const motionScale = this.reducedMotion ? 0.2 : 1.0
+    this.sharedUniforms.uTime.value += deltaSeconds * motionScale
+    this.sharedUniforms.uBuildTime.value += deltaSeconds
+    this.sharedUniforms.uBounceTime.value += deltaSeconds
+    this.skyMaterial.uniforms.uTime.value = this.sharedUniforms.uTime.value
+    this.waterMaterial.uniforms.uTime.value = this.sharedUniforms.uTime.value
+
+    // Smoothly transition lighting presets
+    const blend = Math.min(1, deltaSeconds * 3.8)
+    this.currentPreset.sunDirection
+      .lerp(this.targetPreset.sunDirection, blend)
+      .normalize()
+    this.currentPreset.sunColor.lerp(this.targetPreset.sunColor, blend)
+    this.currentPreset.sunIntensity +=
+      (this.targetPreset.sunIntensity - this.currentPreset.sunIntensity) * blend
+    this.currentPreset.skyZenith.lerp(this.targetPreset.skyZenith, blend)
+    this.currentPreset.skyMid.lerp(this.targetPreset.skyMid, blend)
+    this.currentPreset.skyHorizon.lerp(this.targetPreset.skyHorizon, blend)
+    this.currentPreset.hemiSky.lerp(this.targetPreset.hemiSky, blend)
+    this.currentPreset.hemiGround.lerp(this.targetPreset.hemiGround, blend)
+    this.currentPreset.hemiIntensity +=
+      (this.targetPreset.hemiIntensity - this.currentPreset.hemiIntensity)
+      * blend
+    this.currentPreset.fillColor.lerp(this.targetPreset.fillColor, blend)
+    this.currentPreset.fillIntensity +=
+      (this.targetPreset.fillIntensity - this.currentPreset.fillIntensity)
+      * blend
+    this.currentPreset.waterShallow.lerp(this.targetPreset.waterShallow, blend)
+    this.currentPreset.waterDeep.lerp(this.targetPreset.waterDeep, blend)
+    this.currentPreset.foamColor.lerp(this.targetPreset.foamColor, blend)
+    this.currentPreset.sunDiscColor.lerp(this.targetPreset.sunDiscColor, blend)
+    this.currentPreset.fogDensity +=
+      (this.targetPreset.fogDensity - this.currentPreset.fogDensity) * blend
+    this.currentPreset.twilightAmount +=
+      (this.targetPreset.twilightAmount - this.currentPreset.twilightAmount)
+      * blend
+    this.currentPreset.exposure +=
+      (this.targetPreset.exposure - this.currentPreset.exposure) * blend
+    this.applyLightingToScene()
+
+    this.controls.update()
+    this.updateAmbientEffects(deltaSeconds * motionScale)
+    this.renderFrame()
+
+    this.animationFrameId = requestAnimationFrame(this.tick)
+  }
+
+  private pickCellAtClientPoint(
+    clientX: number,
+    clientY: number,
+  ): HoveredCellPayload | null {
+    if (!this.pickingMesh || !this.currentBundle || !this.currentModel) {
+      return null
+    }
+    const rect = this.renderer.domElement.getBoundingClientRect()
+    if (rect.width <= 0 || rect.height <= 0) return null
+
+    this.pointerNormalized.x = ((clientX - rect.left) / rect.width) * 2 - 1
+    this.pointerNormalized.y = -((clientY - rect.top) / rect.height) * 2 + 1
+    this.raycaster.setFromCamera(this.pointerNormalized, this.camera)
+    const hits = this.raycaster.intersectObject(this.pickingMesh, false)
+    if (hits.length === 0) return null
+
+    const faceIndex = hits[0].faceIndex
+    if (faceIndex === undefined || faceIndex === null) return null
+    const cellIndex = this.currentBundle.triangleToCellIndex[faceIndex]
+    const cell = this.currentModel.cells[cellIndex]
+    if (!cell || cell.kind === "water") return null
+
+    return {
+      cell,
+      screenX: clientX - rect.left,
+      screenY: clientY - rect.top,
+    }
+  }
+
+  private handlePointerDown = (event: PointerEvent) => {
+    this.pointerDownPoint = { x: event.clientX, y: event.clientY }
+  }
+
+  private handlePointerMove = (event: PointerEvent) => {
+    const picked = this.pickCellAtClientPoint(event.clientX, event.clientY)
+    this.sharedUniforms.uHoverCellIndex.value = picked
+      ? picked.cell.cellIndex
+      : -1
+    this.renderer.domElement.style.cursor = picked ? "pointer" : "grab"
+    this.onHoverCell?.(picked)
+  }
+
+  private handlePointerUp = (event: PointerEvent) => {
+    const moveDistance = Math.hypot(
+      event.clientX - this.pointerDownPoint.x,
+      event.clientY - this.pointerDownPoint.y,
+    )
+    if (moveDistance >= 5) return
+    const picked = this.pickCellAtClientPoint(event.clientX, event.clientY)
+    if (picked) {
+      this.sharedUniforms.uBounceCellIndex.value = picked.cell.cellIndex
+      this.sharedUniforms.uBounceTime.value = 0
+      this.spawnRipple(
+        picked.cell.quad.center.x,
+        picked.cell.quad.center.z,
+        1.45,
+      )
+      this.spawnPoofCluster(
+        picked.cell.quad.center.x,
+        0.55 + picked.cell.storyCount * 0.52,
+        picked.cell.quad.center.z,
+        0.65,
+      )
+      this.audio.playPlop(picked.cell.storyCount, 0.9)
+      this.onSelectCell?.(picked)
+    } else {
+      this.onSelectCell?.(null)
+    }
+  }
+
+  private handlePointerLeave = () => {
+    this.sharedUniforms.uHoverCellIndex.value = -1
+    this.onHoverCell?.(null)
+  }
+
+  private handleResize = () => {
+    if (this.disposed) return
+    const width = Math.max(1, this.container.clientWidth)
+    const height = Math.max(1, this.container.clientHeight)
+    this.camera.aspect = width / height
+    this.camera.updateProjectionMatrix()
+    this.renderer.setSize(width, height)
+
+    if (this.sceneRenderTarget && this.aoMaterial) {
+      const pixelRatio = this.renderer.getPixelRatio()
+      const targetWidth = Math.max(1, Math.floor(width * pixelRatio))
+      const targetHeight = Math.max(1, Math.floor(height * pixelRatio))
+      this.sceneRenderTarget.setSize(targetWidth, targetHeight)
+      this.aoMaterial.uniforms.uResolution.value.set(targetWidth, targetHeight)
+    }
+  }
+
+  getActiveTimeOfDay(): TimeOfDayPreset {
+    return this.activeTimeOfDay
+  }
+
+  exportPngDataUrl(): string {
+    this.renderFrame()
+    return this.renderer.domElement.toDataURL("image/png")
+  }
+
+  dispose() {
+    this.disposed = true
+    if (this.animationFrameId !== null) {
+      cancelAnimationFrame(this.animationFrameId)
+      this.animationFrameId = null
+    }
+    this.resizeObserver?.disconnect()
+    this.renderer.domElement.removeEventListener(
+      "pointerdown",
+      this.handlePointerDown,
+    )
+    this.renderer.domElement.removeEventListener(
+      "pointermove",
+      this.handlePointerMove,
+    )
+    this.renderer.domElement.removeEventListener(
+      "pointerup",
+      this.handlePointerUp,
+    )
+    this.renderer.domElement.removeEventListener(
+      "pointerleave",
+      this.handlePointerLeave,
+    )
+
+    this.controls.dispose()
+    this.audio.dispose()
+
+    if (this.currentBundle) {
+      disposeTownMeshBundle(this.currentBundle)
+      this.currentBundle = null
+    }
+    this.sdfData?.texture.dispose()
+    for (const texture of this.textures) {
+      texture.dispose()
+    }
+    for (const material of Object.values(this.materials)) {
+      material.dispose()
+    }
+    this.sharedDepthMaterial.dispose()
+    this.skyMaterial.dispose()
+    this.waterMaterial.dispose()
+    this.rippleMaterial?.dispose()
+    this.smokeMaterial?.dispose()
+    this.waterMesh.geometry.dispose()
+    this.sceneRenderTarget?.dispose()
+    this.aoMaterial?.dispose()
+    this.renderer.dispose()
+    if (this.renderer.domElement.parentNode === this.container) {
+      this.container.removeChild(this.renderer.domElement)
+    }
+  }
+}

@@ -1,12 +1,14 @@
 "use client"
 
 import { SiGithub } from "@icons-pack/react-simple-icons"
-import { AlertCircle, Loader2, LogOut } from "lucide-react"
+import { AlertCircle, Building2, Compass, Loader2, LogOut } from "lucide-react"
 import Image from "next/image"
-import { type ReactNode, useEffect, useState } from "react"
+import { type ReactNode, useEffect, useMemo, useState } from "react"
 import { match } from "ts-pattern"
+import { createDemoYearContributions } from "../_lib/demo-contributions"
 import { type GithubDataResult, getGithubData } from "../_lib/github"
 import { ContributionHeatmap } from "./contribution-heatmap"
+import { ContributionTown } from "./contribution-town"
 import type { GithubData } from "./types"
 
 type Phase =
@@ -14,6 +16,8 @@ type Phase =
   | { phase: "unauthenticated"; error: string | null }
   | { phase: "ready"; data: GithubData }
   | { phase: "error"; message: string }
+
+type ViewMode = "town" | "heatmap"
 
 const ERROR_MESSAGES: Record<string, string> = {
   config: "GitHub sign-in is not configured on this server.",
@@ -25,13 +29,23 @@ const ERROR_MESSAGES: Record<string, string> = {
 const DESTINATION = "/gitropolis"
 const LOGIN_HREF = "/api/github/login"
 
-function LoginButton({ label }: { label: string }) {
+function LoginButton({
+  label,
+  compact = false,
+}: {
+  label: string
+  compact?: boolean
+}) {
   return (
     <a
       href={LOGIN_HREF}
-      className="inline-flex items-center gap-2 rounded-md bg-dev-button px-4 py-2 text-sm font-medium text-dev-text transition-colors hover:bg-dev-button-hover"
+      className={
+        compact
+          ? "inline-flex items-center gap-1.5 rounded-full bg-[#122033] px-3.5 py-1.5 text-xs font-semibold text-[#fffaf2] shadow-sm transition-colors hover:bg-[#d94b2b]"
+          : "inline-flex items-center gap-2 rounded-full bg-[#122033] px-5 py-2.5 text-sm font-semibold text-[#fffaf2] shadow-sm transition-colors hover:bg-[#d94b2b]"
+      }
     >
-      <SiGithub size={16} />
+      <SiGithub size={compact ? 14 : 16} />
       {label}
     </a>
   )
@@ -43,6 +57,14 @@ export default function Gitropolis({
   landingContent: ReactNode
 }) {
   const [phase, setPhase] = useState<Phase>({ phase: "loading" })
+  const [demoCardDismissed, setDemoCardDismissed] = useState(false)
+  const [viewMode, setViewMode] = useState<ViewMode>("town")
+  const [selectedYear, setSelectedYear] = useState<number | null>(null)
+
+  const demoYearContributions = useMemo(
+    () => createDemoYearContributions(2026),
+    [],
+  )
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -61,9 +83,14 @@ export default function Gitropolis({
         .with({ status: "unauthenticated" }, () =>
           setPhase({ phase: "unauthenticated", error: initialError }),
         )
-        .with({ status: "ok" }, ({ data }) =>
-          setPhase({ phase: "ready", data }),
-        )
+        .with({ status: "ok" }, ({ data }) => {
+          const newestYear = data.years.reduce(
+            (latest, entry) => Math.max(latest, entry.year),
+            data.years[0]?.year ?? new Date().getUTCFullYear(),
+          )
+          setSelectedYear(newestYear)
+          setPhase({ phase: "ready", data })
+        })
         .with({ status: "error" }, ({ message }) =>
           setPhase({ phase: "error", message }),
         )
@@ -80,40 +107,78 @@ export default function Gitropolis({
   }
 
   return (
-    <div className="flex h-full flex-col bg-dev-canvas text-dev-text">
+    <div className="relative h-dvh w-full overflow-hidden bg-[#a8d6f5] text-[#122033]">
       {match(phase)
         .with({ phase: "loading" }, () => (
-          <div className="flex flex-1 items-center justify-center text-dev-text-secondary">
-            <Loader2 className="mr-2 size-5 animate-spin" />
-            Loading your contribution history…
-          </div>
-        ))
-        .with({ phase: "unauthenticated" }, ({ error }) => (
-          <div className="flex flex-1 items-center justify-center p-8">
-            <div className="w-full max-w-2xl">
-              {landingContent}
-              {error ? (
-                <div className="mb-4 flex items-start gap-3 rounded-md border border-dev-accent-red/30 bg-dev-accent-red/10 p-4">
-                  <AlertCircle className="mt-0.5 size-5 shrink-0 text-dev-accent-red" />
-                  <p className="text-sm text-dev-text-secondary">{error}</p>
-                </div>
-              ) : null}
-              <div className="flex justify-center">
-                <LoginButton label="Sign in with GitHub" />
-              </div>
-              <p className="mt-4 text-center text-xs text-dev-text-secondary">
-                Read-only access to your profile and contribution history. You
-                can revoke access anytime from your GitHub settings.
-              </p>
+          <div className="flex h-full w-full items-center justify-center bg-linear-to-b from-[#7cc0ee] via-[#b8ddf7] to-[#e8f1f4] text-[#1c334c]">
+            <div className="flex items-center gap-2.5 rounded-full border border-[#122033]/12 bg-[#fffaf2]/82 px-5 py-2.5 text-sm font-semibold shadow-sm backdrop-blur-md">
+              <Loader2 className="size-4 animate-spin text-[#d94b2b]" />
+              Building your coastal town…
             </div>
           </div>
         ))
+        .with({ phase: "unauthenticated" }, ({ error }) => (
+          <div className="relative h-full w-full">
+            <ContributionTown
+              yearContributions={demoYearContributions}
+              isDemoMode
+              hideChrome={!demoCardDismissed}
+              headerRightSlot={
+                demoCardDismissed ? (
+                  <LoginButton
+                    label="Sign in with GitHub"
+                    compact
+                  />
+                ) : null
+              }
+            />
+
+            {!demoCardDismissed && (
+              <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center p-4 sm:p-8">
+                <div className="pointer-events-auto w-full max-w-2xl rounded-3xl border border-[#122033]/14 bg-[#fffaf2]/84 p-6 shadow-xl backdrop-blur-xl sm:p-8">
+                  {landingContent}
+                  {error ? (
+                    <div className="mb-4 flex items-start gap-3 rounded-xl border border-[#c94a38]/30 bg-[#c94a38]/10 p-3.5 text-left">
+                      <AlertCircle className="mt-0.5 size-4 shrink-0 text-[#b43928]" />
+                      <p className="text-xs font-medium text-[#5c2620]">
+                        {error}
+                      </p>
+                    </div>
+                  ) : null}
+                  <div className="flex flex-wrap items-center justify-center gap-3">
+                    <LoginButton label="Sign in with GitHub" />
+                    <button
+                      type="button"
+                      onClick={() => setDemoCardDismissed(true)}
+                      className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-[#122033]/18 bg-white/75 px-5 py-2.5 text-sm font-semibold text-[#122033] transition-colors hover:bg-white"
+                    >
+                      <Compass
+                        className="size-4 text-[#d94b2b]"
+                        aria-hidden="true"
+                      />
+                      Explore demo town
+                    </button>
+                  </div>
+                  <p className="mt-4 text-center text-xs text-[#4b637e]">
+                    Read-only access to your profile and contribution history.
+                    You can revoke access anytime from GitHub settings.
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+        ))
         .with({ phase: "error" }, ({ message }) => (
-          <div className="flex flex-1 items-center justify-center p-8">
-            <div className="w-full max-w-md text-center">
-              <div className="flex items-start gap-3 rounded-md border border-dev-accent-red/30 bg-dev-accent-red/10 p-4 text-left">
-                <AlertCircle className="mt-0.5 size-5 shrink-0 text-dev-accent-red" />
-                <p className="text-sm text-dev-text-secondary">{message}</p>
+          <div className="relative flex h-full w-full items-center justify-center p-6">
+            <ContributionTown
+              yearContributions={demoYearContributions}
+              isDemoMode
+              hideChrome
+            />
+            <div className="absolute z-30 w-full max-w-md rounded-3xl border border-[#122033]/14 bg-[#fffaf2]/88 p-6 text-center shadow-xl backdrop-blur-xl">
+              <div className="flex items-start gap-3 rounded-xl border border-[#c94a38]/30 bg-[#c94a38]/10 p-4 text-left">
+                <AlertCircle className="mt-0.5 size-5 shrink-0 text-[#b43928]" />
+                <p className="text-sm text-[#4a2620]">{message}</p>
               </div>
               <div className="mt-4 flex justify-center">
                 <LoginButton label="Sign in again" />
@@ -122,70 +187,101 @@ export default function Gitropolis({
           </div>
         ))
         .with({ phase: "ready" }, ({ data }) => {
+          const yearsByNewest = [...data.years].sort((a, b) => b.year - a.year)
+          const availableYears = yearsByNewest.map((entry) => entry.year)
+          const activeYear =
+            yearsByNewest.find((entry) => entry.year === selectedYear)
+            ?? yearsByNewest[0]
           const total = data.years.reduce(
             (sum, year) => sum + year.totalContributions,
             0,
           )
-          const yearsByNewest = [...data.years].sort((a, b) => b.year - a.year)
-          return (
-            <div className="flex-1 overflow-auto">
-              <div className="mx-auto w-full max-w-4xl px-6 py-8">
-                <div className="mb-6 flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <Image
-                      src={data.user.avatarUrl}
-                      alt={data.user.login}
-                      width={40}
-                      height={40}
-                      className="size-10 rounded-full"
-                    />
-                    <div>
-                      <p className="text-sm font-semibold text-dev-text">
-                        {data.user.name ?? data.user.login}
-                      </p>
-                      <p className="text-xs text-dev-text-secondary">
-                        @{data.user.login} · {total.toLocaleString()}{" "}
-                        contributions
-                      </p>
+
+          if (!activeYear) {
+            return (
+              <div className="flex h-full items-center justify-center bg-[#a8d6f5] text-sm font-semibold text-[#122033]">
+                No contribution history found for @{data.user.login}.
+              </div>
+            )
+          }
+
+          return match(viewMode)
+            .with("town", () => (
+              <ContributionTown
+                yearContributions={activeYear}
+                availableYears={availableYears}
+                selectedYear={activeYear.year}
+                onSelectYear={(year) => setSelectedYear(year)}
+                user={data.user}
+                onSwitchToHeatmap={() => setViewMode("heatmap")}
+                onSignOut={handleLogout}
+              />
+            ))
+            .with("heatmap", () => (
+              <div className="flex h-full flex-col overflow-auto bg-dev-canvas text-dev-text">
+                <div className="mx-auto w-full max-w-4xl px-6 py-8">
+                  <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                      <Image
+                        src={data.user.avatarUrl}
+                        alt={data.user.login}
+                        width={40}
+                        height={40}
+                        className="size-10 rounded-full"
+                      />
+                      <div>
+                        <p className="text-sm font-semibold text-dev-text">
+                          {data.user.name ?? data.user.login}
+                        </p>
+                        <p className="text-xs text-dev-text-secondary">
+                          @{data.user.login} · {total.toLocaleString()}{" "}
+                          contributions
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setViewMode("town")}
+                        className="flex cursor-pointer items-center gap-2 rounded-md bg-[#d94b2b] px-3 py-2 text-sm font-medium text-[#fffaf2] transition-colors hover:bg-[#b83b20]"
+                      >
+                        <Building2 className="size-4" />
+                        Back to Town
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleLogout}
+                        className="flex cursor-pointer items-center gap-2 rounded-md bg-dev-button px-3 py-2 text-sm font-medium text-dev-text transition-colors hover:bg-dev-button-hover"
+                      >
+                        <LogOut className="size-4" />
+                        Sign out
+                      </button>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleLogout}
-                    className="flex cursor-pointer items-center gap-2 rounded-md bg-dev-button px-3 py-2 text-sm font-medium text-dev-text transition-colors hover:bg-dev-button-hover"
-                  >
-                    <LogOut className="size-4" />
-                    Sign out
-                  </button>
-                </div>
 
-                <div className="space-y-6">
-                  {yearsByNewest.map((year) => (
-                    <div key={year.year}>
-                      <div className="mb-2 flex items-baseline gap-2">
-                        <h2 className="text-sm font-semibold text-dev-text">
-                          {year.year}
-                        </h2>
-                        <span className="text-xs text-dev-text-secondary">
-                          {year.totalContributions.toLocaleString()}{" "}
-                          contribution
-                          {year.totalContributions === 1 ? "" : "s"}
-                        </span>
+                  <div className="space-y-6">
+                    {yearsByNewest.map((year) => (
+                      <div key={year.year}>
+                        <div className="mb-2 flex items-baseline gap-2">
+                          <h2 className="text-sm font-semibold text-dev-text">
+                            {year.year}
+                          </h2>
+                          <span className="text-xs text-dev-text-secondary">
+                            {year.totalContributions.toLocaleString()}{" "}
+                            contribution
+                            {year.totalContributions === 1 ? "" : "s"}
+                          </span>
+                        </div>
+                        <div className="rounded-lg border border-dev-border bg-dev-surface p-4 sm:p-6">
+                          <ContributionHeatmap weeks={year.weeks} />
+                        </div>
                       </div>
-                      <div className="rounded-lg border border-dev-border bg-dev-surface p-4 sm:p-6">
-                        <ContributionHeatmap weeks={year.weeks} />
-                      </div>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
-
-                <p className="mt-6 text-xs text-dev-text-secondary">
-                  These heatmaps are the blueprint for an isometric city —
-                  coming in the next step.
-                </p>
               </div>
-            </div>
-          )
+            ))
+            .exhaustive()
         })
         .exhaustive()}
     </div>

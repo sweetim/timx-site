@@ -8,14 +8,14 @@ import Gitropolis from "./_components/gitropolis"
 import { LandingSection } from "./_components/landing-section"
 
 export const metadata: Metadata = {
-  title: "Gitropolis — GitHub Contribution Heatmap",
+  title: "Gitropolis — 3D GitHub Contribution Town",
   description:
-    "Sign in with GitHub to visualize your full contribution history as interactive yearly heatmaps, then turn it into an isometric city.",
+    "Sign in with GitHub to turn your contribution history into a sunlit, interactive Townscaper-style 3D coastal town—or explore the demo island live.",
   alternates: { canonical: "https://timx.co/gitropolis" },
   openGraph: {
-    title: "Gitropolis — GitHub Contribution Heatmap",
+    title: "Gitropolis — 3D GitHub Contribution Town",
     description:
-      "Sign in with GitHub to visualize your full contribution history as interactive yearly heatmaps.",
+      "Turn your GitHub contribution history into a sunlit, interactive 3D coastal town with bell spires, canal bridges, twilight windows, and yearly heatmaps.",
     url: "https://timx.co/gitropolis",
   },
 }
@@ -31,24 +31,26 @@ export default function GitropolisPage() {
       />
       <WebApplicationJsonLd
         name="Gitropolis"
-        description="Sign in with GitHub to visualize your full contribution history as interactive yearly heatmaps."
+        description="Sign in with GitHub to visualize your contribution history as an interactive Townscaper-style 3D coastal town and yearly contribution heatmap."
         url="https://timx.co/gitropolis"
         applicationCategory="DeveloperApplication"
         featureList={[
-          "Sign in securely with GitHub OAuth",
-          "Render a heatmap for every year of your contribution history",
-          "Read-only access to profile and contribution history",
+          "Procedural organic quad coastal town built from GitHub contributions",
+          "Morning, Golden Hour, and Twilight lighting with glowing windows",
+          "Animated build pop-in wave, shoreline foam rings, seagulls, smoke, and boats",
+          "Switch across years, toggle to classic contribution heatmaps, and export PNG snapshots",
+          "Read-only GitHub OAuth stored in a server-side httpOnly cookie",
         ]}
       />
       <Gitropolis landingContent={<LandingSection />} />
       <ToolSeoContent
         id="gitropolis-seo"
-        heading="GitHub Contribution Heatmap Tool"
-        description="Use Gitropolis to sign in with GitHub and visualize your full contribution history as an interactive heatmap for every year. The tool uses secure GitHub OAuth so your access token never leaves a server-side cookie, and renders a day-by-day contribution calendar that mirrors your GitHub profile."
+        heading="Interactive 3D GitHub Contribution Town"
+        description="Use Gitropolis to explore your GitHub contribution history as a cozy, sunlit 3D island inspired by Townscaper. Days become pastel houses, bell spires, walled garden courtyards, and stone canal bridges rising from pulsing shoreline foam, with Morning, Golden Hour, and Twilight lighting presets plus a classic yearly heatmap toggle."
         features={[
-          "Sign in with GitHub OAuth to read your profile and contribution history.",
-          "Render a heatmap for every year of your GitHub contribution history.",
-          "Keep your access token in a server-side httpOnly cookie, never exposed to the browser.",
+          "Explore an interactive demo island immediately or sign in with GitHub OAuth.",
+          "Switch across every year of your contribution history and toggle between 3D Town and Heatmap views.",
+          "Keep your access token in a server-side httpOnly cookie, never exposed to browser JavaScript.",
         ]}
       />
     </>

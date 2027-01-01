@@ -2,44 +2,46 @@ import { Building2, CalendarDays, Lock } from "lucide-react"
 
 const features = [
   {
-    icon: Lock,
-    title: "Secure GitHub sign-in",
+    icon: Building2,
+    title: "Living coastal town",
     description:
-      "Sign in with GitHub OAuth. Your access token stays in a server-side httpOnly cookie and is never exposed to the browser.",
+      "Your commits grow into pastel houses, bell spires, arched bridges, and garden courtyards on an organic island.",
   },
   {
     icon: CalendarDays,
-    title: "Contribution heatmaps",
+    title: "Years & heatmap toggle",
     description:
-      "Visualize every year of your GitHub activity as a familiar contribution calendar, day by day.",
+      "Switch between every year of your GitHub history or jump back to the classic contribution calendar anytime.",
   },
   {
-    icon: Building2,
-    title: "City from your code",
+    icon: Lock,
+    title: "Private by design",
     description:
-      "Your contribution heatmap becomes the blueprint for an isometric city. (Coming soon.)",
+      "Sign in with GitHub OAuth. Your access token stays in a server-side httpOnly cookie and never reaches the browser.",
   },
 ]
 
 export function LandingSection() {
   return (
-    <div className="mb-8 text-center">
-      <h1 className="mb-2 text-3xl font-semibold text-dev-text">Gitropolis</h1>
-      <p className="mb-8 text-sm text-dev-text-secondary">
-        Sign in with GitHub to turn your contribution history into a living
-        heatmap.
+    <div className="mb-6 text-center text-[#122033]">
+      <h1 className="font-display mb-2 text-3xl font-extrabold tracking-tight sm:text-4xl">
+        Gitropolis
+      </h1>
+      <p className="mx-auto mb-6 max-w-lg text-sm leading-relaxed text-[#354f6b]">
+        Turn your GitHub contribution history into a sunlit, interactive coastal
+        town—or explore the live demo island first.
       </p>
-      <div className="mx-auto grid max-w-2xl grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="mx-auto grid max-w-2xl grid-cols-1 gap-3 sm:grid-cols-3">
         {features.map((feature) => (
           <div
             key={feature.title}
-            className="rounded-lg border border-dev-border bg-dev-surface p-4"
+            className="rounded-2xl border border-[#122033]/10 bg-white/60 p-4"
           >
-            <feature.icon className="mx-auto mb-2 size-5 text-dev-link" />
-            <h2 className="mb-1 text-sm font-semibold text-dev-text">
+            <feature.icon className="mx-auto mb-2 size-5 text-[#c7482d]" />
+            <h2 className="font-display mb-1 text-sm font-bold text-[#122033]">
               {feature.title}
             </h2>
-            <p className="text-xs leading-relaxed text-dev-text-secondary">
+            <p className="text-xs leading-relaxed text-[#425b76]">
               {feature.description}
             </p>
           </div>
