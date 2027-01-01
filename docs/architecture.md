@@ -56,7 +56,7 @@ All tool routes are static (no dynamic segments). The LLM Pricing tool fetches O
 2. `CinematicBackdrop` (`"use client"`) wraps the fixed doodle artwork (`maker-profile-background`) in a scroll-parallax layer driven by `motion/react` (`useScroll` + `useTransform`) and adds a golden-hour sunlight bloom plus a subtle top atmospheric sheen while honoring `prefers-reduced-motion`.
 3. `Profile` stays a Server Component and wraps its 4-act open Sunlit Studio Stage in `CinematicMotionProvider` (`MotionConfig reducedMotion="user"`):
    - **Act I — Opening Sunlit Stage (`min-h-dvh`)**: a minimal top studio masthead (`timx Tokyo`) and primary navigation (`Journey`, `Work`, `Tools`, `Connect`), a centered unboxed floating robot diorama (`HeroDioramaStage` with scroll-linked camera dolly and desktop mouse-only spring parallax tilt above a grounded elliptical shadow), a feathered bottom horizon mist veil (`.cinematic-horizon-veil`), and open cinema typography featuring a pure-CSS masked baseline title reveal (`Bricolage Grotesque` display font), bio, inline craft-area icons, primary terracotta-hover CTA to `/developer`, secondary `Follow the journey` anchor, and a fading `ScrollCue` targeting `#journey`.
-   - **Act II — Illuminated Blueprint & Drawing Trail (`DoodleJourney`, `#journey`)**: a sticky full-viewport stage (`min-h-[460dvh]` when scroll pinning is active) rendering the responsive doodle artwork (`bg.webp` on desktop, `bg-mobile.webp` on mobile) as a dimmed blueprint base layer beneath a feathered SVG `<mask>` sunlit layer. A coordinate-matched golden-hour trail (`pathLength` + traveling comet spark) traces the winding road through five career chapters (`2008–2012`, `2012–2016`, `2017–2025`, `2024–Present`, `May 2025–Present`) with interactive signpost beacons, opposite-corner editorial captions, scroll-scrub sync, Play/Pause auto-tour, keyboard navigation (`←`/`→`/`Space`), a `Skip to work` anchor, and full illumination with instant click-to-focus under `prefers-reduced-motion`.
+   - **Act II — Illuminated Blueprint & Drawing Trail (`DoodleJourney`, `#journey`)**: a sticky full-viewport stage (`min-h-[460dvh]` when scroll pinning is active) rendering transparent studio-ink doodle artwork (`public/journey/doodle-ink-desktop.webp` / `doodle-ink-mobile.webp`, extracted from `bg.webp` / `bg-mobile.webp` with the `UNIQLO` badge preserved in terracotta) seamlessly on warm sunlit studio ivory (`#fffaf2`) paper. A dormant architectural pencil layer rests beneath a feathered SVG `<mask>` revealing deep studio ink (`#16273d`) over warm apricot-gold watercolor washes, traced by a terracotta-gold road trail (`pathLength` + traveling ember dot) through five career chapters (`2008–2012`, `2012–2016`, `2017–2025`, `2024–Present`, `May 2025–Present`). Each milestone pairs interactive signpost beacons with a media-led horizontal split project card (chapter imagery via Next.js `<Image>`, inline title + period pill, summary, highlight chips, and optional action link), scroll-scrub sync, Play/Pause auto-tour, keyboard navigation (`←`/`→`/`Space`), a `Skip to work` anchor, and full illumination with instant click-to-focus under `prefers-reduced-motion`.
    - **Act III — `Things I've Built` (`max-w-6xl`)**: continuous warm sunlit ivory band with scroll-revealed (`CinematicBandReveal` with `amount: "some"`) asymmetric header, a widescreen Gitropolis feature stage (with a 3-plane sunlit pastel harbor skyline diorama featuring flat, gable, and dome rooftops and depth lift on hover), an editorial full-width tool ledger with tabular ordinals and category-tinted icon tiles derived from the tool registry, and a `View all <N> tools` CTA.
    - **Act IV — `Connect` (`max-w-6xl`)**: translucent sunlit horizon band with an asymmetric 12-column heading and 6-link responsive social dock where outer hit targets stay stationary on hover and inner rows shift subtly.
 4. The page exports homepage-specific metadata, Open Graph metadata, Twitter metadata, Person JSON-LD, and ItemList JSON-LD covering both the spotlight project and highlighted tools.
@@ -380,7 +380,12 @@ Storybook stories are colocated with their UI components: `app/_components/Profi
 | File | Purpose |
 |---|---|
 | `public/linkedin.svg` | LinkedIn icon |
-| `public/bg.webp` | Doodle background image for the home page |
+| `public/bg.webp` | Original doodle background image for the home page |
+| `public/journey/doodle-ink-desktop.webp` | Extracted transparent studio-ink line-art matte (with terracotta `UNIQLO` badge) for desktop `DoodleJourney` |
+| `public/journey/doodle-ink-mobile.webp` | Extracted transparent studio-ink line-art matte (with terracotta `UNIQLO` badge) for mobile `DoodleJourney` |
+| `public/journey/chapter-foundations.webp` | 3D miniature vignette for the `2008–2012` Foundations & Robot Soccer card |
+| `public/journey/chapter-embedded.webp` | 3D miniature vignette for the `2012–2016` Embedded Systems & Early Mobility card |
+| `public/journey/chapter-genai.webp` | 3D miniature vignette for the `May 2025–Present` Enterprise GenAI & Global Scale card |
 | `public/profile-image.webp` | Profile avatar image |
 | `public/timx-logo.png` | Site logo |
 | `public/sql-wasm.wasm` | sql.js WASM binary for client-side SQLite in DB Explorer |
@@ -537,12 +542,23 @@ type DoodleJourneyChapterIdentifier =
   | "indie-experiments"
   | "enterprise-genai"
 
+type DoodleJourneyImageFit = "cover" | "contain"
+
+type DoodleJourneyActionLink = {
+  label: string
+  href: string
+}
+
 type DoodleJourneyChapter = {
   identifier: DoodleJourneyChapterIdentifier
   periodLabel: string
   title: string
   summary: string
   highlights: string[]
+  imageUrl: string
+  imageAlt: string
+  imageFit?: DoodleJourneyImageFit
+  actionLink?: DoodleJourneyActionLink
 }
 
 type DoodleJourneyProps = {

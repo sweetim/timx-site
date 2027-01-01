@@ -1,7 +1,7 @@
 "use client"
 
 import clsx from "clsx"
-import { ArrowDownRight, Pause, Play } from "lucide-react"
+import { ArrowDownRight, ArrowUpRight, Pause, Play } from "lucide-react"
 import {
   AnimatePresence,
   motion,
@@ -10,6 +10,8 @@ import {
   useScroll,
   useSpring,
 } from "motion/react"
+import Image from "next/image"
+import Link from "next/link"
 import {
   type KeyboardEvent,
   useCallback,
@@ -27,12 +29,23 @@ export type DoodleJourneyChapterIdentifier =
   | "indie-experiments"
   | "enterprise-genai"
 
+export type DoodleJourneyImageFit = "cover" | "contain"
+
+export type DoodleJourneyActionLink = {
+  label: string
+  href: string
+}
+
 export type DoodleJourneyChapter = {
   identifier: DoodleJourneyChapterIdentifier
   periodLabel: string
   title: string
   summary: string
   highlights: string[]
+  imageUrl: string
+  imageAlt: string
+  imageFit?: DoodleJourneyImageFit
+  actionLink?: DoodleJourneyActionLink
 }
 
 export type DoodleJourneyProps = {
@@ -60,11 +73,6 @@ type ChapterLayoutGeometry = {
   roadProgress: number
   beacon: BeaconCoordinates
   maskEllipses: MaskEllipseGeometry[]
-  spotlightCenter: BeaconCoordinates
-  spotlightRadius: {
-    horizontalRadius: number
-    verticalRadius: number
-  }
   captionPlacement: CaptionPlacement
 }
 
@@ -102,16 +110,19 @@ const SHORT_PERIOD_LABELS: Record<DoodleJourneyChapterIdentifier, string> = {
   "enterprise-genai": "'25",
 }
 
+const STUDIO_PAPER_BACKGROUND =
+  "radial-gradient(64% 52% at 88% 12%, rgba(255, 224, 174, 0.34), transparent 68%), radial-gradient(54% 46% at 14% 88%, rgba(249, 232, 205, 0.38), transparent 72%), linear-gradient(180deg, #fffaf2 0%, #fcf5e9 52%, #fffaf2 100%)"
+
 const DESKTOP_GEOMETRY: ViewportGeometry = {
-  imageHref: "/bg.webp",
+  imageHref: "/journey/doodle-ink-desktop.webp",
   canvasWidth: 1672,
   canvasHeight: 941,
-  blurStandardDeviation: 52,
+  blurStandardDeviation: 56,
   roadPathData:
     "M 120 215 C 185 210 250 225 268 258 C 282 285 110 385 110 452 C 110 508 320 518 475 505 C 555 498 572 458 538 418 C 508 382 522 280 578 262 C 662 235 765 280 935 325 C 1030 350 1070 308 1145 310 C 1255 314 1375 292 1470 312 C 1548 328 1558 432 1495 492 C 1410 562 1130 538 840 538 C 570 538 320 538 190 572 C 125 590 215 735 365 765 C 510 795 620 825 735 825 C 835 825 890 770 985 775 C 1095 782 1170 895 1280 892 C 1365 890 1370 805 1445 778 C 1495 760 1530 740 1552 708",
-  roadTrailWidth: 14,
-  roadCoreWidth: 3.5,
-  beaconRadius: 12,
+  roadTrailWidth: 10,
+  roadCoreWidth: 2.4,
+  beaconRadius: 11,
   chapters: {
     foundations: {
       roadProgress: 0.15,
@@ -130,8 +141,6 @@ const DESKTOP_GEOMETRY: ViewportGeometry = {
           verticalRadius: 210,
         },
       ],
-      spotlightCenter: { horizontalPosition: 295, verticalPosition: 265 },
-      spotlightRadius: { horizontalRadius: 340, verticalRadius: 255 },
       captionPlacement: "bottom-right",
     },
     "embedded-mobility": {
@@ -151,8 +160,6 @@ const DESKTOP_GEOMETRY: ViewportGeometry = {
           verticalRadius: 138,
         },
       ],
-      spotlightCenter: { horizontalPosition: 755, verticalPosition: 295 },
-      spotlightRadius: { horizontalRadius: 300, verticalRadius: 260 },
       captionPlacement: "bottom-left",
     },
     "robotics-scale": {
@@ -172,8 +179,6 @@ const DESKTOP_GEOMETRY: ViewportGeometry = {
           verticalRadius: 175,
         },
       ],
-      spotlightCenter: { horizontalPosition: 1310, verticalPosition: 315 },
-      spotlightRadius: { horizontalRadius: 390, verticalRadius: 290 },
       captionPlacement: "bottom-left",
     },
     "indie-experiments": {
@@ -193,8 +198,6 @@ const DESKTOP_GEOMETRY: ViewportGeometry = {
           verticalRadius: 162,
         },
       ],
-      spotlightCenter: { horizontalPosition: 365, verticalPosition: 740 },
-      spotlightRadius: { horizontalRadius: 390, verticalRadius: 235 },
       captionPlacement: "bottom-right",
     },
     "enterprise-genai": {
@@ -214,23 +217,21 @@ const DESKTOP_GEOMETRY: ViewportGeometry = {
           verticalRadius: 188,
         },
       ],
-      spotlightCenter: { horizontalPosition: 1245, verticalPosition: 755 },
-      spotlightRadius: { horizontalRadius: 430, verticalRadius: 230 },
       captionPlacement: "bottom-left",
     },
   },
 }
 
 const MOBILE_GEOMETRY: ViewportGeometry = {
-  imageHref: "/bg-mobile.webp",
+  imageHref: "/journey/doodle-ink-mobile.webp",
   canvasWidth: 941,
   canvasHeight: 1672,
-  blurStandardDeviation: 42,
+  blurStandardDeviation: 44,
   roadPathData:
     "M 115 220 C 195 225 220 260 265 260 C 200 340 95 425 125 480 C 185 520 350 520 455 515 C 540 510 580 475 545 430 C 515 385 540 295 645 285 C 765 275 885 335 880 415 C 875 495 755 535 660 555 C 540 580 440 735 355 775 C 290 805 425 835 585 860 C 720 882 805 925 775 995 C 745 1060 565 1055 430 1065 C 295 1075 185 1095 180 1150 C 175 1235 315 1355 425 1385 C 320 1445 160 1495 170 1550 C 185 1605 340 1605 465 1590 C 575 1575 635 1515 685 1410 C 725 1330 795 1445 845 1510",
-  roadTrailWidth: 12,
-  roadCoreWidth: 3,
-  beaconRadius: 11,
+  roadTrailWidth: 9,
+  roadCoreWidth: 2.2,
+  beaconRadius: 10,
   chapters: {
     foundations: {
       roadProgress: 0.16,
@@ -243,8 +244,6 @@ const MOBILE_GEOMETRY: ViewportGeometry = {
           verticalRadius: 250,
         },
       ],
-      spotlightCenter: { horizontalPosition: 260, verticalPosition: 275 },
-      spotlightRadius: { horizontalRadius: 310, verticalRadius: 280 },
       captionPlacement: "bottom-right",
     },
     "embedded-mobility": {
@@ -258,8 +257,6 @@ const MOBILE_GEOMETRY: ViewportGeometry = {
           verticalRadius: 250,
         },
       ],
-      spotlightCenter: { horizontalPosition: 735, verticalPosition: 325 },
-      spotlightRadius: { horizontalRadius: 265, verticalRadius: 285 },
       captionPlacement: "bottom-left",
     },
     "robotics-scale": {
@@ -279,8 +276,6 @@ const MOBILE_GEOMETRY: ViewportGeometry = {
           verticalRadius: 168,
         },
       ],
-      spotlightCenter: { horizontalPosition: 470, verticalPosition: 785 },
-      spotlightRadius: { horizontalRadius: 490, verticalRadius: 295 },
       captionPlacement: "bottom-left",
     },
     "indie-experiments": {
@@ -300,8 +295,6 @@ const MOBILE_GEOMETRY: ViewportGeometry = {
           verticalRadius: 130,
         },
       ],
-      spotlightCenter: { horizontalPosition: 285, verticalPosition: 1300 },
-      spotlightRadius: { horizontalRadius: 355, verticalRadius: 295 },
       captionPlacement: "bottom-right",
     },
     "enterprise-genai": {
@@ -321,18 +314,10 @@ const MOBILE_GEOMETRY: ViewportGeometry = {
           verticalRadius: 130,
         },
       ],
-      spotlightCenter: { horizontalPosition: 645, verticalPosition: 1410 },
-      spotlightRadius: { horizontalRadius: 360, verticalRadius: 300 },
       captionPlacement: "bottom-left",
     },
   },
 }
-
-const DESKTOP_STAGE_BACKGROUND =
-  "radial-gradient(60% 55% at 92% 8%, #f6ebda 0%, transparent 65%), linear-gradient(155deg, #cde1f1 0%, #b5d6f0 48%, #93d4f7 78%, #c9dcf1 100%)"
-
-const MOBILE_STAGE_BACKGROUND =
-  "radial-gradient(70% 40% at 92% 8%, #fad8b6 0%, transparent 65%), linear-gradient(175deg, #76c5f3 0%, #68bfe9 52%, #4bb6ed 84%, #81beeb 100%)"
 
 function clampValue(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value))
@@ -375,7 +360,8 @@ function getRoadProgressForJourneyProgress(
   if (chapters.length === 0) return clampedProgress
   if (clampedProgress >= FINALE_PROGRESS_THRESHOLD) {
     const lastChapter = chapters[chapters.length - 1]
-    const lastRoadProgress = geometry.chapters[lastChapter.identifier].roadProgress
+    const lastRoadProgress =
+      geometry.chapters[lastChapter.identifier].roadProgress
     const finaleRatio =
       (clampedProgress - FINALE_PROGRESS_THRESHOLD)
       / (1 - FINALE_PROGRESS_THRESHOLD)
@@ -415,7 +401,16 @@ function getMaskOpacityForLightingState(state: LightingState): number {
   return match(state)
     .with("finale", () => 1)
     .with("active", () => 1)
-    .with("visited", () => 0.48)
+    .with("visited", () => 0.44)
+    .with("upcoming", () => 0)
+    .exhaustive()
+}
+
+function getWatercolorOpacityForLightingState(state: LightingState): number {
+  return match(state)
+    .with("finale", () => 0.18)
+    .with("active", () => 0.42)
+    .with("visited", () => 0.12)
     .with("upcoming", () => 0)
     .exhaustive()
 }
@@ -431,7 +426,6 @@ export default function DoodleJourney({
   const blurFilterIdentifier = `doodle-blur-${uniqueIdentifier}`
   const trailGlowFilterIdentifier = `doodle-trail-glow-${uniqueIdentifier}`
   const trailGradientIdentifier = `doodle-trail-gradient-${uniqueIdentifier}`
-  const spotlightGradientIdentifier = `doodle-spotlight-gradient-${uniqueIdentifier}`
 
   const sectionReference = useRef<HTMLElement>(null)
   const roadPathReference = useRef<SVGPathElement>(null)
@@ -499,7 +493,12 @@ export default function DoodleJourney({
         !prefersReducedMotion && clampedProgress > 0.008 && clampedProgress < 0.992
       sparkOpacity.set(shouldShowSpark ? 1 : 0)
     },
-    [prefersReducedMotion, sparkHorizontalPosition, sparkOpacity, sparkVerticalPosition],
+    [
+      prefersReducedMotion,
+      sparkHorizontalPosition,
+      sparkOpacity,
+      sparkVerticalPosition,
+    ],
   )
 
   const applyProgressState = useCallback(
@@ -512,10 +511,7 @@ export default function DoodleJourney({
         activeGeometry,
       )
       rawRoadProgress.set(nextRoadProgress)
-      if (prefersReducedMotion) {
-        setIsFinale(true)
-        return
-      }
+      if (prefersReducedMotion) return
       const nextChapterIndex = getChapterIndexForProgress(
         clampedProgress,
         chapters.length,
@@ -549,9 +545,7 @@ export default function DoodleJourney({
 
   useEffect(() => {
     const nextGeometry = isMobileViewport ? MOBILE_GEOMETRY : DESKTOP_GEOMETRY
-    const currentProgress = prefersReducedMotion
-      ? 1
-      : journeyProgress.get()
+    const currentProgress = prefersReducedMotion ? 1 : journeyProgress.get()
     const nextRoadProgress = getRoadProgressForJourneyProgress(
       currentProgress,
       chapters,
@@ -579,7 +573,13 @@ export default function DoodleJourney({
       updateSparkCoordinates(latestProgress)
     })
     return unsubscribe
-  }, [prefersReducedMotion, rawRoadProgress, smoothRoadProgress, sparkOpacity, updateSparkCoordinates])
+  }, [
+    prefersReducedMotion,
+    rawRoadProgress,
+    smoothRoadProgress,
+    sparkOpacity,
+    updateSparkCoordinates,
+  ])
 
   useEffect(() => {
     if (!shouldPinScroll) return
@@ -660,10 +660,7 @@ export default function DoodleJourney({
         Math.max(0, chapters.length - 1),
       )
       setActiveChapterIndex(clampedIndex)
-      if (prefersReducedMotion) {
-        setIsFinale(true)
-        return
-      }
+      if (prefersReducedMotion) return
       const targetProgress = getTargetProgressForChapter(
         clampedIndex,
         chapters.length,
@@ -689,10 +686,7 @@ export default function DoodleJourney({
       stopAutoPlay()
       return
     }
-    if (prefersReducedMotion) {
-      setIsFinale(true)
-      return
-    }
+    if (prefersReducedMotion) return
 
     const startProgress =
       journeyProgress.get() >= 0.98 ? 0 : journeyProgress.get()
@@ -772,8 +766,26 @@ export default function DoodleJourney({
     ? "From university humanoid soccer robots to public-road delivery fleets and global enterprise GenAI frameworks."
     : activeChapter?.summary
   const displayedHighlights = isFinaleCardVisible
-    ? ["Robotics", "Embedded & Cloud", "Enterprise GenAI"]
+    ? ["Robotics", "Cloud", "Enterprise GenAI"]
     : (activeChapter?.highlights ?? [])
+  const displayedImageUrl = isFinaleCardVisible
+    ? "/profile-image.webp"
+    : (activeChapter?.imageUrl ?? "/profile-image.webp")
+  const displayedImageAlt = isFinaleCardVisible
+    ? "Autonomous delivery robots and studio characters"
+    : (activeChapter?.imageAlt ?? "")
+  const displayedImageFit: DoodleJourneyImageFit = isFinaleCardVisible
+    ? "contain"
+    : (activeChapter?.imageFit ?? "cover")
+  const displayedActionLink: DoodleJourneyActionLink | undefined =
+    isFinaleCardVisible
+      ? { label: "See my work", href: `#${skipTargetIdentifier}` }
+      : activeChapter?.actionLink
+
+  const mediaImageClasses = match(displayedImageFit)
+    .with("contain", () => "object-contain p-2.5 md:p-3")
+    .with("cover", () => "object-cover")
+    .exhaustive()
 
   return (
     <section
@@ -788,11 +800,7 @@ export default function DoodleJourney({
     >
       <div
         className="sticky top-0 flex h-dvh w-full flex-col justify-between overflow-hidden"
-        style={{
-          background: isMobileViewport
-            ? MOBILE_STAGE_BACKGROUND
-            : DESKTOP_STAGE_BACKGROUND,
-        }}
+        style={{ background: STUDIO_PAPER_BACKGROUND }}
       >
         <div className="pointer-events-none relative z-30 flex w-full items-center justify-between px-4 pt-4 sm:px-8 sm:pt-6">
           <h2
@@ -804,17 +812,17 @@ export default function DoodleJourney({
 
           <a
             href={`#${skipTargetIdentifier}`}
-            className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-[#122033]/16 bg-[#fffdf8]/90 px-3.5 py-1.5 text-xs font-semibold text-[#122033] backdrop-blur-sm transition-colors hover:border-[#d94b2b]/45 hover:text-[#b5381d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b] focus-visible:ring-offset-2 focus-visible:ring-offset-[#cde1f1]"
+            className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-[#122033]/14 bg-[#fffdf8]/94 px-3.5 py-1.5 text-xs font-semibold text-[#122033] backdrop-blur-sm transition-colors hover:border-[#d94b2b]/45 hover:text-[#b5381d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b] focus-visible:ring-offset-2 focus-visible:ring-offset-[#fffaf2]"
           >
             <span>Skip to work</span>
             <ArrowDownRight className="size-3.5" aria-hidden="true" />
           </a>
         </div>
 
-        <div className="relative z-10 flex min-h-0 flex-1 items-center justify-center px-3 py-2 sm:px-6 sm:py-3">
+        <div className="relative z-10 flex min-h-0 flex-1 items-center justify-center px-3 py-1.5 sm:px-6 sm:py-3">
           <div
             className={clsx(
-              "relative overflow-hidden rounded-2xl border border-white/45",
+              "relative",
               isMobileViewport
                 ? "aspect-[941/1672] h-full max-h-full max-w-full"
                 : "aspect-[1672/941] h-full max-h-full max-w-full",
@@ -824,7 +832,7 @@ export default function DoodleJourney({
               viewBox={`0 0 ${geometry.canvasWidth} ${geometry.canvasHeight}`}
               className="block size-full"
               role="img"
-              aria-label="Illustrated career timeline from 2008 to present with an animated golden trail highlighting each milestone"
+              aria-label="Illustrated career timeline from 2008 to present drawn in studio ink on warm paper with a terracotta-gold trail highlighting each milestone"
             >
               <defs>
                 <filter
@@ -846,7 +854,7 @@ export default function DoodleJourney({
                   width="140%"
                   height="140%"
                 >
-                  <feGaussianBlur stdDeviation="6" result="blurredTrail" />
+                  <feGaussianBlur stdDeviation="4" result="blurredTrail" />
                   <feMerge>
                     <feMergeNode in="blurredTrail" />
                     <feMergeNode in="SourceGraphic" />
@@ -860,16 +868,10 @@ export default function DoodleJourney({
                   x2="100%"
                   y2="100%"
                 >
-                  <stop offset="0%" stopColor="#fff7df" />
-                  <stop offset="52%" stopColor="#ffd37a" />
-                  <stop offset="100%" stopColor="#f28149" />
+                  <stop offset="0%" stopColor="#e6a234" />
+                  <stop offset="52%" stopColor="#d94b2b" />
+                  <stop offset="100%" stopColor="#b5381d" />
                 </linearGradient>
-
-                <radialGradient id={spotlightGradientIdentifier}>
-                  <stop offset="0%" stopColor="#fff4d6" stopOpacity="0.06" />
-                  <stop offset="65%" stopColor="#ffe7b3" stopOpacity="0.02" />
-                  <stop offset="100%" stopColor="#ffe7b3" stopOpacity="0" />
-                </radialGradient>
 
                 <mask id={maskIdentifier}>
                   <rect
@@ -918,53 +920,69 @@ export default function DoodleJourney({
                 </mask>
               </defs>
 
+              {/* Layer 1: Warm apricot-gold watercolor wash behind active ink */}
+              <g
+                filter={`url(#${blurFilterIdentifier})`}
+                style={{ pointerEvents: "none" }}
+              >
+                {chapters.map((chapter, chapterIndex) => {
+                  const chapterGeometry = geometry.chapters[chapter.identifier]
+                  const lightingState = getLightingState(
+                    chapterIndex,
+                    activeChapterIndex,
+                    shouldShowFinale,
+                  )
+                  const targetOpacity =
+                    getWatercolorOpacityForLightingState(lightingState)
+
+                  return (
+                    <motion.g
+                      key={`wash-${chapter.identifier}`}
+                      initial={false}
+                      animate={{ opacity: targetOpacity }}
+                      transition={{
+                        duration: prefersReducedMotion ? 0 : 0.55,
+                        ease: CINEMATIC_EASE,
+                      }}
+                    >
+                      {chapterGeometry.maskEllipses.map(
+                        (ellipse, ellipseIndex) => (
+                          <ellipse
+                            key={`wash-${chapter.identifier}-${ellipseIndex}`}
+                            cx={ellipse.horizontalCenter}
+                            cy={ellipse.verticalCenter}
+                            rx={ellipse.horizontalRadius}
+                            ry={ellipse.verticalRadius}
+                            fill="#fad498"
+                          />
+                        ),
+                      )}
+                    </motion.g>
+                  )
+                })}
+              </g>
+
+              {/* Layer 2: Dormant architectural pencil sketch */}
               <image
                 href={geometry.imageHref}
                 width={geometry.canvasWidth}
                 height={geometry.canvasHeight}
-                style={{
-                  filter: "brightness(0.60) saturate(0.92) contrast(0.96)",
-                }}
+                opacity={0.14}
               />
 
-              <rect
-                width={geometry.canvasWidth}
-                height={geometry.canvasHeight}
-                fill="#163254"
-                opacity={0.28}
-                style={{ pointerEvents: "none" }}
-              />
-
+              {/* Layer 3: Illuminated deep studio ink revealed by feathered mask */}
               <image
                 href={geometry.imageHref}
                 width={geometry.canvasWidth}
                 height={geometry.canvasHeight}
                 mask={`url(#${maskIdentifier})`}
-                style={{
-                  filter: "brightness(0.94) contrast(1.08) saturate(1.16)",
-                }}
               />
 
-              {activeChapterGeometry && !shouldShowFinale && (
-                <motion.ellipse
-                  key={activeChapter.identifier}
-                  cx={activeChapterGeometry.spotlightCenter.horizontalPosition}
-                  cy={activeChapterGeometry.spotlightCenter.verticalPosition}
-                  rx={activeChapterGeometry.spotlightRadius.horizontalRadius}
-                  ry={activeChapterGeometry.spotlightRadius.verticalRadius}
-                  fill={`url(#${spotlightGradientIdentifier})`}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.55, ease: CINEMATIC_EASE }}
-                  style={{ pointerEvents: "none" }}
-                />
-              )}
-
+              {/* Layer 4: Terracotta-gold brushstroke road trail */}
               <path
                 d={geometry.roadPathData}
                 fill="none"
-                stroke="rgba(255, 250, 242, 0.34)"
+                stroke="rgba(18, 32, 51, 0.14)"
                 strokeWidth={geometry.roadCoreWidth}
                 strokeDasharray="8 12"
                 strokeLinecap="round"
@@ -989,12 +1007,13 @@ export default function DoodleJourney({
               <motion.path
                 d={geometry.roadPathData}
                 fill="none"
-                stroke="#fffdf8"
+                stroke="#fffaf2"
                 strokeWidth={geometry.roadCoreWidth}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 style={{
                   pathLength: prefersReducedMotion ? 1 : smoothRoadProgress,
+                  opacity: 0.85,
                 }}
               />
 
@@ -1008,20 +1027,21 @@ export default function DoodleJourney({
                   cx={sparkHorizontalPosition}
                   cy={sparkVerticalPosition}
                   r={geometry.beaconRadius * 1.9}
-                  fill="#ffd37a"
-                  opacity={0.42}
+                  fill="#e6a234"
+                  opacity={0.38}
                 />
                 <motion.circle
                   cx={sparkHorizontalPosition}
                   cy={sparkVerticalPosition}
                   r={geometry.beaconRadius * 0.9}
-                  fill="#fffdf8"
-                  stroke="#d94b2b"
+                  fill="#d94b2b"
+                  stroke="#fffaf2"
                   strokeWidth={2.5}
                 />
               </motion.g>
             </svg>
 
+            {/* Layer 5: Interactive signpost beacons */}
             {chapters.map((chapter, chapterIndex) => {
               const chapterGeometry = geometry.chapters[chapter.identifier]
               const lightingState = getLightingState(
@@ -1043,7 +1063,7 @@ export default function DoodleJourney({
                   onClick={() => selectChapter(chapterIndex)}
                   aria-label={`Jump to ${chapter.periodLabel}: ${chapter.title}`}
                   aria-pressed={chapterIndex === activeChapterIndex}
-                  className="no-bounce group absolute z-20 flex size-8 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b] focus-visible:ring-offset-2 focus-visible:ring-offset-[#fffdf8]"
+                  className="no-bounce group absolute z-20 flex size-8 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b] focus-visible:ring-offset-2 focus-visible:ring-offset-[#fffaf2]"
                   style={{
                     left: `${leftPercentage}%`,
                     top: `${topPercentage}%`,
@@ -1056,22 +1076,20 @@ export default function DoodleJourney({
                         .with(
                           "active",
                           () =>
-                            "size-4 border-[#fffdf8] bg-[#d94b2b] ring-4 ring-[#ffd37a]/65",
+                            "size-4 border-[#fffdf8] bg-[#d94b2b] ring-4 ring-[#e6a234]/45",
                         )
-                        .with(
-                          "finale",
-                          () =>
-                            chapterIndex === activeChapterIndex
-                              ? "size-4 border-[#fffdf8] bg-[#d94b2b] ring-4 ring-[#ffd37a]/65"
-                              : "size-3 border-[#fffdf8] bg-[#e6a234]",
+                        .with("finale", () =>
+                          chapterIndex === activeChapterIndex
+                            ? "size-4 border-[#fffdf8] bg-[#d94b2b] ring-4 ring-[#e6a234]/45"
+                            : "size-3 border-[#fffdf8] bg-[#e6a234]",
                         )
                         .with(
                           "visited",
-                          () => "size-3 border-[#122033]/35 bg-[#fffdf8]",
+                          () => "size-3 border-[#fffdf8] bg-[#e6a234]",
                         )
                         .with(
                           "upcoming",
-                          () => "size-2.5 border-white/75 bg-[#122033]/45",
+                          () => "size-2.5 border-[#fffdf8] bg-[#122033]/24",
                         )
                         .exhaustive(),
                     )}
@@ -1085,38 +1103,80 @@ export default function DoodleJourney({
         <AnimatePresence mode="wait">
           {activeChapter && (
             <motion.aside
-              key={isFinale && !prefersReducedMotion ? "finale" : activeChapter.identifier}
+              key={isFinaleCardVisible ? "finale" : activeChapter.identifier}
               aria-live="polite"
               initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               exit={prefersReducedMotion ? undefined : { opacity: 0, y: -8 }}
               transition={{ duration: 0.34, ease: CINEMATIC_EASE }}
               className={clsx(
-                "z-30 mx-3 mb-2 rounded-2xl border border-[#122033]/14 bg-[#fffdf8]/95 p-4 backdrop-blur-md md:absolute md:bottom-20 md:mx-0 md:mb-0 md:w-full md:max-w-lg md:p-5",
+                "z-30 mx-3 mb-2 flex items-stretch overflow-hidden rounded-2xl border border-[#122033]/12 bg-[#fffdf8]/96 backdrop-blur-md md:absolute md:bottom-20 md:mx-0 md:mb-0 md:w-132",
                 captionAlignmentClasses,
               )}
             >
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h3 className="font-display text-lg font-bold tracking-[-0.02em] text-[#122033] sm:text-xl">
-                  {displayedTitle}
-                </h3>
-                <span className="shrink-0 rounded-full border border-[#d94b2b]/22 bg-[#d94b2b]/10 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#b5381d]">
-                  {displayedPeriodText}
-                </span>
+              <div className="relative w-24 shrink-0 overflow-hidden border-r border-[#122033]/8 bg-linear-to-b from-[#fbf1e1] to-[#f4e4cb] md:w-44">
+                <Image
+                  src={displayedImageUrl}
+                  alt={displayedImageAlt}
+                  fill
+                  sizes="(max-width: 767px) 96px, 176px"
+                  className={mediaImageClasses}
+                />
               </div>
-              <p className="mt-2 text-pretty text-xs leading-5 text-[#344a63] sm:text-sm sm:leading-6">
-                {displayedSummary}
-              </p>
-              <ul className="mt-3 flex flex-wrap gap-1.5">
-                {displayedHighlights.map((highlight) => (
-                  <li
-                    key={highlight}
-                    className="rounded-full border border-[#122033]/10 bg-[#f7f1e6] px-2.5 py-0.5 text-[11px] font-medium text-[#243952] sm:text-xs"
-                  >
-                    {highlight}
-                  </li>
-                ))}
-              </ul>
+
+              <div className="flex min-w-0 flex-1 flex-col justify-between p-3 md:p-4">
+                <div>
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                    <h3 className="font-display text-base font-bold tracking-[-0.02em] text-[#122033] md:text-lg">
+                      {displayedTitle}
+                    </h3>
+                    <span className="shrink-0 rounded-full border border-[#d94b2b]/22 bg-[#d94b2b]/10 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-[#b5381d]">
+                      {displayedPeriodText}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-pretty text-xs leading-5 text-[#344a63] md:text-[13px] md:leading-5">
+                    {displayedSummary}
+                  </p>
+                </div>
+
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <ul className="flex flex-wrap gap-1.5">
+                    {displayedHighlights.map((highlight) => (
+                      <li
+                        key={highlight}
+                        className="rounded-full border border-[#122033]/10 bg-[#f6eee0] px-2 py-0.5 text-[10px] font-medium text-[#243952] md:text-[11px]"
+                      >
+                        {highlight}
+                      </li>
+                    ))}
+                  </ul>
+
+                  {displayedActionLink &&
+                    (displayedActionLink.href.startsWith("#") ? (
+                      <a
+                        href={displayedActionLink.href}
+                        className="inline-flex shrink-0 items-center gap-1 rounded text-xs font-semibold text-[#b5381d] underline-offset-4 transition-colors hover:text-[#122033] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b]"
+                      >
+                        <span>{displayedActionLink.label}</span>
+                        <ArrowDownRight
+                          className="size-3.5"
+                          aria-hidden="true"
+                        />
+                      </a>
+                    ) : (
+                      <Link
+                        href={displayedActionLink.href}
+                        className="inline-flex shrink-0 items-center gap-1 rounded text-xs font-semibold text-[#b5381d] underline-offset-4 transition-colors hover:text-[#122033] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b]"
+                      >
+                        <span>{displayedActionLink.label}</span>
+                        <ArrowUpRight
+                          className="size-3.5"
+                          aria-hidden="true"
+                        />
+                      </Link>
+                    ))}
+                </div>
+              </div>
             </motion.aside>
           )}
         </AnimatePresence>
@@ -1125,14 +1185,16 @@ export default function DoodleJourney({
           <div
             role="toolbar"
             aria-label="Journey timeline controls"
-            className="flex max-w-full items-center gap-1 rounded-full border border-[#122033]/14 bg-[#fffdf8]/94 p-1.5 backdrop-blur-md"
+            className="flex max-w-full items-center gap-1 rounded-full border border-[#122033]/14 bg-[#fffdf8]/95 p-1.5 backdrop-blur-md"
           >
             {!prefersReducedMotion && (
               <button
                 type="button"
                 onClick={toggleAutoPlay}
                 aria-label={
-                  isPlaying ? "Pause journey animation" : "Play journey animation"
+                  isPlaying
+                    ? "Pause journey animation"
+                    : "Play journey animation"
                 }
                 aria-pressed={isPlaying}
                 className="no-bounce flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#122033] text-[#fffaf2] transition-colors hover:bg-[#d94b2b] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b] focus-visible:ring-offset-2 focus-visible:ring-offset-[#fffdf8]"
@@ -1140,7 +1202,10 @@ export default function DoodleJourney({
                 {isPlaying ? (
                   <Pause className="size-4" aria-hidden="true" />
                 ) : (
-                  <Play className="size-4 translate-x-[0.5px]" aria-hidden="true" />
+                  <Play
+                    className="size-4 translate-x-[0.5px]"
+                    aria-hidden="true"
+                  />
                 )}
               </button>
             )}

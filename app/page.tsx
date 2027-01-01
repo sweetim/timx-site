@@ -53,6 +53,9 @@ const journeyChapters: DoodleJourneyChapter[] = [
     summary:
       "Studying engineering, earning early awards, and building humanoid soccer robots with teammates.",
     highlights: ["Engineering", "Humanoid Robotics", "Awards"],
+    imageUrl: "/journey/chapter-foundations.webp",
+    imageAlt: "Miniature humanoid soccer robot and university trophy",
+    imageFit: "cover",
   },
   {
     identifier: "embedded-mobility",
@@ -61,6 +64,9 @@ const journeyChapters: DoodleJourneyChapter[] = [
     summary:
       "Building hardware, microcontrollers, and early autonomous shuttles and delivery prototypes.",
     highlights: ["Embedded", "Microcontrollers", "Autonomous Shuttles"],
+    imageUrl: "/journey/chapter-embedded.webp",
+    imageAlt: "Miniature embedded circuit board and prototype autonomous shuttle",
+    imageFit: "cover",
   },
   {
     identifier: "robotics-scale",
@@ -69,6 +75,9 @@ const journeyChapters: DoodleJourneyChapter[] = [
     summary:
       "Pioneering public-road delivery robots in Japan, cloud fleet operations, safety certifications, and scaling international engineering teams from zero.",
     highlights: ["Public-Road Robots", "Fleet Operations", "Team Scaling"],
+    imageUrl: "/profile-image.webp",
+    imageAlt: "Autonomous delivery robots and studio characters",
+    imageFit: "contain",
   },
   {
     identifier: "indie-experiments",
@@ -77,6 +86,10 @@ const journeyChapters: DoodleJourneyChapter[] = [
     summary:
       "Shipping practical browser developer tools alongside AI, mobile, and blockchain experiments.",
     highlights: ["Developer Tools", "AI", "Blockchain"],
+    imageUrl: "/image-editor-og.jpg",
+    imageAlt: "Browser-based Image Editor developer tool preview",
+    imageFit: "cover",
+    actionLink: { label: "Explore tools", href: "/developer" },
   },
   {
     identifier: "enterprise-genai",
@@ -85,6 +98,9 @@ const journeyChapters: DoodleJourneyChapter[] = [
     summary:
       "Architecting enterprise LLM and MCP frameworks across global UNIQLO teams for measurable productivity gains and cost reductions.",
     highlights: ["Enterprise LLM", "MCP", "Global Teams"],
+    imageUrl: "/journey/chapter-genai.webp",
+    imageAlt: "Minimalist sunlit retail flagship linked to global AI network",
+    imageFit: "cover",
   },
 ]
 
