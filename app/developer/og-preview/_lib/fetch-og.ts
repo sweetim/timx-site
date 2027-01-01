@@ -3,19 +3,9 @@
 import dns from "node:dns/promises"
 import { match, P } from "ts-pattern"
 
-export type OgData = {
-  url: string
-  title: string | null
-  description: string | null
-  image: string | null
-  siteName: string | null
-  type: string | null
-  twitterCard: string | null
-  twitterTitle: string | null
-  twitterDescription: string | null
-  twitterImage: string | null
-  favicon: string | null
-}
+import { extractMeta, type OgData } from "./parse-og"
+
+export type { OgData } from "./parse-og"
 
 type FetchResult = { ok: true; data: OgData } | { ok: false; error: string }
 
@@ -79,85 +69,6 @@ async function isPrivateHost(hostname: string): Promise<boolean> {
   }
 
   return false
-}
-
-function extractMeta(html: string): OgData {
-  const getMeta = (patterns: RegExp[]): string | null => {
-    for (const pattern of patterns) {
-      const match = html.match(pattern)
-      if (match) return match[1]
-    }
-    return null
-  }
-
-  const title =
-    getMeta([
-      /<meta\s+property=['"]og:title['"]\s+content=['"]([^'"]*)['"]/i,
-      /<meta\s+content=['"]([^'"]*)['"]\s+property=['"]og:title['"]/i,
-    ]) ?? getMeta([/<title>([^<]*)<\/title>/i])
-
-  const description = getMeta([
-    /<meta\s+property=['"]og:description['"]\s+content=['"]([^'"]*)['"]/i,
-    /<meta\s+content=['"]([^'"]*)['"]\s+property=['"]og:description['"]/i,
-    /<meta\s+name=['"]description['"]\s+content=['"]([^'"]*)['"]/i,
-    /<meta\s+content=['"]([^'"]*)['"]\s+name=['"]description['"]/i,
-  ])
-
-  const image = getMeta([
-    /<meta\s+property=['"]og:image['"]\s+content=['"]([^'"]*)['"]/i,
-    /<meta\s+content=['"]([^'"]*)['"]\s+property=['"]og:image['"]/i,
-    /<meta\s+property=['"]og:image:url['"]\s+content=['"]([^'"]*)['"]/i,
-    /<meta\s+content=['"]([^'"]*)['"]\s+property=['"]og:image:url['"]/i,
-  ])
-
-  const siteName = getMeta([
-    /<meta\s+property=['"]og:site_name['"]\s+content=['"]([^'"]*)['"]/i,
-    /<meta\s+content=['"]([^'"]*)['"]\s+property=['"]og:site_name['"]/i,
-  ])
-
-  const type = getMeta([
-    /<meta\s+property=['"]og:type['"]\s+content=['"]([^'"]*)['"]/i,
-    /<meta\s+content=['"]([^'"]*)['"]\s+property=['"]og:type['"]/i,
-  ])
-
-  const twitterCard = getMeta([
-    /<meta\s+name=['"]twitter:card['"]\s+content=['"]([^'"]*)['"]/i,
-    /<meta\s+content=['"]([^'"]*)['"]\s+name=['"]twitter:card['"]/i,
-  ])
-
-  const twitterTitle = getMeta([
-    /<meta\s+name=['"]twitter:title['"]\s+content=['"]([^'"]*)['"]/i,
-    /<meta\s+content=['"]([^'"]*)['"]\s+name=['"]twitter:title['"]/i,
-  ])
-
-  const twitterDescription = getMeta([
-    /<meta\s+name=['"]twitter:description['"]\s+content=['"]([^'"]*)['"]/i,
-    /<meta\s+content=['"]([^'"]*)['"]\s+name=['"]twitter:description['"]/i,
-  ])
-
-  const twitterImage = getMeta([
-    /<meta\s+name=['"]twitter:image['"]\s+content=['"]([^'"]*)['"]/i,
-    /<meta\s+content=['"]([^'"]*)['"]\s+name=['"]twitter:image['"]/i,
-  ])
-
-  const favicon = getMeta([
-    /<link\s+[^>]*rel=['"](?:icon|shortcut icon)['"][^>]*href=['"]([^'"]*)['"]/i,
-    /<link\s+[^>]*href=['"]([^'"]*)['"][^>]*rel=['"](?:icon|shortcut icon)['"]/i,
-  ])
-
-  return {
-    url: "",
-    title,
-    description,
-    image,
-    siteName,
-    type,
-    twitterCard,
-    twitterTitle,
-    twitterDescription,
-    twitterImage,
-    favicon,
-  }
 }
 
 function resolveUrl(base: string, relative: string | null): string | null {

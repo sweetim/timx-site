@@ -104,20 +104,28 @@ async function fetchAvatarDataUrl(
   }
 }
 
+function getSearchParameter(
+  searchParameters: URLSearchParams,
+  name: string,
+): string | null {
+  return searchParameters.get(name) ?? searchParameters.get(`amp;${name}`)
+}
+
 export async function GET(request: NextRequest) {
   const searchParameters = request.nextUrl.searchParams
-  const rawUsername = searchParameters.get("username")?.trim() ?? ""
+  const rawUsername =
+    getSearchParameter(searchParameters, "username")?.trim() ?? ""
   const currentYear = new Date().getUTCFullYear()
   const requestedSelection = parseShareYearSelection(
-    searchParameters.get("year"),
+    getSearchParameter(searchParameters, "year"),
   )
   const combineMode = parseCombineMode(
-    searchParameters.get("mode"),
+    getSearchParameter(searchParameters, "mode"),
     "archipelago",
   )
-  const hasExplicitTime = Boolean(searchParameters.get("time"))
+  const hasExplicitTime = Boolean(getSearchParameter(searchParameters, "time"))
   const timeOfDay = parseTimeOfDayPreset(
-    searchParameters.get("time"),
+    getSearchParameter(searchParameters, "time"),
     "morning",
   )
   const hasValidUsername =
