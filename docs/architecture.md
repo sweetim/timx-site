@@ -65,16 +65,16 @@ All tool routes are static (no dynamic segments). The LLM Pricing tool fetches O
 
 1. `app/developer/layout.tsx` wraps all developer routes with a `NavBar` inside an `h-dvh overflow-hidden` column container and renders page content inside a scrollable `<main>` landmark.
 2. `app/developer/page.tsx` renders the `ToolDirectory` client component above a normal-flow safe-area-aware footer and updates SEO metadata/JSON-LD from the tool registry in `app/developer/_lib/tools.ts`.
-3. `ToolDirectory` imports `tools` directly, providing client-side search (`/` shortcut on larger screens, `Escape` to clear, `text-base sm:text-sm` to avoid iOS zoom), category filter pills (`All`, `Data & APIs`, `Media & Web`, `Utilities & AI`) that scroll horizontally in a single row on mobile, compact horizontal tool rows on mobile transitioning to the multi-column card grid on `sm+`, category-tinted icon badges, and a `Network` badge for tools that fetch external data.
-4. `NavBar` renders a compact active-tool trigger with a slide-down tool switcher menu (plus quick links to All Tools and Home, backdrop click, and `Escape` dismissal) on mobile, and a horizontal tool strip on `sm+` that highlights the active tool (`aria-current="page"`), auto-scrolls it into view, shows conditional left/right overflow fades, and only maps vertical wheel scrolling to horizontal scrolling when the strip overflows and is not at an edge.
+3. `ToolDirectory` imports `tools` directly, providing client-side search (`/` shortcut on larger screens, `Escape` to clear, `text-base sm:text-sm` to avoid iOS zoom, hidden native WebKit search cancel button so only the custom clear button shows), `min-w-0` category filter pills (`All`, `Data & APIs`, `Media & Web`, `Utilities & AI`) that scroll horizontally in a single row on mobile without overflowing `<main>`, touch-friendly `min-h-10` mobile controls, compact horizontal tool rows on mobile transitioning to the multi-column card grid on `sm+`, category-tinted icon badges, and a `Network` badge for tools that fetch external data.
+4. `NavBar` renders a compact active-tool trigger with a slide-down tool switcher menu (`overscroll-contain` and bottom safe-area padding, plus quick links to All Tools and Home, backdrop click, and `Escape` dismissal) on mobile, and a horizontal tool strip on `sm+` that highlights the active tool (`aria-current="page"`), auto-scrolls it into view, shows conditional left/right overflow fades, and only maps vertical wheel scrolling to horizontal scrolling when the strip overflows and is not at an edge.
 5. Each tool page (e.g. `json-viewer/page.tsx`) sets page metadata, renders non-visual practical SEO content, and renders its client component.
-6. The LLM Pricing page renders a server-rendered H1 and introductory paragraph, then the `LlmUsage` client component, which fetches model data from the OpenRouter API and provides interactive sorting (including a mobile sort select and direction toggle), horizontally scrollable release filters on mobile, responsive model cards on mobile alongside the sortable desktop table, and a responsive `CostCalculatorDialog` with stacked token inputs and mobile comparison cards.
-7. The OG Preview page uses a server action (`fetchOgData`) to validate and fetch a user-provided URL server-side, parse its HTML for meta tags, and return structured OG data to the client component for display with a shared responsive `UrlForm`, `min-h-full` non-clipping states, platform cards, and stacked Raw Tags rows on mobile.
-8. The OpenAPI Viewer page lets users upload an OpenAPI 3.x JSON file, parses it client-side, and renders an endpoint explorer grouped by tags with parameter tables, request/response schema views, and improvement suggestions.
+6. The LLM Pricing page renders a server-rendered H1 and introductory paragraph, then the `LlmUsage` client component, which fetches model data from the OpenRouter API and provides interactive sorting (including a `text-base sm:text-xs` mobile sort select that defaults `"created"` / Newest to descending order and a direction toggle), horizontally scrollable release filters on mobile, responsive model cards on mobile alongside the sortable desktop table, and a responsive `CostCalculatorDialog` with stacked token inputs, touch-friendly controls, and mobile comparison cards.
+7. The OG Preview page uses a server action (`fetchOgData`) to validate and fetch a user-provided URL server-side, parse its HTML for meta tags, and return structured OG data to the client component for display with a shared responsive `UrlForm`, `min-h-full` non-clipping states, platform cards (with truncated `DiscordPreview` site name and hostname), and stacked Raw Tags rows on mobile.
+8. The OpenAPI Viewer page lets users upload an OpenAPI 3.x JSON or YAML file, puts the upload zone above the feature cards on mobile via `LandingHeader`/`LandingFeatures`, uses a slide-over mobile `EndpointSidebar` drawer below `md` with an `"Endpoints"` trigger, parses the spec client-side, and renders an endpoint explorer grouped by tags with wrapping method/path headers, parameter tables, request/response schema views, and improvement suggestions.
 
 ### Image Editor flow
 
-1. `/developer/image-editor` renders a Photoshop-style workspace with a persistent tool rail, shared canvas area, and right properties panel.
+1. `/developer/image-editor` renders a Photoshop-style workspace with a persistent tool rail (scrollable horizontally with `no-scrollbar` on mobile), shared canvas area (capped to `max-h-[55dvh]` on mobile so properties controls remain reachable below it), and right properties panel.
 2. Users choose Background Remover, Crop, Screenshot Stitcher, Scale, or Export from the tool rail; switching tools keeps each tool mounted and does not clear the current canvas image.
 3. `ImageEditor` owns the shared `sourceImages` array, `activeSourceId`, and background-removal results cached by source image ID. Any image uploaded, dropped, or pasted in any tool is added to `sourceImages`, which is shared across all tools. Deleting the active source image resets single-image tools cleanly and cancels any in-flight background-removal worker for that source.
 4. The active tool controls the visible canvas overlay and right properties panel: Background Remover shows processing controls with a Source picker, Crop shows crop handles, sizing controls, and a Source picker, and Screenshot Stitcher shows a multi-frame board with layers and stitch settings.
@@ -90,7 +90,7 @@ All tool routes are static (no dynamic segments). The LLM Pricing tool fetches O
 
 1. User uploads or drops an image into `UploadZone`.
 2. The image is loaded and displayed scaled to fit the container.
-3. A centered crop rectangle overlay is rendered with 8 drag handles (corners + edges), defaulting to a 1:1 square aspect ratio.
+3. A centered crop rectangle overlay is rendered with 8 drag handles (corners + edges; 10×10px visible markers inside 36×36px touch hit targets), defaulting to a 1:1 square aspect ratio.
 4. User chooses a crop shape (Rectangle or Circle), an aspect ratio (Free, 1:1, 4:3, 3:4, 16:9, 9:16), and an anchor mode (center or edge). Selecting Circle locks the crop to a 1:1 square, hides the aspect-ratio controls, and renders a circular mask/border.
 5. In center anchor mode, handles expand/shrink the crop symmetrically from the center. In edge anchor mode, the opposite edge stays fixed.
 6. User drags handles to resize or the rectangle body to reposition the crop area.
@@ -103,24 +103,24 @@ All tool routes are static (no dynamic segments). The LLM Pricing tool fetches O
 2. The user selects a bit width (8, 16, 32, or 64) and an operator (AND, OR, XOR, NOT, SHL, SHR). Switching width remasks both operands to the new width.
 3. Two operands A and B each expose synced Hex/Dec/Bin inputs; editing any one parses it in that base (BigInt) and regenerates the other two. NOT is unary (only A is shown); SHL/SHR treat B as the shift count.
 4. Each operand renders as an aligned bit grid grouped into nibbles with the matching hex digit above each group, so hex-to-binary comparison is immediate. Set bits are highlighted; bits where A and B differ get an orange ring for AND/OR/XOR.
-5. Bits are toggleable by clicking cells; the Result is recomputed live and shown as Hex/Dec/Bin readouts plus its own bit grid.
+5. Bits are toggleable by tapping or clicking cells (enlarged `size-9` touch targets on mobile, `text-base sm:text-sm` inputs with `inputMode` hints); the Result is recomputed live and shown as Hex/Dec/Bin readouts plus its own bit grid.
 
 ### JSON Viewer flow
 
 1. The page renders a visible JSON Viewer H1 in the tool header plus non-visual practical SEO content in the route.
-2. User types or pastes JSON into the input textarea.
+2. User types or pastes JSON into the input textarea (`text-base sm:text-sm` with scroll synced to the whitespace overlay).
 3. `useMemo` parses the input; errors are caught and displayed.
 4. Valid JSON is rendered as a collapsible tree via recursive `JsonTreeNode` components.
-5. Toolbar actions: Format, Minify, Unescape, Clear, Whitespace toggle.
+5. On mobile (`< md`), a two-tab switcher (`Input` / `Tree View`) gives each pane full width while `md+` keeps the 50/50 side-by-side split; toolbar actions (Format, Minify, Unescape, Clear, Whitespace toggle) remain labeled and horizontally scrollable with explicit `aria-label` attributes.
 
 ### DB Reader flow
 
-1. The empty state displays a file upload area and a list of recently opened database files (persisted in IndexedDB via the File System Access API).
+1. The empty state renders `LandingHeader` above a responsive container that places the upload button and recently opened database files (persisted in IndexedDB via the File System Access API, with touch-visible remove buttons) before `LandingFeatures` on mobile.
 2. User selects or drops a `.db`/`.sqlite`/`.sqlite3` file via file picker or drag-and-drop, or re-opens a recent file from the list.
 3. The file is loaded client-side using `sql.js` (WASM-based SQLite) in a Web Worker, parsing the file as an `ArrayBuffer`.
-4. All user tables are enumerated from `sqlite_master`; each table's columns are read from SQLite schema metadata, row counts are computed asynchronously, and tables are displayed in a sidebar.
-5. Clicking a table shows its rows (paginated at 100 rows per page) in the main data table.
-6. A SQL query editor lets users run arbitrary queries against the loaded database; results appear in the same table view.
+4. All user tables are enumerated from `sqlite_master`; each table's columns are read from SQLite schema metadata, row counts are computed asynchronously, and tables are displayed in a sidebar on `md+` or a slide-over drawer with a mobile header bar (`Tables (N)`, Open, Close) below `md`.
+5. Clicking a table closes the mobile drawer if open and shows its rows (paginated at 100 rows per page) in the main data table.
+6. A SQL query editor (16px font on mobile to avoid iOS zoom, stacked Run button on narrow viewports) lets users run arbitrary queries against the loaded database; results appear in the same table view.
 7. Ctrl+Enter shortcut runs the query, and Ctrl+Space offers table and column autocomplete from the loaded SQLite schema, prioritizing column suggestions in SELECT lists. Query errors are displayed inline.
 8. The database can be closed to load a different file.
 
@@ -147,15 +147,15 @@ All tool routes are static (no dynamic segments). The LLM Pricing tool fetches O
 1. `/developer/black-screen` renders an SEO heading and description explaining the tool's purpose.
 2. The `BlackScreenButton` client component shows an "Enter Full Black Screen" button (full-width on mobile).
 3. Clicking the button activates fullscreen mode via the Fullscreen API, displays a pure black `h-dvh w-dvw` overlay, and briefly shows a fading touch-friendly "Tap anywhere or press Escape to exit" hint.
-4. The user exits by pressing Escape or tapping/clicking anywhere; fullscreen is exited and the overlay is dismissed.
+4. The user exits by pressing Escape or tapping/clicking anywhere; fullscreen is exited (guarded against rejected promises) and the overlay is dismissed.
 
 ### OpenAPI Viewer flow
 
-1. `/developer/openapi-viewer` renders a server-rendered `LandingSection` (H1, feature cards) passed into the `OpenApiViewer` client component.
-2. The empty phase shows the landing section, upload zone, and recent files vertically centered. After loading a file, the landing section is replaced by the viewer.
+1. `/developer/openapi-viewer` renders server-rendered `LandingHeader` and `LandingFeatures` (alongside `LandingSection`) passed into the `OpenApiViewer` client component.
+2. The empty phase uses `min-h-full` and places the upload zone (and recent files with sibling touch-visible delete buttons) above the feature cards on mobile. After loading a file, the landing content is replaced by the viewer.
 3. Click-to-browse uses the File System Access API when available, then stores a `FileSystemFileHandle` plus title/version metadata in IndexedDB for recent files; the file input fallback, drag-and-drop, and paste still load specs without storing recent entries.
 4. The file is parsed client-side (JSON natively, YAML via js-yaml); endpoints are extracted from `paths` and grouped by tags.
-5. A sidebar lists all endpoints grouped by tag, showing HTTP method (color-coded), path, summary, and a lock icon when the endpoint requires authorization.
+5. A sidebar on `md+` (or a slide-over drawer triggered by the mobile `"Endpoints"` button below `md`) lists all endpoints grouped by tag, showing HTTP method (color-coded), path, summary, and a lock icon when the endpoint requires authorization.
 6. Clicking an endpoint displays its details in the main panel: full URL, method badge, summary, description, operation ID, authorization requirements (resolved from per-operation or top-level security against defined security schemes), parameters table (path/query/header), request body schema with content types, and response schemas with status codes.
 7. A "Suggestions" toggle analyzes the spec for completeness issues: missing descriptions, missing summaries, missing operation IDs, missing examples, missing error responses, missing server definitions, undefined security scheme references, and unused security scheme definitions. Suggestions are categorized by severity (error, warning, info).
 8. Selecting a recent file re-requests read permission and reads the current file contents from the stored handle; the user can load a new file at any time via the "New File" button.
@@ -163,9 +163,9 @@ All tool routes are static (no dynamic segments). The LLM Pricing tool fetches O
 ### QR Stream flow
 
 1. `/developer/qr-stream` renders the `QrStream` client component with a labeled, full-width-on-mobile Encode/Decode mode toggle, plus non-visual practical SEO content in the route.
-2. Encoding: the user uploads a file, which is split into ~700-byte chunks. Frame 1 is a JSON header (file name, MIME type, size, total frames) and each following frame is a JSON envelope with a 1-based frame index and base64 chunk, rendered to a QR code on demand via the `qrcode` library inside a responsive square container.
+2. Encoding: the user uploads a file, which is split into ~700-byte chunks. Frame 1 is a JSON header (file name, MIME type, size, total frames) and each following frame is a JSON envelope with a 1-based frame index and base64 chunk, rendered to a QR code on demand via the `qrcode` library inside a responsive square container (clearing inline `width`/`height` styles set by `toCanvas` so the QR never overflows mobile viewports).
 3. The stream plays like a video on a canvas with touch-friendly labeled play/pause, prev/next, loop, and a 1–10 fps frame-rate control. The encoder shows file size, frame count, and estimated transfer time, and can record the stream into a downloadable WebM video via `canvas.captureStream` + `MediaRecorder` (hidden when unsupported).
-4. Decoding: the user picks a live camera (`getUserMedia`, rear-facing preferred) or a user-provided video file with a responsive viewport-scaled preview (`max-h-[55dvh]` camera / `max-h-[50dvh]` video on mobile). A `requestAnimationFrame` loop draws each playing video frame to an offscreen canvas and scans it with the `jsqr` library.
+4. Decoding: the user picks a live camera (`getUserMedia`, rear-facing preferred) or a user-provided video file (with a `"Choose another video"` button once loaded) inside a responsive viewport-scaled preview (`max-h-[55dvh]` camera / `max-h-[50dvh]` video on mobile). A `requestAnimationFrame` loop draws each playing video frame to an offscreen canvas and scans it with the `jsqr` library.
 5. Decoded frames are collected in a map keyed by frame index (duplicates ignored, out-of-order accepted, and a header naming a different stream resets the collection). The UI shows received/total frames with completion percentage, a progress bar, and missing frame numbers; the sender can loop until the receiver has every frame.
 6. When the header plus all data frames are collected, the chunks are decoded from base64, reassembled into a Blob (verified against the header's byte size), and offered as a download with the original file name and type.
 
@@ -218,7 +218,7 @@ Generated or dependency-managed directories such as `.next/`, `node_modules/`, `
 
 | File | Purpose |
 |---|---|
-| `app/layout.tsx` | Root layout (Mali font, global CSS, Google Analytics) |
+| `app/layout.tsx` | Root layout (Mali font, `viewportFit: "cover"` viewport config, global CSS, Google Analytics) |
 | `app/page.tsx` | Home page - maker profile landing page with `CinematicBackdrop`, `<main>` and `max-w-5xl` frosted credits `<footer>`, homepage metadata, Person JSON-LD, ItemList JSON-LD, Gitropolis spotlight, and selected developer-tool links |
 | `app/not-found.tsx` | Custom 404 page with "go home" link |
 | `app/robots.ts` | robots.txt generation (allows all, references sitemap) |
@@ -339,7 +339,7 @@ Generated or dependency-managed directories such as `.next/`, `node_modules/`, `
 | `app/developer/openapi-viewer/_lib/recent-files.ts` | Recent file labeling helpers |
 | `app/developer/openapi-viewer/_lib/use-file-handle.ts` | IndexedDB persistence for OpenAPI Viewer file handles and recent-file metadata |
 | `app/developer/markdown-formatter/page.tsx` | Markdown Formatter route page |
-| `app/developer/markdown-formatter/_components/markdown-formatter.tsx` | Markdown Formatter client component (input/output panes, format/copy/download actions, live stats) |
+| `app/developer/markdown-formatter/_components/markdown-formatter.tsx` | Markdown Formatter client component (input/output panes with mobile `Input`/`Formatted`/`Preview` tab switcher, scrollable labeled toolbar, format/copy/download actions, wrapping live stats) |
 | `app/developer/markdown-formatter/_components/markdown-preview.tsx` | GFM-aware markdown preview renderer (react-markdown + remark-gfm) |
 | `app/developer/markdown-formatter/_lib/format-markdown.ts` | remark + remark-gfm formatter that normalizes and aligns markdown |
 | `app/developer/markdown-formatter/_lib/sample-markdown.ts` | Sample markdown document loaded into the formatter on first render |
@@ -363,7 +363,7 @@ Generated or dependency-managed directories such as `.next/`, `node_modules/`, `
 | `app/api/github/callback/route.ts` | GitHub OAuth callback (validates state, exchanges code for token, sets token cookie, redirects) |
 | `app/api/github/logout/route.ts` | Clears the Gitropolis token cookie |
 
-Storybook stories are colocated with their UI components: `app/_components/Profile.stories.tsx`, `app/developer/_components/nav-bar.stories.tsx`, `app/developer/_components/tool-directory.stories.tsx`, `app/developer/_components/number-input.stories.tsx`, `app/developer/_components/button-click-feedback.stories.tsx`, `app/developer/json-viewer/_components/json-viewer.stories.tsx`, `app/developer/markdown-formatter/_components/markdown-formatter.stories.tsx`, `app/developer/openapi-viewer/_components/endpoint-sidebar.stories.tsx`, `app/developer/openapi-viewer/_components/security-section.stories.tsx`, `app/developer/image-editor/_components/image-editor.stories.tsx`, `app/developer/image-editor/_components/background-remover/index.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/compute-progress.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/download-progress.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/error-state.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/result-view.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/static-color-removal-controls.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/upload-zone.stories.ts`, `app/developer/image-editor/_components/background-remover/checkerboard-pattern.stories.tsx`, `app/developer/image-editor/_components/background-remover/image-comparison-slider.stories.tsx`, `app/developer/image-editor/_components/image-cropper/index.stories.tsx`, `app/developer/image-editor/_components/image-stitch/index.stories.tsx`, `app/developer/image-editor/_components/image-scaler/index.stories.tsx`, `app/developer/image-editor/_components/image-exporter/index.stories.tsx`, `app/developer/llm-usage/_components/provider-section.stories.tsx`, `app/developer/llm-usage/_components/cost-calculator-dialog.stories.tsx`, `app/developer/og-preview/_components/og-preview.stories.tsx`, `app/developer/black-screen/_components/black-screen-button.stories.tsx`, `app/gitropolis/_components/contribution-heatmap.stories.tsx`, `app/gitropolis/_components/contribution-city.stories.tsx`, and `app/developer/qr-stream/_components/qr-stream.stories.tsx`.
+Storybook stories are colocated with their UI components: `app/_components/Profile.stories.tsx`, `app/developer/_components/nav-bar.stories.tsx`, `app/developer/_components/tool-directory.stories.tsx`, `app/developer/_components/number-input.stories.tsx`, `app/developer/_components/button-click-feedback.stories.tsx`, `app/developer/bitwise-visualizer/_components/bitwise-visualizer-impl.stories.tsx`, `app/developer/json-viewer/_components/json-viewer.stories.tsx`, `app/developer/markdown-formatter/_components/markdown-formatter.stories.tsx`, `app/developer/db-explorer/_components/table-sidebar.stories.tsx`, `app/developer/openapi-viewer/_components/endpoint-sidebar.stories.tsx`, `app/developer/openapi-viewer/_components/security-section.stories.tsx`, `app/developer/image-editor/_components/image-editor.stories.tsx`, `app/developer/image-editor/_components/background-remover/index.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/compute-progress.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/download-progress.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/error-state.stories.ts`, `app/developer/image-editor/_components/background-remover/_components/result-view.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/static-color-removal-controls.stories.tsx`, `app/developer/image-editor/_components/background-remover/_components/upload-zone.stories.ts`, `app/developer/image-editor/_components/background-remover/checkerboard-pattern.stories.tsx`, `app/developer/image-editor/_components/background-remover/image-comparison-slider.stories.tsx`, `app/developer/image-editor/_components/image-cropper/index.stories.tsx`, `app/developer/image-editor/_components/image-stitch/index.stories.tsx`, `app/developer/image-editor/_components/image-scaler/index.stories.tsx`, `app/developer/image-editor/_components/image-exporter/index.stories.tsx`, `app/developer/llm-usage/_components/provider-section.stories.tsx`, `app/developer/llm-usage/_components/cost-calculator-dialog.stories.tsx`, `app/developer/og-preview/_components/og-preview.stories.tsx`, `app/developer/black-screen/_components/black-screen-button.stories.tsx`, `app/gitropolis/_components/contribution-heatmap.stories.tsx`, `app/gitropolis/_components/contribution-city.stories.tsx`, and `app/developer/qr-stream/_components/qr-stream.stories.tsx`.
 
 ### `app/` assets
 

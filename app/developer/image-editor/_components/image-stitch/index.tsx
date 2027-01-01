@@ -264,7 +264,7 @@ function ScreenshotStitcher({
                         <button
                           type="button"
                           onClick={() => removeImage(item.id)}
-                          className="absolute right-1 top-1 z-10 flex size-6 items-center justify-center rounded-full bg-dev-accent-red text-white opacity-0 shadow cursor-pointer transition-opacity hover:bg-dev-accent-red/90 group-hover:opacity-100"
+                          className="absolute right-1 top-1 z-10 flex size-7 sm:size-6 items-center justify-center rounded-full bg-dev-accent-red text-white opacity-100 sm:opacity-0 shadow cursor-pointer transition-opacity hover:bg-dev-accent-red/90 sm:group-hover:opacity-100"
                           aria-label={`Remove ${item.file.name}`}
                         >
                           <Trash2 className="size-3.5" />
@@ -488,7 +488,8 @@ function ScreenshotStitcher({
                       <button
                         type="button"
                         onClick={() => removeImage(item.id)}
-                        className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-dev-accent-red text-white rounded-full flex items-center justify-center opacity-0 cursor-pointer group-hover:opacity-100 transition-opacity"
+                        aria-label={`Remove ${item.file.name}`}
+                        className="absolute -top-1.5 -right-1.5 w-7 h-7 sm:w-5 sm:h-5 bg-dev-accent-red text-white rounded-full flex items-center justify-center opacity-100 sm:opacity-0 cursor-pointer sm:group-hover:opacity-100 transition-opacity"
                       >
                         <Trash2 className="w-3 h-3" />
                       </button>

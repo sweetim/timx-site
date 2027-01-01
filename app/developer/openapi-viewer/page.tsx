@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import { BreadcrumbListJsonLd, WebApplicationJsonLd } from "@/app/_components/json-ld"
 import { ToolSeoContent } from "../_components/seo-content"
-import { LandingSection } from "./_components/landing-section"
+import { LandingFeatures, LandingHeader } from "./_components/landing-section"
 import OpenApiViewer from "./_components/openapi-viewer"
 
 export const metadata: Metadata = {
@@ -42,7 +42,10 @@ export default function OpenApiViewerPage() {
           "Runs entirely in your browser — no Docker or server required",
         ]}
       />
-      <OpenApiViewer landingContent={<LandingSection />} />
+      <OpenApiViewer
+        landingHeader={<LandingHeader />}
+        landingFeatures={<LandingFeatures />}
+      />
       <ToolSeoContent
         id="openapi-viewer-seo"
         heading="OpenAPI Viewer"

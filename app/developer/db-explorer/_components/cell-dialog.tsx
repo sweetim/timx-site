@@ -200,6 +200,7 @@ const CellDialog: FC<CellDialogProps> = ({ columnName, value, onClose }) => {
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <button
         type="button"
+        aria-label="Close cell dialog"
         className="absolute inset-0 bg-black/60 cursor-default"
         onClick={onClose}
       />
@@ -209,25 +210,26 @@ const CellDialog: FC<CellDialogProps> = ({ columnName, value, onClose }) => {
         aria-modal="true"
         aria-labelledby="cell-dialog-title"
         tabIndex={-1}
-        className="relative bg-dev-surface border border-dev-border rounded-lg shadow-2xl max-w-2xl w-full max-h-[80vh] flex flex-col"
+        className="relative bg-dev-surface border border-dev-border rounded-lg shadow-2xl max-w-2xl w-full max-h-[90dvh] sm:max-h-[80vh] flex flex-col"
       >
-        <div className="flex items-center justify-between px-4 py-3 border-b border-dev-border">
+        <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-dev-border">
           <h2
             id="cell-dialog-title"
-            className="text-sm font-medium text-dev-text"
+            className="text-sm font-medium text-dev-text truncate"
           >
             {columnName}
           </h2>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <div className="flex rounded-md border border-dev-border overflow-hidden">
               {VIEW_MODES.map(({ mode: m, label, icon: Icon }) => (
                 <button
                   type="button"
                   key={m}
                   onClick={() => setMode(m)}
+                  aria-label={`View as ${label}`}
                   title={label}
                   className={clsx(
-                    "px-1.5 py-1 transition-colors",
+                    "inline-flex min-h-9 min-w-9 sm:min-h-0 sm:min-w-0 items-center justify-center px-1.5 py-1 transition-colors cursor-pointer",
                     mode === m
                       ? "bg-dev-inset text-dev-text"
                       : "bg-dev-surface text-dev-text-secondary hover:text-dev-text",
@@ -240,7 +242,8 @@ const CellDialog: FC<CellDialogProps> = ({ columnName, value, onClose }) => {
             <button
               type="button"
               onClick={onClose}
-              className="text-dev-text-secondary hover:text-dev-text"
+              aria-label="Close dialog"
+              className="inline-flex min-h-9 min-w-9 sm:min-h-0 sm:min-w-0 items-center justify-center text-dev-text-secondary hover:text-dev-text cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -263,7 +266,8 @@ const CellDialog: FC<CellDialogProps> = ({ columnName, value, onClose }) => {
           <button
             type="button"
             onClick={handleCopy}
-            className="absolute top-2 right-2 p-1 rounded bg-dev-surface border border-dev-border text-dev-text-secondary hover:text-dev-text opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+            aria-label="Copy cell value"
+            className="absolute top-2 right-2 inline-flex min-h-9 min-w-9 sm:min-h-0 sm:min-w-0 items-center justify-center p-1 rounded bg-dev-surface border border-dev-border text-dev-text-secondary hover:text-dev-text opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity cursor-pointer"
             title="Copy"
           >
             {copied ? (

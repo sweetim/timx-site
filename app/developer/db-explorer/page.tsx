@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import { BreadcrumbListJsonLd, WebApplicationJsonLd } from "@/app/_components/json-ld"
 import { ToolSeoContent } from "../_components/seo-content"
 import DbExplorer from "./_components/db-explorer"
-import { LandingSection } from "./_components/landing-section"
+import { LandingFeatures, LandingHeader } from "./_components/landing-section"
 
 export const metadata: Metadata = {
   title: "SQLite DB Explorer — Free Online Tool",
@@ -40,7 +40,10 @@ export default function DbExplorerPage() {
           "Entirely client-side — no data leaves your machine",
         ]}
       />
-      <DbExplorer landingContent={<LandingSection />} />
+      <DbExplorer
+        landingHeader={<LandingHeader />}
+        landingFeatures={<LandingFeatures />}
+      />
       <ToolSeoContent
         id="db-explorer-seo"
         heading="SQLite DB Explorer"

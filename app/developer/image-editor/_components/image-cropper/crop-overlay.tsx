@@ -4,6 +4,8 @@ import { getCursorForHandle } from "./_lib/crop-math"
 import { HANDLE_SIZE } from "./constants"
 import type { AnchorMode, CropRect, CropShape, DragState } from "./types"
 
+const HANDLE_HIT_SIZE = 36
+
 export function CropOverlay({
   crop,
   anchorMode,
@@ -16,60 +18,60 @@ export function CropOverlay({
   onDragStart: (drag: DragState) => void
 }) {
   const canvasZoom = useContext(CanvasZoomContext)
-  const handleHalf = HANDLE_SIZE / 2
+  const hitHalf = HANDLE_HIT_SIZE / 2
   const isCircle = cropShape === "circle"
   const handles: { type: DragState["type"]; style: React.CSSProperties }[] = [
     {
       type: "nw",
-      style: { left: crop.x - handleHalf, top: crop.y - handleHalf },
+      style: { left: crop.x - hitHalf, top: crop.y - hitHalf },
     },
     {
       type: "ne",
       style: {
-        left: crop.x + crop.width - handleHalf,
-        top: crop.y - handleHalf,
+        left: crop.x + crop.width - hitHalf,
+        top: crop.y - hitHalf,
       },
     },
     {
       type: "sw",
       style: {
-        left: crop.x - handleHalf,
-        top: crop.y + crop.height - handleHalf,
+        left: crop.x - hitHalf,
+        top: crop.y + crop.height - hitHalf,
       },
     },
     {
       type: "se",
       style: {
-        left: crop.x + crop.width - handleHalf,
-        top: crop.y + crop.height - handleHalf,
+        left: crop.x + crop.width - hitHalf,
+        top: crop.y + crop.height - hitHalf,
       },
     },
     {
       type: "n",
       style: {
-        left: crop.x + crop.width / 2 - handleHalf,
-        top: crop.y - handleHalf,
+        left: crop.x + crop.width / 2 - hitHalf,
+        top: crop.y - hitHalf,
       },
     },
     {
       type: "s",
       style: {
-        left: crop.x + crop.width / 2 - handleHalf,
-        top: crop.y + crop.height - handleHalf,
+        left: crop.x + crop.width / 2 - hitHalf,
+        top: crop.y + crop.height - hitHalf,
       },
     },
     {
       type: "e",
       style: {
-        left: crop.x + crop.width - handleHalf,
-        top: crop.y + crop.height / 2 - handleHalf,
+        left: crop.x + crop.width - hitHalf,
+        top: crop.y + crop.height / 2 - hitHalf,
       },
     },
     {
       type: "w",
       style: {
-        left: crop.x - handleHalf,
-        top: crop.y + crop.height / 2 - handleHalf,
+        left: crop.x - hitHalf,
+        top: crop.y + crop.height / 2 - hitHalf,
       },
     },
   ]
@@ -154,11 +156,9 @@ export function CropOverlay({
           key={type}
           type="button"
           aria-label={`Resize ${type}`}
-          className="no-bounce absolute touch-none bg-white border border-dev-border rounded-sm"
+          className="no-bounce absolute flex size-9 items-center justify-center touch-none bg-transparent"
           style={{
             ...style,
-            width: HANDLE_SIZE,
-            height: HANDLE_SIZE,
             cursor: getCursorForHandle(type),
             zIndex: 10,
           }}
@@ -173,7 +173,12 @@ export function CropOverlay({
               canvasZoom,
             })
           }}
-        />
+        >
+          <span
+            className="pointer-events-none block rounded-sm border border-dev-border bg-white"
+            style={{ width: HANDLE_SIZE, height: HANDLE_SIZE }}
+          />
+        </button>
       ))}
     </div>
   )

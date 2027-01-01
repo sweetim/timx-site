@@ -161,11 +161,16 @@ function createSelectColumnCompletionSource(
 
 const devTheme = EditorView.theme({
   "&": {
-    fontSize: "0.875rem",
+    fontSize: "16px",
     backgroundColor: "var(--color-dev-inset)",
     color: "var(--color-dev-text)",
     borderRadius: "0.25rem",
     border: "1px solid var(--color-dev-border)",
+  },
+  "@media (min-width: 640px)": {
+    "&": {
+      fontSize: "0.875rem",
+    },
   },
   ".cm-content": {
     fontFamily: "monospace",
@@ -348,15 +353,15 @@ const QueryEditor: FC<QueryEditorProps> = ({
 
   return (
     <div className="border-b border-dev-border p-3">
-      <div className="flex items-start gap-2">
+      <div className="flex flex-col sm:flex-row sm:items-start gap-2">
         <div
           ref={editorRef}
-          className="flex-1"
+          className="flex-1 min-w-0"
         />
         <button
           type="button"
           disabled={queryRunning}
-          className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-dev-accent-blue text-white text-sm hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          className="shrink-0 w-full sm:w-auto min-h-10 sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded bg-dev-accent-blue text-white text-sm hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           onClick={onRunQuery}
         >
           {queryRunning ? (

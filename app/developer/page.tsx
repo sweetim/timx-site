@@ -48,13 +48,13 @@ export default function DeveloperPage() {
             <div className="flex gap-4">
               <Link
                 href="/privacy"
-                className="rounded py-1 hover:text-dev-link focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link"
+                className="inline-flex min-h-10 sm:min-h-0 items-center rounded py-1 hover:text-dev-link focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link"
               >
                 Privacy Policy
               </Link>
               <Link
                 href="/terms"
-                className="rounded py-1 hover:text-dev-link focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link"
+                className="inline-flex min-h-10 sm:min-h-0 items-center rounded py-1 hover:text-dev-link focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link"
               >
                 Terms of Service
               </Link>

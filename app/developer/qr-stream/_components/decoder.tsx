@@ -373,15 +373,25 @@ const QrStreamDecoder: FC = () => {
           <div className="rounded-lg border border-dev-border p-3.5 sm:p-4">
             <div className="flex flex-col items-center gap-3">
               {videoUrl ? (
-                // biome-ignore lint/a11y/useMediaCaption: user-uploaded QR stream video carries no audio
-                <video
-                  ref={videoRef}
-                  controls
-                  playsInline
-                  src={videoUrl}
-                  onPlay={handleVideoPlay}
-                  className="w-full max-h-[50dvh] sm:max-h-72 rounded border border-dev-border"
-                />
+                <>
+                  {/* biome-ignore lint/a11y/useMediaCaption: user-uploaded QR stream video carries no audio */}
+                  <video
+                    ref={videoRef}
+                    controls
+                    playsInline
+                    src={videoUrl}
+                    onPlay={handleVideoPlay}
+                    className="w-full max-h-[50dvh] sm:max-h-72 rounded border border-dev-border"
+                  />
+                  <button
+                    type="button"
+                    className="inline-flex w-full sm:w-auto min-h-11 sm:min-h-0 items-center justify-center gap-1.5 rounded px-4 py-2 sm:px-3 sm:py-1 text-sm bg-dev-button hover:bg-dev-button-hover transition-colors cursor-pointer text-dev-text"
+                    onClick={() => inputRef.current?.click()}
+                  >
+                    <Upload size={14} />
+                    Choose another video
+                  </button>
+                </>
               ) : (
                 <button
                   type="button"

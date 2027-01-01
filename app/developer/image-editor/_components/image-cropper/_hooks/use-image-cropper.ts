@@ -104,10 +104,10 @@ function useImageCropper() {
       }
       imageRef.current = img
       const containerWidth = Math.min(wrapper.clientWidth, MAX_DISPLAY_WIDTH)
-      const containerHeight = Math.min(
-        Math.max(wrapper.clientHeight, 400),
-        MAX_DISPLAY_HEIGHT,
-      )
+      const containerHeight =
+        wrapper.clientWidth < 640
+          ? Math.min(Math.max(wrapper.clientHeight, 240), 340)
+          : Math.min(Math.max(wrapper.clientHeight, 400), MAX_DISPLAY_HEIGHT)
       const { displayWidth, displayHeight, scale } = getImageDisplayDimensions(
         img.naturalWidth,
         img.naturalHeight,

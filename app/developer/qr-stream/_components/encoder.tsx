@@ -73,6 +73,8 @@ const QrStreamEncoder: FC = () => {
       ...QR_OPTIONS,
       width: QR_CANVAS_SIZE,
     })
+    canvas.style.removeProperty("width")
+    canvas.style.removeProperty("height")
   }, [])
 
   useEffect(() => {
