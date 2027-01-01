@@ -1,6 +1,6 @@
 import { match } from "ts-pattern"
 import type { AllYearsCombineMode, YearSelection } from "../_components/types"
-import type { TimeOfDayPreset } from "./town-types"
+import type { TimeOfDayPreset, TownBuildingStyle } from "./town-types"
 
 export const GITROPOLIS_SITE_ORIGIN = "https://timx.co"
 export const MINIMUM_GITHUB_YEAR = 2008
@@ -15,12 +15,18 @@ export const VALID_COMBINE_MODES: readonly AllYearsCombineMode[] = [
   "almanac",
   "metropolis",
 ]
+export const VALID_BUILDING_STYLES: readonly TownBuildingStyle[] = [
+  "coastal",
+  "kyoto",
+  "neo-harbor",
+]
 
 export type GitropolisShareParameters = {
   origin: string
   username?: string | null
   year?: YearSelection | null
   combineMode?: AllYearsCombineMode | null
+  buildingStyle?: TownBuildingStyle | null
   timeOfDay?: TimeOfDayPreset | null
 }
 
@@ -105,6 +111,29 @@ export function formatCombineModeLabel(mode: AllYearsCombineMode): string {
     .exhaustive()
 }
 
+export function parseBuildingStyle(
+  rawStyle: string | string[] | null | undefined,
+  fallback: TownBuildingStyle = "coastal",
+): TownBuildingStyle {
+  const normalizedValue = getFirstValue(rawStyle)?.trim().toLowerCase() ?? null
+
+  return match(normalizedValue)
+    .with("coastal", () => "coastal" as const)
+    .with("kyoto", () => "kyoto" as const)
+    .with("neo-harbor", () => "neo-harbor" as const)
+    .otherwise(() => fallback)
+}
+
+export function formatBuildingStyleLabel(
+  buildingStyle: TownBuildingStyle,
+): string {
+  return match(buildingStyle)
+    .with("coastal", () => "Coastal")
+    .with("kyoto", () => "Kyoto")
+    .with("neo-harbor", () => "Neo-Harbor")
+    .exhaustive()
+}
+
 export function buildGitropolisShareUrl(
   parameters: GitropolisShareParameters,
 ): string {
@@ -131,6 +160,10 @@ export function buildGitropolisShareUrl(
     && parameters.combineMode !== "archipelago"
   ) {
     searchParameters.set("mode", parameters.combineMode)
+  }
+
+  if (parameters.buildingStyle && parameters.buildingStyle !== "coastal") {
+    searchParameters.set("style", parameters.buildingStyle)
   }
 
   if (parameters.timeOfDay && parameters.timeOfDay !== "morning") {

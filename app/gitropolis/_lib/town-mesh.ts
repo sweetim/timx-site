@@ -1,10 +1,12 @@
 import * as THREE from "three"
+import { match } from "ts-pattern"
 import { DECK_TOP_Y, STORY_HEIGHT } from "./town-grammar"
 import { createSeededRandom } from "./town-grid"
 import type {
   AlleyClothesline,
   CanalBridge,
   Point2D,
+  TownBuildingStyle,
   TownCell,
   TownModel,
 } from "./town-types"
@@ -105,6 +107,57 @@ const LAUNDRY_PALETTE = [
   new THREE.Color("#e6bd6b"),
   new THREE.Color("#9cc0a9"),
   new THREE.Color("#cfa0b0"),
+]
+
+// Kyoto Canal palette constants
+const KYOTO_ISHIGAKI_DARK = new THREE.Color("#4e5953")
+const KYOTO_ISHIGAKI_MID = new THREE.Color("#6c706e")
+const KYOTO_ISHIGAKI_TOP = new THREE.Color("#8d8b84")
+const KYOTO_YAKISUGI = new THREE.Color("#362e2a")
+const KYOTO_CEDAR = new THREE.Color("#694a35")
+const KYOTO_KAWARA = new THREE.Color("#2d343d")
+const KYOTO_VERMILION = new THREE.Color("#b83c2c")
+const KYOTO_SHOJI_PAPER = new THREE.Color("#f0e6cf")
+const KYOTO_CHOCHIN_RED = new THREE.Color("#e04836")
+const KYOTO_CHOCHIN_CREAM = new THREE.Color("#fff1cc")
+const KYOTO_GRAVEL = new THREE.Color("#d4cec0")
+const KYOTO_BRONZE = new THREE.Color("#c29b54")
+const KYOTO_KOI_WATER = new THREE.Color("#3d8b8e")
+const KYOTO_SAKURA_PALETTE = [
+  new THREE.Color("#f2b5c4"),
+  new THREE.Color("#f7cdd8"),
+  new THREE.Color("#e691a8"),
+]
+const KYOTO_MAPLE_PALETTE = [
+  new THREE.Color("#d96b43"),
+  new THREE.Color("#c95136"),
+  new THREE.Color("#e38b4f"),
+]
+
+// Neo-Harbor Cyberpunk palette constants
+const NEO_BASALT_DARK = new THREE.Color("#1a212c")
+const NEO_CONCRETE_MID = new THREE.Color("#2c3545")
+const NEO_STEEL_TOP = new THREE.Color("#3a4454")
+const NEO_DARK_STEEL = new THREE.Color("#1f2733")
+const NEO_DECK_PLATE = new THREE.Color("#2b3340")
+const NEO_RIBBON_GLASS = new THREE.Color("#1a3347")
+const NEO_SOLAR_CELL = new THREE.Color("#163952")
+const NEO_CYAN = new THREE.Color("#22e6ff")
+const NEO_MAGENTA = new THREE.Color("#ff3d9a")
+const NEO_AMBER = new THREE.Color("#ffb020")
+const NEO_MINT = new THREE.Color("#36f5a3")
+const NEO_VIOLET = new THREE.Color("#b46bff")
+const NEO_NEON_PALETTE = [
+  NEO_CYAN,
+  NEO_MAGENTA,
+  NEO_AMBER,
+  NEO_MINT,
+  NEO_VIOLET,
+]
+const NEO_SYNTH_FOLIAGE = [
+  new THREE.Color("#28a882"),
+  new THREE.Color("#35c9a0"),
+  new THREE.Color("#1f8772"),
 ]
 
 function createBucketBuilder(): GeometryBucketBuilder {
@@ -3356,6 +3409,3645 @@ function appendPickingCell(
   addTri(b3, t0, t3)
 }
 
+function kyotoSeawallColorAtY(y: number): Vector3Tuple {
+  if (y <= 0.04) {
+    return [KYOTO_ISHIGAKI_DARK.r, KYOTO_ISHIGAKI_DARK.g, KYOTO_ISHIGAKI_DARK.b]
+  }
+  if (y <= 0.24) {
+    const factor = (y - 0.04) / 0.2
+    WORKING_COLOR.copy(KYOTO_ISHIGAKI_DARK).lerp(KYOTO_ISHIGAKI_MID, factor)
+    return [WORKING_COLOR.r, WORKING_COLOR.g, WORKING_COLOR.b]
+  }
+  const factor = Math.min(1, (y - 0.24) / (DECK_TOP_Y - 0.24))
+  WORKING_COLOR.copy(KYOTO_ISHIGAKI_MID).lerp(KYOTO_ISHIGAKI_TOP, factor)
+  return [WORKING_COLOR.r, WORKING_COLOR.g, WORKING_COLOR.b]
+}
+
+function neoHarborSeawallColorAtY(y: number): Vector3Tuple {
+  if (y <= 0.04) {
+    return [NEO_BASALT_DARK.r, NEO_BASALT_DARK.g, NEO_BASALT_DARK.b]
+  }
+  if (y <= 0.24) {
+    const factor = (y - 0.04) / 0.2
+    WORKING_COLOR.copy(NEO_BASALT_DARK).lerp(NEO_CONCRETE_MID, factor)
+    return [WORKING_COLOR.r, WORKING_COLOR.g, WORKING_COLOR.b]
+  }
+  const factor = Math.min(1, (y - 0.24) / (DECK_TOP_Y - 0.24))
+  WORKING_COLOR.copy(NEO_CONCRETE_MID).lerp(NEO_STEEL_TOP, factor)
+  return [WORKING_COLOR.r, WORKING_COLOR.g, WORKING_COLOR.b]
+}
+
+function buildChochinLantern(
+  buckets: Record<MaterialBucketName, GeometryBucketBuilder>,
+  x: number,
+  centerY: number,
+  z: number,
+  lanternColor: THREE.Color,
+  radius: number,
+  height: number,
+  meta: VertexMeta,
+  swayAmount = 0,
+) {
+  const lanternMeta: VertexMeta = { ...meta, isLamp: 1.6, windowSeed: 0 }
+  pushCylinder(
+    buckets.window,
+    x,
+    centerY - height * 0.5,
+    centerY + height * 0.5,
+    z,
+    radius * 0.92,
+    radius * 0.92,
+    7,
+    lanternColor,
+    0.96,
+    1.04,
+    lanternMeta,
+    false,
+    false,
+  )
+  pushLowPolySphere(
+    buckets.window,
+    [x, centerY, z],
+    radius * 1.06,
+    height * 0.56,
+    radius * 1.06,
+    lanternColor,
+    lanternMeta,
+    swayAmount,
+    4,
+    7,
+  )
+  pushCylinder(
+    buckets.trim,
+    x,
+    centerY + height * 0.44,
+    centerY + height * 0.54,
+    z,
+    radius * 0.72,
+    radius * 0.65,
+    6,
+    KYOTO_YAKISUGI,
+    0.72,
+    0.9,
+    meta,
+  )
+  pushCylinder(
+    buckets.trim,
+    x,
+    centerY - height * 0.54,
+    centerY - height * 0.44,
+    z,
+    radius * 0.65,
+    radius * 0.72,
+    6,
+    KYOTO_YAKISUGI,
+    0.68,
+    0.84,
+    meta,
+  )
+}
+
+function buildKyotoStreetLamp(
+  buckets: Record<MaterialBucketName, GeometryBucketBuilder>,
+  x: number,
+  baseY: number,
+  z: number,
+  useRedLantern: boolean,
+  meta: VertexMeta,
+) {
+  // Stone plinth footing + dark cedar post
+  pushAxisBox(
+    buckets.stone,
+    x,
+    baseY + 0.05,
+    z,
+    0.14,
+    0.1,
+    0.14,
+    KYOTO_ISHIGAKI_TOP,
+    0.86,
+    meta,
+  )
+  pushAxisBox(
+    buckets.trim,
+    x,
+    baseY + 0.38,
+    z,
+    0.055,
+    0.58,
+    0.055,
+    KYOTO_YAKISUGI,
+    0.76,
+    meta,
+  )
+  // Crossarm & tiny tiled gable cap
+  pushAxisBox(
+    buckets.trim,
+    x + 0.05,
+    baseY + 0.65,
+    z,
+    0.18,
+    0.036,
+    0.04,
+    KYOTO_CEDAR,
+    0.84,
+    meta,
+  )
+  pushCylinder(
+    buckets.roof,
+    x + 0.1,
+    baseY + 0.66,
+    baseY + 0.73,
+    z,
+    0.11,
+    0.015,
+    4,
+    KYOTO_KAWARA,
+    0.82,
+    1.0,
+    meta,
+  )
+  buildChochinLantern(
+    buckets,
+    x + 0.1,
+    baseY + 0.56,
+    z,
+    useRedLantern ? KYOTO_CHOCHIN_RED : KYOTO_CHOCHIN_CREAM,
+    0.052,
+    0.11,
+    meta,
+    0.015,
+  )
+}
+
+function buildKyotoPlinthAndCourtyard(
+  cell: TownCell,
+  buckets: Record<MaterialBucketName, GeometryBucketBuilder>,
+  meta: VertexMeta,
+) {
+  const corners = cell.quad.corners
+  const isCourtyard = cell.kind === "courtyard"
+  const deckColor = isCourtyard ? KYOTO_GRAVEL : KYOTO_ISHIGAKI_TOP
+  const deckOcc = isCourtyard ? 0.96 : 0.92
+
+  const p0 = mapQuadPoint(corners, 0, 0, DECK_TOP_Y, 0.55)
+  const p1 = mapQuadPoint(corners, 1, 0, DECK_TOP_Y, 0.55)
+  const p2 = mapQuadPoint(corners, 1, 1, DECK_TOP_Y, 0.55)
+  const p3 = mapQuadPoint(corners, 0, 1, DECK_TOP_Y, 0.55)
+  pushFlatQuad(
+    buckets.stone,
+    p0,
+    p1,
+    p2,
+    p3,
+    deckColor,
+    deckOcc,
+    meta,
+    [0, 1, 0],
+    1.3,
+    1.3,
+  )
+
+  for (let edgeIndex = 0; edgeIndex < 4; edgeIndex++) {
+    if (!cell.exposedWaterEdges[edgeIndex]) continue
+    const outward = computeEdgeOutwardNormal(corners, edgeIndex)
+    const levels = [
+      { y: SEAWALL_BOTTOM_Y, inset: -0.11 },
+      { y: 0.04, inset: -0.045 },
+      { y: 0.24, inset: -0.018 },
+      { y: DECK_TOP_Y, inset: 0 },
+    ]
+    for (let layer = 0; layer < levels.length - 1; layer++) {
+      const lower = levels[layer]
+      const upper = levels[layer + 1]
+      const [u0L, v0L] = edgeLocalToUV(edgeIndex, 0, lower.inset)
+      const [u1L, v1L] = edgeLocalToUV(edgeIndex, 1, lower.inset)
+      const [u0U, v0U] = edgeLocalToUV(edgeIndex, 0, upper.inset)
+      const [u1U, v1U] = edgeLocalToUV(edgeIndex, 1, upper.inset)
+      const lowerColor = kyotoSeawallColorAtY(lower.y)
+      const upperColor = kyotoSeawallColorAtY(upper.y)
+      pushQuad(
+        buckets.stone,
+        mapQuadPoint(corners, u0L, v0L, lower.y, 0.55),
+        mapQuadPoint(corners, u1L, v1L, lower.y, 0.55),
+        mapQuadPoint(corners, u1U, v1U, upper.y, 0.55),
+        mapQuadPoint(corners, u0U, v0U, upper.y, 0.55),
+        lowerColor,
+        lowerColor,
+        upperColor,
+        upperColor,
+        meta,
+        outward,
+        1.5,
+        0.55,
+      )
+    }
+
+    // Dark granite flagstone coping cap
+    const copeTop = DECK_TOP_Y + 0.025
+    const copeBottom = DECK_TOP_Y - 0.075
+    const [cu0O, cv0O] = edgeLocalToUV(edgeIndex, 0, -0.045)
+    const [cu1O, cv1O] = edgeLocalToUV(edgeIndex, 1, -0.045)
+    const [cu0I, cv0I] = edgeLocalToUV(edgeIndex, 0, 0.055)
+    const [cu1I, cv1I] = edgeLocalToUV(edgeIndex, 1, 0.055)
+    const cB0 = mapQuadPoint(corners, cu0O, cv0O, copeBottom, 0.4)
+    const cB1 = mapQuadPoint(corners, cu1O, cv1O, copeBottom, 0.4)
+    const cT1 = mapQuadPoint(corners, cu1O, cv1O, copeTop, 0.4)
+    const cT0 = mapQuadPoint(corners, cu0O, cv0O, copeTop, 0.4)
+    const iT0 = mapQuadPoint(corners, cu0I, cv0I, copeTop, 0.4)
+    const iT1 = mapQuadPoint(corners, cu1I, cv1I, copeTop, 0.4)
+    const iB0 = mapQuadPoint(corners, cu0I, cv0I, copeBottom, 0.4)
+    const iB1 = mapQuadPoint(corners, cu1I, cv1I, copeBottom, 0.4)
+    pushFlatQuad(
+      buckets.stone,
+      cB0,
+      cB1,
+      cT1,
+      cT0,
+      KYOTO_ISHIGAKI_TOP,
+      0.92,
+      meta,
+      outward,
+    )
+    pushFlatQuad(
+      buckets.stone,
+      cT0,
+      cT1,
+      iT1,
+      iT0,
+      KYOTO_ISHIGAKI_TOP,
+      1.02,
+      meta,
+      [0, 1, 0],
+    )
+    pushFlatQuad(
+      buckets.stone,
+      iB0,
+      iB1,
+      cB1,
+      cB0,
+      KYOTO_ISHIGAKI_MID,
+      0.62,
+      meta,
+      [0, -1, 0],
+    )
+  }
+
+  if (!isCourtyard) return
+
+  const random = createSeededRandom(cell.seed + 307)
+  const centerX = cell.quad.center.x
+  const centerZ = cell.quad.center.z
+
+  if (cell.courtyardFeature === "garden-tree") {
+    // Low stone border ring around zen gravel mound
+    pushCylinder(
+      buckets.stone,
+      centerX,
+      DECK_TOP_Y,
+      DECK_TOP_Y + 0.09,
+      centerZ,
+      0.46,
+      0.44,
+      8,
+      KYOTO_ISHIGAKI_MID,
+      0.86,
+      0.98,
+      meta,
+    )
+    pushCylinder(
+      buckets.foliage,
+      centerX,
+      DECK_TOP_Y + 0.08,
+      DECK_TOP_Y + 0.12,
+      centerZ,
+      0.38,
+      0.38,
+      8,
+      FOLIAGE_PALETTE[2],
+      0.84,
+      0.96,
+      meta,
+    )
+    // Leaning cedar trunk
+    pushCylinder(
+      buckets.trim,
+      centerX - 0.04,
+      DECK_TOP_Y + 0.1,
+      DECK_TOP_Y + 0.72,
+      centerZ,
+      0.08,
+      0.048,
+      6,
+      KYOTO_YAKISUGI,
+      0.72,
+      0.88,
+      meta,
+    )
+    const canopyPalette =
+      cell.cellIndex % 3 === 0 ? KYOTO_MAPLE_PALETTE : KYOTO_SAKURA_PALETTE
+    const puffs: [number, number, number, number][] = [
+      [-0.04, 0.94, 0.0, 0.34],
+      [-0.26, 0.84, 0.12, 0.25],
+      [0.2, 0.88, -0.09, 0.27],
+      [0.02, 1.12, 0.08, 0.22],
+    ]
+    for (let index = 0; index < puffs.length; index++) {
+      const [ox, oy, oz, rad] = puffs[index]
+      pushLowPolySphere(
+        buckets.foliage,
+        [centerX + ox, DECK_TOP_Y + oy, centerZ + oz],
+        rad * 1.16,
+        rad * 0.74,
+        rad * 1.08,
+        canopyPalette[index % canopyPalette.length],
+        meta,
+        0.048,
+        5,
+        7,
+      )
+    }
+    // Fallen petals
+    for (let petalIndex = 0; petalIndex < 4; petalIndex++) {
+      const angle = (petalIndex / 4) * Math.PI * 2 + random() * 0.6
+      pushLowPolySphere(
+        buckets.foliage,
+        [
+          centerX + Math.cos(angle) * 0.29,
+          DECK_TOP_Y + 0.14,
+          centerZ + Math.sin(angle) * 0.29,
+        ],
+        0.048,
+        0.022,
+        0.048,
+        canopyPalette[petalIndex % canopyPalette.length],
+        meta,
+        0,
+        3,
+        5,
+      )
+    }
+    // Miniature stone toro lantern
+    const lanternX = centerX + 0.28
+    const lanternZ = centerZ + 0.24
+    pushCylinder(
+      buckets.stone,
+      lanternX,
+      DECK_TOP_Y,
+      DECK_TOP_Y + 0.2,
+      lanternZ,
+      0.06,
+      0.048,
+      6,
+      KYOTO_ISHIGAKI_TOP,
+      0.86,
+      0.96,
+      meta,
+    )
+    pushAxisBox(
+      buckets.window,
+      lanternX,
+      DECK_TOP_Y + 0.25,
+      lanternZ,
+      0.085,
+      0.085,
+      0.085,
+      KYOTO_CHOCHIN_CREAM,
+      1.0,
+      { ...meta, isLamp: 1.6, windowSeed: 0 },
+    )
+    pushCylinder(
+      buckets.stone,
+      lanternX,
+      DECK_TOP_Y + 0.29,
+      DECK_TOP_Y + 0.37,
+      lanternZ,
+      0.13,
+      0.018,
+      4,
+      KYOTO_ISHIGAKI_TOP,
+      0.88,
+      1.02,
+      meta,
+    )
+  } else if (cell.courtyardFeature === "fountain") {
+    // Stone koi pond basin
+    pushCylinder(
+      buckets.stone,
+      centerX,
+      DECK_TOP_Y,
+      DECK_TOP_Y + 0.14,
+      centerZ,
+      0.48,
+      0.5,
+      8,
+      KYOTO_ISHIGAKI_MID,
+      0.82,
+      0.98,
+      meta,
+    )
+    const pondMeta: VertexMeta = { ...meta, isLamp: 0.15 }
+    pushCylinder(
+      buckets.window,
+      centerX,
+      DECK_TOP_Y + 0.12,
+      DECK_TOP_Y + 0.155,
+      centerZ,
+      0.4,
+      0.4,
+      8,
+      KYOTO_KOI_WATER,
+      0.95,
+      1.04,
+      pondMeta,
+    )
+    // Floating lotus pads & vermilion koi dots
+    for (let padIndex = 0; padIndex < 3; padIndex++) {
+      const angle = (padIndex / 3) * Math.PI * 2 + 0.4
+      pushCylinder(
+        buckets.foliage,
+        centerX + Math.cos(angle) * 0.2,
+        DECK_TOP_Y + 0.155,
+        DECK_TOP_Y + 0.172,
+        centerZ + Math.sin(angle) * 0.2,
+        0.095,
+        0.095,
+        6,
+        FOLIAGE_PALETTE[0],
+        0.92,
+        1.0,
+        meta,
+      )
+    }
+    pushLowPolySphere(
+      buckets.foliage,
+      [centerX + 0.08, DECK_TOP_Y + 0.168, centerZ - 0.06],
+      0.065,
+      0.02,
+      0.028,
+      KYOTO_VERMILION,
+      meta,
+      0.01,
+      3,
+      5,
+    )
+    pushLowPolySphere(
+      buckets.foliage,
+      [centerX - 0.12, DECK_TOP_Y + 0.168, centerZ + 0.05],
+      0.055,
+      0.018,
+      0.024,
+      KYOTO_CHOCHIN_CREAM,
+      meta,
+      0.01,
+      3,
+      5,
+    )
+    // Corner garden boulder
+    pushLowPolySphere(
+      buckets.stone,
+      [centerX - 0.26, DECK_TOP_Y + 0.16, centerZ - 0.22],
+      0.14,
+      0.11,
+      0.12,
+      KYOTO_ISHIGAKI_DARK,
+      meta,
+      0,
+      4,
+      6,
+    )
+  } else {
+    // Lantern courtyard with tea bench & miniature vermilion torii gate
+    buildKyotoStreetLamp(
+      buckets,
+      centerX + 0.2,
+      DECK_TOP_Y,
+      centerZ - 0.16,
+      true,
+      meta,
+    )
+    // Miniature torii gate
+    const toriiX = centerX - 0.12
+    const toriiZ = centerZ + 0.12
+    for (const side of [-1, 1]) {
+      pushCylinder(
+        buckets.trim,
+        toriiX + side * 0.22,
+        DECK_TOP_Y,
+        DECK_TOP_Y + 0.56,
+        toriiZ,
+        0.036,
+        0.03,
+        6,
+        KYOTO_VERMILION,
+        0.88,
+        1.0,
+        meta,
+      )
+    }
+    pushAxisBox(
+      buckets.trim,
+      toriiX,
+      DECK_TOP_Y + 0.44,
+      toriiZ,
+      0.58,
+      0.042,
+      0.046,
+      KYOTO_VERMILION,
+      0.92,
+      meta,
+    )
+    pushAxisBox(
+      buckets.trim,
+      toriiX,
+      DECK_TOP_Y + 0.56,
+      toriiZ,
+      0.68,
+      0.052,
+      0.072,
+      KYOTO_VERMILION,
+      0.96,
+      meta,
+    )
+    pushAxisBox(
+      buckets.roof,
+      toriiX,
+      DECK_TOP_Y + 0.59,
+      toriiZ,
+      0.72,
+      0.024,
+      0.084,
+      KYOTO_KAWARA,
+      0.88,
+      meta,
+    )
+    // Low timber tea bench
+    pushAxisBox(
+      buckets.trim,
+      centerX + 0.08,
+      DECK_TOP_Y + 0.11,
+      centerZ - 0.26,
+      0.38,
+      0.04,
+      0.16,
+      KYOTO_CEDAR,
+      0.88,
+      meta,
+    )
+  }
+}
+
+function buildKyotoWindow(
+  buckets: Record<MaterialBucketName, GeometryBucketBuilder>,
+  baseCenter: Vector3Tuple,
+  tangent: Vector3Tuple,
+  outward: Vector3Tuple,
+  width: number,
+  height: number,
+  windowSeed: number,
+  meta: VertexMeta,
+) {
+  const up: Vector3Tuple = [0, 1, 0]
+  const shojiMeta: VertexMeta = { ...meta, windowSeed, isLamp: 0 }
+
+  // Warm cream rice-paper shoji pane
+  pushLocalBox(
+    buckets.window,
+    [
+      baseCenter[0] + outward[0] * 0.012,
+      baseCenter[1],
+      baseCenter[2] + outward[2] * 0.012,
+    ],
+    tangent,
+    up,
+    outward,
+    width * 0.45,
+    height * 0.44,
+    0.012,
+    KYOTO_SHOJI_PAPER,
+    0.92,
+    shojiMeta,
+  )
+  // Dark cedar frame & lattice grid (koshi/kumiko)
+  for (const verticalOffset of [-0.46, 0, 0.46]) {
+    pushLocalBox(
+      buckets.trim,
+      [
+        baseCenter[0] + outward[0] * 0.024,
+        baseCenter[1] + verticalOffset * height,
+        baseCenter[2] + outward[2] * 0.024,
+      ],
+      tangent,
+      up,
+      outward,
+      width * 0.5,
+      verticalOffset === 0 ? 0.011 : 0.022,
+      0.018,
+      KYOTO_YAKISUGI,
+      0.78,
+      meta,
+    )
+  }
+  for (const horizontalOffset of [-0.47, 0, 0.47]) {
+    pushLocalBox(
+      buckets.trim,
+      [
+        baseCenter[0]
+          + tangent[0] * horizontalOffset * width
+          + outward[0] * 0.024,
+        baseCenter[1],
+        baseCenter[2]
+          + tangent[2] * horizontalOffset * width
+          + outward[2] * 0.024,
+      ],
+      tangent,
+      up,
+      outward,
+      horizontalOffset === 0 ? 0.011 : 0.022,
+      height * 0.46,
+      0.018,
+      KYOTO_YAKISUGI,
+      0.78,
+      meta,
+    )
+  }
+}
+
+function buildKyotoDoorAndNoren(
+  buckets: Record<MaterialBucketName, GeometryBucketBuilder>,
+  doorBaseCenter: Vector3Tuple,
+  tangent: Vector3Tuple,
+  outward: Vector3Tuple,
+  norenColor: THREE.Color,
+  hasNoren: boolean,
+  useRedLantern: boolean,
+  meta: VertexMeta,
+) {
+  const up: Vector3Tuple = [0, 1, 0]
+  const doorWidth = 0.34
+  const doorHeight = 0.46
+
+  // Granite threshold step
+  pushLocalBox(
+    buckets.stone,
+    [
+      doorBaseCenter[0] + outward[0] * 0.055,
+      doorBaseCenter[1] + 0.032,
+      doorBaseCenter[2] + outward[2] * 0.055,
+    ],
+    tangent,
+    up,
+    outward,
+    doorWidth * 0.66,
+    0.032,
+    0.072,
+    KYOTO_ISHIGAKI_TOP,
+    0.86,
+    meta,
+  )
+  // Sliding cedar lattice door (hikido)
+  pushLocalBox(
+    buckets.trim,
+    [
+      doorBaseCenter[0] + outward[0] * 0.012,
+      doorBaseCenter[1] + doorHeight * 0.5 + 0.02,
+      doorBaseCenter[2] + outward[2] * 0.012,
+    ],
+    tangent,
+    up,
+    outward,
+    doorWidth * 0.48,
+    doorHeight * 0.48,
+    0.016,
+    KYOTO_CEDAR,
+    0.78,
+    meta,
+  )
+  // Dark cedar doorway header & side posts
+  pushLocalBox(
+    buckets.trim,
+    [
+      doorBaseCenter[0] + outward[0] * 0.028,
+      doorBaseCenter[1] + doorHeight + 0.03,
+      doorBaseCenter[2] + outward[2] * 0.028,
+    ],
+    tangent,
+    up,
+    outward,
+    doorWidth * 0.58,
+    0.03,
+    0.042,
+    KYOTO_YAKISUGI,
+    0.76,
+    meta,
+  )
+  // Split fabric noren curtain (3 fluttering panels)
+  if (hasNoren) {
+    const panelWidth = doorWidth * 0.28
+    for (let panelIndex = -1; panelIndex <= 1; panelIndex++) {
+      pushLocalBox(
+        buckets.foliage,
+        [
+          doorBaseCenter[0]
+            + tangent[0] * panelIndex * (panelWidth + 0.025)
+            + outward[0] * 0.055,
+          doorBaseCenter[1] + doorHeight - 0.06,
+          doorBaseCenter[2]
+            + tangent[2] * panelIndex * (panelWidth + 0.025)
+            + outward[2] * 0.055,
+        ],
+        tangent,
+        up,
+        outward,
+        panelWidth * 0.48,
+        0.1,
+        0.012,
+        norenColor,
+        0.95,
+        { ...meta, swayWeight: 0.02 },
+      )
+    }
+  }
+  // Hanging chochin lantern beside doorway
+  buildChochinLantern(
+    buckets,
+    doorBaseCenter[0] + tangent[0] * (doorWidth * 0.68) + outward[0] * 0.068,
+    doorBaseCenter[1] + doorHeight * 0.78,
+    doorBaseCenter[2] + tangent[2] * (doorWidth * 0.68) + outward[2] * 0.068,
+    useRedLantern ? KYOTO_CHOCHIN_RED : KYOTO_CHOCHIN_CREAM,
+    0.046,
+    0.1,
+    meta,
+    0.012,
+  )
+}
+
+function buildFlaredTileRoofSkirt(
+  buckets: Record<MaterialBucketName, GeometryBucketBuilder>,
+  corners: [Point2D, Point2D, Point2D, Point2D],
+  bottomInset: number,
+  topInset: number,
+  eaveY: number,
+  topY: number,
+  cornerLift: number,
+  meta: VertexMeta,
+) {
+  const b0 = mapQuadPoint(
+    corners,
+    bottomInset,
+    bottomInset,
+    eaveY + cornerLift,
+    0.4,
+  )
+  const b1 = mapQuadPoint(
+    corners,
+    1 - bottomInset,
+    bottomInset,
+    eaveY + cornerLift,
+    0.4,
+  )
+  const b2 = mapQuadPoint(
+    corners,
+    1 - bottomInset,
+    1 - bottomInset,
+    eaveY + cornerLift,
+    0.4,
+  )
+  const b3 = mapQuadPoint(
+    corners,
+    bottomInset,
+    1 - bottomInset,
+    eaveY + cornerLift,
+    0.4,
+  )
+
+  const t0 = mapQuadPoint(corners, topInset, topInset, topY, 0.3)
+  const t1 = mapQuadPoint(corners, 1 - topInset, topInset, topY, 0.3)
+  const t2 = mapQuadPoint(corners, 1 - topInset, 1 - topInset, topY, 0.3)
+  const t3 = mapQuadPoint(corners, topInset, 1 - topInset, topY, 0.3)
+
+  const eaveCol = shadeColorTuple(KYOTO_KAWARA, 0.84)
+  const topCol = shadeColorTuple(KYOTO_KAWARA, 1.08)
+  const soffitCol = shadeColorTuple(KYOTO_YAKISUGI, 0.62)
+
+  const pairs: [
+    Vector3Tuple,
+    Vector3Tuple,
+    Vector3Tuple,
+    Vector3Tuple,
+    number,
+  ][] = [
+    [b0, b1, t1, t0, 0],
+    [b1, b2, t2, t1, 1],
+    [b2, b3, t3, t2, 2],
+    [b3, b0, t0, t3, 3],
+  ]
+  for (const [p0, p1, p2, p3, edgeIndex] of pairs) {
+    const outward = computeEdgeOutwardNormal(corners, edgeIndex)
+    pushQuad(
+      buckets.roof,
+      p0,
+      p1,
+      p2,
+      p3,
+      eaveCol,
+      eaveCol,
+      topCol,
+      topCol,
+      meta,
+      outward,
+      1.4,
+      0.8,
+    )
+    pushQuad(
+      buckets.trim,
+      p1,
+      p0,
+      p3,
+      p2,
+      soffitCol,
+      soffitCol,
+      soffitCol,
+      soffitCol,
+      meta,
+      [0, -1, 0],
+    )
+  }
+}
+
+function buildKyotoRoof(
+  cell: TownCell,
+  buckets: Record<MaterialBucketName, GeometryBucketBuilder>,
+  wallColor: THREE.Color,
+  wallTopY: number,
+  edgeInsets: [number, number, number, number],
+  meta: VertexMeta,
+) {
+  const corners = cell.quad.corners
+  const random = createSeededRandom(cell.seed + 557)
+  const kyotoOverhang = 0.175
+  const cornerLift = 0.075
+
+  const cornerAt = (
+    cornerIndex: number,
+    y: number,
+    overhangAmount: number,
+    wobble = 0.45,
+  ): Vector3Tuple => {
+    const incomingEdge = (cornerIndex + 3) % 4
+    const outgoingEdge = cornerIndex
+    const insetIncoming = cell.matchingNeighborHeights[incomingEdge]
+      ? 0
+      : edgeInsets[incomingEdge] - overhangAmount
+    const insetOutgoing = cell.matchingNeighborHeights[outgoingEdge]
+      ? 0
+      : edgeInsets[outgoingEdge] - overhangAmount
+    let u = 0
+    let v = 0
+    if (cornerIndex === 0) {
+      u = insetIncoming
+      v = insetOutgoing
+    } else if (cornerIndex === 1) {
+      u = 1 - insetOutgoing
+      v = insetIncoming
+    } else if (cornerIndex === 2) {
+      u = 1 - insetIncoming
+      v = 1 - insetOutgoing
+    } else {
+      u = insetOutgoing
+      v = 1 - insetIncoming
+    }
+    return mapQuadPoint(corners, u, v, y, wobble)
+  }
+
+  if (cell.roofStyle === "gable") {
+    const ridgeHeight = 0.66 + random() * 0.22
+    const ridgeY = wallTopY + ridgeHeight
+    const axis = cell.roofAxis
+    const eaveY = wallTopY - 0.05 + cornerLift
+    const r0 = cornerAt(0, eaveY, kyotoOverhang)
+    const r1 = cornerAt(1, eaveY, kyotoOverhang)
+    const r2 = cornerAt(2, eaveY, kyotoOverhang)
+    const r3 = cornerAt(3, eaveY, kyotoOverhang)
+
+    const w0 = cornerAt(0, wallTopY, 0, 0.35)
+    const w1 = cornerAt(1, wallTopY, 0, 0.35)
+    const w2 = cornerAt(2, wallTopY, 0, 0.35)
+    const w3 = cornerAt(3, wallTopY, 0, 0.35)
+
+    const ridgeInsetStart = cell.matchingNeighborHeights[axis === 0 ? 0 : 3]
+      ? 0
+      : edgeInsets[axis === 0 ? 0 : 3] - kyotoOverhang
+    const ridgeInsetEnd = cell.matchingNeighborHeights[axis === 0 ? 2 : 1]
+      ? 0
+      : edgeInsets[axis === 0 ? 2 : 1] - kyotoOverhang
+
+    const ridgeStart =
+      axis === 0
+        ? mapQuadPoint(corners, 0.5, ridgeInsetStart, ridgeY, 0.35)
+        : mapQuadPoint(corners, ridgeInsetStart, 0.5, ridgeY, 0.35)
+    const ridgeEnd =
+      axis === 0
+        ? mapQuadPoint(corners, 0.5, 1 - ridgeInsetEnd, ridgeY, 0.35)
+        : mapQuadPoint(corners, 1 - ridgeInsetEnd, 0.5, ridgeY, 0.35)
+    const gableStart =
+      axis === 0
+        ? mapQuadPoint(corners, 0.5, edgeInsets[0], ridgeY - 0.04, 0.3)
+        : mapQuadPoint(corners, edgeInsets[3], 0.5, ridgeY - 0.04, 0.3)
+    const gableEnd =
+      axis === 0
+        ? mapQuadPoint(corners, 0.5, 1 - edgeInsets[2], ridgeY - 0.04, 0.3)
+        : mapQuadPoint(corners, 1 - edgeInsets[1], 0.5, ridgeY - 0.04, 0.3)
+
+    const ridgeCol = shadeColorTuple(KYOTO_KAWARA, 1.08)
+    const eaveCol = shadeColorTuple(KYOTO_KAWARA, 0.78)
+    const underEave = shadeColorTuple(KYOTO_YAKISUGI, 0.6)
+    const gableShade = shadeColorTuple(wallColor, 0.96)
+
+    if (axis === 0) {
+      pushQuad(
+        buckets.roof,
+        r1,
+        r2,
+        ridgeEnd,
+        ridgeStart,
+        eaveCol,
+        eaveCol,
+        ridgeCol,
+        ridgeCol,
+        meta,
+        computeEdgeOutwardNormal(corners, 1),
+        1.6,
+        1.1,
+      )
+      pushQuad(
+        buckets.roof,
+        r3,
+        r0,
+        ridgeStart,
+        ridgeEnd,
+        eaveCol,
+        eaveCol,
+        ridgeCol,
+        ridgeCol,
+        meta,
+        computeEdgeOutwardNormal(corners, 3),
+        1.6,
+        1.1,
+      )
+      pushQuad(
+        buckets.trim,
+        r2,
+        r1,
+        ridgeStart,
+        ridgeEnd,
+        underEave,
+        underEave,
+        underEave,
+        underEave,
+        meta,
+        [0, -1, 0],
+      )
+      pushQuad(
+        buckets.trim,
+        r0,
+        r3,
+        ridgeEnd,
+        ridgeStart,
+        underEave,
+        underEave,
+        underEave,
+        underEave,
+        meta,
+        [0, -1, 0],
+      )
+      pushTriangle(
+        buckets.stucco,
+        w0,
+        w1,
+        gableStart,
+        [0, 0],
+        [1, 0],
+        [0.5, 1],
+        gableShade,
+        gableShade,
+        gableShade,
+        meta,
+        computeEdgeOutwardNormal(corners, 0),
+      )
+      pushTriangle(
+        buckets.stucco,
+        w2,
+        w3,
+        gableEnd,
+        [0, 0],
+        [1, 0],
+        [0.5, 1],
+        gableShade,
+        gableShade,
+        gableShade,
+        meta,
+        computeEdgeOutwardNormal(corners, 2),
+      )
+    } else {
+      pushQuad(
+        buckets.roof,
+        r0,
+        r1,
+        ridgeEnd,
+        ridgeStart,
+        eaveCol,
+        eaveCol,
+        ridgeCol,
+        ridgeCol,
+        meta,
+        computeEdgeOutwardNormal(corners, 0),
+        1.6,
+        1.1,
+      )
+      pushQuad(
+        buckets.roof,
+        r2,
+        r3,
+        ridgeStart,
+        ridgeEnd,
+        eaveCol,
+        eaveCol,
+        ridgeCol,
+        ridgeCol,
+        meta,
+        computeEdgeOutwardNormal(corners, 2),
+        1.6,
+        1.1,
+      )
+      pushQuad(
+        buckets.trim,
+        r1,
+        r0,
+        ridgeStart,
+        ridgeEnd,
+        underEave,
+        underEave,
+        underEave,
+        underEave,
+        meta,
+        [0, -1, 0],
+      )
+      pushQuad(
+        buckets.trim,
+        r3,
+        r2,
+        ridgeEnd,
+        ridgeStart,
+        underEave,
+        underEave,
+        underEave,
+        underEave,
+        meta,
+        [0, -1, 0],
+      )
+      pushTriangle(
+        buckets.stucco,
+        w3,
+        w0,
+        gableStart,
+        [0, 0],
+        [1, 0],
+        [0.5, 1],
+        gableShade,
+        gableShade,
+        gableShade,
+        meta,
+        computeEdgeOutwardNormal(corners, 3),
+      )
+      pushTriangle(
+        buckets.stucco,
+        w1,
+        w2,
+        gableEnd,
+        [0, 0],
+        [1, 0],
+        [0.5, 1],
+        gableShade,
+        gableShade,
+        gableShade,
+        meta,
+        computeEdgeOutwardNormal(corners, 1),
+      )
+    }
+
+    // Prominent raised ridge beam + upturned onigawara end caps
+    const rdx = ridgeEnd[0] - ridgeStart[0]
+    const rdz = ridgeEnd[2] - ridgeStart[2]
+    const ridgeLength = Math.max(0.01, Math.hypot(rdx, rdz))
+    const ridgeDir: Vector3Tuple = [rdx / ridgeLength, 0, rdz / ridgeLength]
+    const ridgeSide: Vector3Tuple = [-ridgeDir[2], 0, ridgeDir[0]]
+    pushLocalBox(
+      buckets.roof,
+      [
+        (ridgeStart[0] + ridgeEnd[0]) * 0.5,
+        ridgeY + 0.04,
+        (ridgeStart[2] + ridgeEnd[2]) * 0.5,
+      ],
+      ridgeDir,
+      [0, 1, 0],
+      ridgeSide,
+      ridgeLength * 0.5 + 0.06,
+      0.05,
+      0.062,
+      KYOTO_KAWARA,
+      1.12,
+      meta,
+    )
+    for (const endPoint of [ridgeStart, ridgeEnd]) {
+      pushAxisBox(
+        buckets.stone,
+        endPoint[0],
+        ridgeY + 0.11,
+        endPoint[2],
+        0.095,
+        0.11,
+        0.095,
+        KYOTO_ISHIGAKI_TOP,
+        1.04,
+        meta,
+      )
+    }
+    // Exposed cedar rafter tails under open eaves
+    const slopedEdges = axis === 0 ? [1, 3] : [0, 2]
+    for (const edgeIndex of slopedEdges) {
+      if (cell.matchingNeighborHeights[edgeIndex]) continue
+      const outward = computeEdgeOutwardNormal(corners, edgeIndex)
+      const tangent = computeEdgeTangent(corners, edgeIndex)
+      for (const t of [0.2, 0.5, 0.8]) {
+        const [u, v] = edgeLocalToUV(edgeIndex, t, edgeInsets[edgeIndex] - 0.04)
+        const point = mapQuadPoint(corners, u, v, wallTopY - 0.03, 0.2)
+        pushLocalBox(
+          buckets.trim,
+          point,
+          tangent,
+          [0, 1, 0],
+          outward,
+          0.02,
+          0.024,
+          0.11,
+          KYOTO_CEDAR,
+          0.7,
+          meta,
+        )
+      }
+    }
+    return
+  }
+
+  if (cell.roofStyle === "hip") {
+    // Irimoya layered hip-and-gable kawara roof
+    buildFlaredTileRoofSkirt(
+      buckets,
+      corners,
+      -0.15,
+      0.22,
+      wallTopY - 0.04,
+      wallTopY + 0.56,
+      0.075,
+      meta,
+    )
+    // Upper gable cap
+    const ridgeY = wallTopY + 0.88
+    const axis = cell.roofAxis
+    const gStart =
+      axis === 0
+        ? mapQuadPoint(corners, 0.5, 0.24, ridgeY, 0.25)
+        : mapQuadPoint(corners, 0.24, 0.5, ridgeY, 0.25)
+    const gEnd =
+      axis === 0
+        ? mapQuadPoint(corners, 0.5, 0.76, ridgeY, 0.25)
+        : mapQuadPoint(corners, 0.76, 0.5, ridgeY, 0.25)
+    const c0 = mapQuadPoint(corners, 0.2, 0.2, wallTopY + 0.55, 0.25)
+    const c1 = mapQuadPoint(corners, 0.8, 0.2, wallTopY + 0.55, 0.25)
+    const c2 = mapQuadPoint(corners, 0.8, 0.8, wallTopY + 0.55, 0.25)
+    const c3 = mapQuadPoint(corners, 0.2, 0.8, wallTopY + 0.55, 0.25)
+    const topCol = shadeColorTuple(KYOTO_KAWARA, 1.1)
+    const midCol = shadeColorTuple(KYOTO_KAWARA, 0.86)
+    const whiteCap = shadeColorTuple(wallColor, 0.96)
+    if (axis === 0) {
+      pushQuad(
+        buckets.roof,
+        c1,
+        c2,
+        gEnd,
+        gStart,
+        midCol,
+        midCol,
+        topCol,
+        topCol,
+        meta,
+        computeEdgeOutwardNormal(corners, 1),
+      )
+      pushQuad(
+        buckets.roof,
+        c3,
+        c0,
+        gStart,
+        gEnd,
+        midCol,
+        midCol,
+        topCol,
+        topCol,
+        meta,
+        computeEdgeOutwardNormal(corners, 3),
+      )
+      pushTriangle(
+        buckets.stucco,
+        c0,
+        c1,
+        gStart,
+        [0, 0],
+        [1, 0],
+        [0.5, 1],
+        whiteCap,
+        whiteCap,
+        whiteCap,
+        meta,
+        computeEdgeOutwardNormal(corners, 0),
+      )
+      pushTriangle(
+        buckets.stucco,
+        c2,
+        c3,
+        gEnd,
+        [0, 0],
+        [1, 0],
+        [0.5, 1],
+        whiteCap,
+        whiteCap,
+        whiteCap,
+        meta,
+        computeEdgeOutwardNormal(corners, 2),
+      )
+    } else {
+      pushQuad(
+        buckets.roof,
+        c0,
+        c1,
+        gEnd,
+        gStart,
+        midCol,
+        midCol,
+        topCol,
+        topCol,
+        meta,
+        computeEdgeOutwardNormal(corners, 0),
+      )
+      pushQuad(
+        buckets.roof,
+        c2,
+        c3,
+        gStart,
+        gEnd,
+        midCol,
+        midCol,
+        topCol,
+        topCol,
+        meta,
+        computeEdgeOutwardNormal(corners, 2),
+      )
+      pushTriangle(
+        buckets.stucco,
+        c3,
+        c0,
+        gStart,
+        [0, 0],
+        [1, 0],
+        [0.5, 1],
+        whiteCap,
+        whiteCap,
+        whiteCap,
+        meta,
+        computeEdgeOutwardNormal(corners, 3),
+      )
+      pushTriangle(
+        buckets.stucco,
+        c1,
+        c2,
+        gEnd,
+        [0, 0],
+        [1, 0],
+        [0.5, 1],
+        whiteCap,
+        whiteCap,
+        whiteCap,
+        meta,
+        computeEdgeOutwardNormal(corners, 1),
+      )
+    }
+    const rdx = gEnd[0] - gStart[0]
+    const rdz = gEnd[2] - gStart[2]
+    const rLen = Math.max(0.01, Math.hypot(rdx, rdz))
+    pushLocalBox(
+      buckets.roof,
+      [
+        (gStart[0] + gEnd[0]) * 0.5,
+        ridgeY + 0.035,
+        (gStart[2] + gEnd[2]) * 0.5,
+      ],
+      [rdx / rLen, 0, rdz / rLen],
+      [0, 1, 0],
+      [-rdz / rLen, 0, rdx / rLen],
+      rLen * 0.5 + 0.06,
+      0.045,
+      0.055,
+      KYOTO_KAWARA,
+      1.15,
+      meta,
+    )
+    return
+  }
+
+  if (cell.roofStyle === "terrace") {
+    // Timber engawa rooftop deck with cedar railings & bonsai planter
+    const t0 = cornerAt(0, wallTopY, 0, 0.3)
+    const t1 = cornerAt(1, wallTopY, 0, 0.3)
+    const t2 = cornerAt(2, wallTopY, 0, 0.3)
+    const t3 = cornerAt(3, wallTopY, 0, 0.3)
+    pushFlatQuad(
+      buckets.trim,
+      t0,
+      t1,
+      t2,
+      t3,
+      KYOTO_CEDAR,
+      0.92,
+      meta,
+      [0, 1, 0],
+      1.5,
+      1.5,
+    )
+    for (let edgeIndex = 0; edgeIndex < 4; edgeIndex++) {
+      if (cell.matchingNeighborHeights[edgeIndex]) continue
+      const outward = computeEdgeOutwardNormal(corners, edgeIndex)
+      const tangent = computeEdgeTangent(corners, edgeIndex)
+      const [u0, v0] = edgeLocalToUV(edgeIndex, 0, edgeInsets[edgeIndex] + 0.02)
+      const [u1, v1] = edgeLocalToUV(edgeIndex, 1, edgeInsets[edgeIndex] + 0.02)
+      const startPt = mapQuadPoint(corners, u0, v0, wallTopY, 0.2)
+      const endPt = mapQuadPoint(corners, u1, v1, wallTopY, 0.2)
+      const edgeLen = Math.hypot(endPt[0] - startPt[0], endPt[2] - startPt[2])
+      pushLocalBox(
+        buckets.trim,
+        [
+          (startPt[0] + endPt[0]) * 0.5,
+          wallTopY + 0.21,
+          (startPt[2] + endPt[2]) * 0.5,
+        ],
+        tangent,
+        [0, 1, 0],
+        outward,
+        edgeLen * 0.48,
+        0.022,
+        0.026,
+        KYOTO_YAKISUGI,
+        0.85,
+        meta,
+      )
+      for (const postT of [0.06, 0.35, 0.65, 0.94]) {
+        const [pu, pv] = edgeLocalToUV(
+          edgeIndex,
+          postT,
+          edgeInsets[edgeIndex] + 0.02,
+        )
+        const postPos = mapQuadPoint(corners, pu, pv, wallTopY + 0.1, 0.15)
+        pushAxisBox(
+          buckets.trim,
+          postPos[0],
+          postPos[1],
+          postPos[2],
+          0.036,
+          0.22,
+          0.036,
+          KYOTO_YAKISUGI,
+          0.8,
+          meta,
+        )
+      }
+    }
+    // Bonsai planter box with sakura/moss canopy
+    const center = mapQuadPoint(corners, 0.5, 0.5, wallTopY, 0.15)
+    pushAxisBox(
+      buckets.stone,
+      center[0],
+      wallTopY + 0.08,
+      center[2],
+      0.32,
+      0.16,
+      0.32,
+      KYOTO_ISHIGAKI_DARK,
+      0.86,
+      meta,
+    )
+    pushLowPolySphere(
+      buckets.foliage,
+      [center[0], wallTopY + 0.28, center[2]],
+      0.22,
+      0.15,
+      0.2,
+      cell.cellIndex % 2 === 0 ? KYOTO_SAKURA_PALETTE[0] : FOLIAGE_PALETTE[2],
+      meta,
+      0.032,
+      4,
+      6,
+    )
+    return
+  }
+
+  if (cell.roofStyle === "dome") {
+    // Yagura castle watchtower crown
+    const center = mapQuadPoint(corners, 0.5, 0.5, wallTopY, 0.15)
+    pushFlatQuad(
+      buckets.stone,
+      cornerAt(0, wallTopY, 0, 0.3),
+      cornerAt(1, wallTopY, 0, 0.3),
+      cornerAt(2, wallTopY, 0, 0.3),
+      cornerAt(3, wallTopY, 0, 0.3),
+      KYOTO_ISHIGAKI_TOP,
+      0.92,
+      meta,
+      [0, 1, 0],
+    )
+    // Lower flared eaves skirt
+    buildFlaredTileRoofSkirt(
+      buckets,
+      corners,
+      -0.14,
+      0.18,
+      wallTopY + 0.04,
+      wallTopY + 0.36,
+      0.075,
+      meta,
+    )
+    // White shikkui lookout box with dark cedar balcony rail
+    pushAxisBox(
+      buckets.stucco,
+      center[0],
+      wallTopY + 0.58,
+      center[2],
+      0.72,
+      0.46,
+      0.72,
+      new THREE.Color("#f2ece0"),
+      0.98,
+      meta,
+    )
+    pushAxisBox(
+      buckets.trim,
+      center[0],
+      wallTopY + 0.42,
+      center[2],
+      0.94,
+      0.055,
+      0.94,
+      KYOTO_YAKISUGI,
+      0.8,
+      meta,
+    )
+    const shojiMeta: VertexMeta = {
+      ...meta,
+      isLamp: 0.45,
+      windowSeed: random(),
+    }
+    for (const [dx, dz] of [
+      [0.37, 0],
+      [-0.37, 0],
+      [0, 0.37],
+      [0, -0.37],
+    ]) {
+      pushAxisBox(
+        buckets.window,
+        center[0] + dx,
+        wallTopY + 0.62,
+        center[2] + dz,
+        Math.abs(dx) > 0.1 ? 0.03 : 0.36,
+        0.2,
+        Math.abs(dz) > 0.1 ? 0.03 : 0.36,
+        KYOTO_SHOJI_PAPER,
+        0.95,
+        shojiMeta,
+      )
+    }
+    // Upper watchtower flared hip roof
+    buildFlaredTileRoofSkirt(
+      buckets,
+      corners,
+      0.04,
+      0.44,
+      wallTopY + 0.78,
+      wallTopY + 1.24,
+      0.065,
+      meta,
+    )
+    // Bronze finial
+    pushCylinder(
+      buckets.trim,
+      center[0],
+      wallTopY + 1.2,
+      wallTopY + 1.44,
+      center[2],
+      0.03,
+      0.012,
+      6,
+      KYOTO_BRONZE,
+      0.94,
+      1.06,
+      meta,
+    )
+    pushLowPolySphere(
+      buckets.trim,
+      [center[0], wallTopY + 1.32, center[2]],
+      0.068,
+      0.068,
+      0.068,
+      KYOTO_BRONZE,
+      meta,
+      0,
+      4,
+      6,
+    )
+    return
+  }
+
+  // Three-tier Goju-no-to pagoda ("spire")
+  const center = mapQuadPoint(corners, 0.5, 0.5, wallTopY, 0.1)
+  pushFlatQuad(
+    buckets.stone,
+    cornerAt(0, wallTopY, 0, 0.3),
+    cornerAt(1, wallTopY, 0, 0.3),
+    cornerAt(2, wallTopY, 0, 0.3),
+    cornerAt(3, wallTopY, 0, 0.3),
+    KYOTO_ISHIGAKI_TOP,
+    0.9,
+    meta,
+    [0, 1, 0],
+  )
+  const tiers = [
+    {
+      baseY: wallTopY,
+      wallH: 0.42,
+      coreSize: 0.76,
+      eaveIn: -0.16,
+      topIn: 0.18,
+      roofH: 0.24,
+    },
+    {
+      baseY: wallTopY + 0.58,
+      wallH: 0.38,
+      coreSize: 0.58,
+      eaveIn: 0.0,
+      topIn: 0.26,
+      roofH: 0.22,
+    },
+    {
+      baseY: wallTopY + 1.12,
+      wallH: 0.34,
+      coreSize: 0.42,
+      eaveIn: 0.12,
+      topIn: 0.36,
+      roofH: 0.24,
+    },
+  ]
+  const lanternMeta: VertexMeta = { ...meta, isLamp: 1.6, windowSeed: 0 }
+  for (const tier of tiers) {
+    pushAxisBox(
+      buckets.stucco,
+      center[0],
+      tier.baseY + tier.wallH * 0.5,
+      center[2],
+      tier.coreSize,
+      tier.wallH,
+      tier.coreSize,
+      KYOTO_VERMILION,
+      0.94,
+      meta,
+    )
+    // Glowing inner lantern window panel per face
+    const panelW = tier.coreSize * 0.48
+    pushAxisBox(
+      buckets.window,
+      center[0],
+      tier.baseY + tier.wallH * 0.5,
+      center[2],
+      tier.coreSize + 0.025,
+      tier.wallH * 0.48,
+      panelW,
+      KYOTO_CHOCHIN_CREAM,
+      1.0,
+      lanternMeta,
+    )
+    pushAxisBox(
+      buckets.window,
+      center[0],
+      tier.baseY + tier.wallH * 0.5,
+      center[2],
+      panelW,
+      tier.wallH * 0.48,
+      tier.coreSize + 0.025,
+      KYOTO_CHOCHIN_CREAM,
+      1.0,
+      lanternMeta,
+    )
+    // Wide flared kawara tile eave skirt
+    buildFlaredTileRoofSkirt(
+      buckets,
+      corners,
+      tier.eaveIn,
+      tier.topIn,
+      tier.baseY + tier.wallH - 0.03,
+      tier.baseY + tier.wallH + tier.roofH,
+      0.065,
+      meta,
+    )
+  }
+  // Tall bronze sorin spire with sacred rings
+  const sorinBaseY = wallTopY + 1.66
+  pushCylinder(
+    buckets.trim,
+    center[0],
+    sorinBaseY,
+    sorinBaseY + 0.88,
+    center[2],
+    0.042,
+    0.014,
+    8,
+    KYOTO_BRONZE,
+    0.94,
+    1.08,
+    meta,
+  )
+  for (const ringOffset of [0.18, 0.34, 0.5]) {
+    pushCylinder(
+      buckets.trim,
+      center[0],
+      sorinBaseY + ringOffset,
+      sorinBaseY + ringOffset + 0.032,
+      center[2],
+      0.095 - ringOffset * 0.08,
+      0.095 - ringOffset * 0.08,
+      8,
+      KYOTO_BRONZE,
+      0.96,
+      1.06,
+      meta,
+    )
+  }
+  pushLowPolySphere(
+    buckets.trim,
+    [center[0], sorinBaseY + 0.84, center[2]],
+    0.06,
+    0.06,
+    0.06,
+    KYOTO_BRONZE,
+    meta,
+    0,
+    4,
+    6,
+  )
+}
+
+function buildKyotoBuilding(
+  cell: TownCell,
+  buckets: Record<MaterialBucketName, GeometryBucketBuilder>,
+  meta: VertexMeta,
+) {
+  const corners = cell.quad.corners
+  const random = createSeededRandom(cell.seed + 101)
+  const wallColor = new THREE.Color(cell.palette.wallHex)
+  wallColor.offsetHSL(0, 0, cell.colorVariation * 0.8)
+  const norenColor = new THREE.Color(cell.palette.shutterHex)
+
+  const edgeInsets: [number, number, number, number] = [
+    cell.matchingNeighborHeights[0] ? 0 : WALL_OPEN_INSET,
+    cell.matchingNeighborHeights[1] ? 0 : WALL_OPEN_INSET,
+    cell.matchingNeighborHeights[2] ? 0 : WALL_OPEN_INSET,
+    cell.matchingNeighborHeights[3] ? 0 : WALL_OPEN_INSET,
+  ]
+  const wallTopY = DECK_TOP_Y + cell.storyCount * STORY_HEIGHT
+
+  const wallPoint = (cornerIndex: number, y: number): Vector3Tuple => {
+    const incomingEdge = (cornerIndex + 3) % 4
+    const outgoingEdge = cornerIndex
+    const insetIncoming = edgeInsets[incomingEdge]
+    const insetOutgoing = edgeInsets[outgoingEdge]
+    let u = 0
+    let v = 0
+    if (cornerIndex === 0) {
+      u = insetIncoming
+      v = insetOutgoing
+    } else if (cornerIndex === 1) {
+      u = 1 - insetOutgoing
+      v = insetIncoming
+    } else if (cornerIndex === 2) {
+      u = 1 - insetIncoming
+      v = 1 - insetOutgoing
+    } else {
+      u = insetOutgoing
+      v = 1 - insetIncoming
+    }
+    return mapQuadPoint(corners, u, v, y, 0.42)
+  }
+
+  for (let floor = 0; floor < cell.storyCount; floor++) {
+    const bottomY = DECK_TOP_Y + floor * STORY_HEIGHT
+    const topY = bottomY + STORY_HEIGHT
+    const isGroundFloor = floor === 0
+    const isTopFloor = floor === cell.storyCount - 1
+    // Ground floor uses dark charred cedar yakisugi base; upper stories use plaster/lacquer
+    const activeWallColor = isGroundFloor ? KYOTO_YAKISUGI : wallColor
+
+    for (let edgeIndex = 0; edgeIndex < 4; edgeIndex++) {
+      if (cell.neighborStoryCounts[edgeIndex] > floor) continue
+      const outward = computeEdgeOutwardNormal(corners, edgeIndex)
+      const tangent = computeEdgeTangent(corners, edgeIndex)
+      const startCorner = edgeIndex
+      const endCorner = (edgeIndex + 1) % 4
+
+      const leftNeighbor = cell.neighborStoryCounts[(edgeIndex + 3) % 4]
+      const rightNeighbor = cell.neighborStoryCounts[(edgeIndex + 1) % 4]
+      const alleyBaseFactor = isGroundFloor ? 0.8 : 0.92
+      const topEaveFactor = isTopFloor ? 0.72 : 0.94
+      const leftAlley = leftNeighbor > floor ? 0.84 : 1.0
+      const rightAlley = rightNeighbor > floor ? 0.84 : 1.0
+
+      pushQuad(
+        buckets.stucco,
+        wallPoint(startCorner, bottomY),
+        wallPoint(endCorner, bottomY),
+        wallPoint(endCorner, topY),
+        wallPoint(startCorner, topY),
+        shadeColorTuple(activeWallColor, alleyBaseFactor * leftAlley),
+        shadeColorTuple(activeWallColor, alleyBaseFactor * rightAlley),
+        shadeColorTuple(activeWallColor, topEaveFactor * rightAlley),
+        shadeColorTuple(activeWallColor, topEaveFactor * leftAlley),
+        meta,
+        outward,
+        1.2,
+        0.8,
+      )
+
+      // Horizontal dark cedar nuki tie beam at top of every floor
+      const [cu0, cv0] = edgeLocalToUV(edgeIndex, 0, edgeInsets[edgeIndex])
+      const [cu1, cv1] = edgeLocalToUV(edgeIndex, 1, edgeInsets[edgeIndex])
+      const startW = mapQuadPoint(corners, cu0, cv0, topY, 0.2)
+      const endW = mapQuadPoint(corners, cu1, cv1, topY, 0.2)
+      const edgeLength = computeEdgeLength(corners, edgeIndex)
+      pushLocalBox(
+        buckets.trim,
+        [
+          (startW[0] + endW[0]) * 0.5 + outward[0] * 0.022,
+          topY,
+          (startW[2] + endW[2]) * 0.5 + outward[2] * 0.022,
+        ],
+        tangent,
+        [0, 1, 0],
+        outward,
+        edgeLength * 0.49,
+        0.028,
+        0.036,
+        KYOTO_YAKISUGI,
+        0.78,
+        meta,
+      )
+
+      const bayCount = edgeLength > 1.38 ? 2 : 1
+      const bayPositions = bayCount === 2 ? [0.3, 0.7] : [0.5]
+      const isWaterOrCourtyard = cell.neighborStoryCounts[edgeIndex] === 0
+
+      for (let bayIndex = 0; bayIndex < bayPositions.length; bayIndex++) {
+        const t = bayPositions[bayIndex]
+        const [bu, bv] = edgeLocalToUV(edgeIndex, t, edgeInsets[edgeIndex])
+        const facadeCenter = mapQuadPoint(
+          corners,
+          bu,
+          bv,
+          bottomY + STORY_HEIGHT * 0.52,
+          0.1,
+        )
+
+        if (
+          isGroundFloor
+          && isWaterOrCourtyard
+          && bayIndex === 0
+          && random() < 0.76
+        ) {
+          const doorBase = mapQuadPoint(corners, bu, bv, bottomY, 0.1)
+          buildKyotoDoorAndNoren(
+            buckets,
+            doorBase,
+            tangent,
+            outward,
+            norenColor,
+            cell.hasAwning || random() < 0.58,
+            random() < 0.65,
+            meta,
+          )
+        } else if (isGroundFloor) {
+          // Vertical koshi timber lattice screen over warm interior glow
+          buildKyotoWindow(
+            buckets,
+            facadeCenter,
+            tangent,
+            outward,
+            bayCount === 2 ? 0.34 : 0.42,
+            0.38,
+            random(),
+            meta,
+          )
+          for (const slat of [-0.12, -0.04, 0.04, 0.12]) {
+            pushLocalBox(
+              buckets.trim,
+              [
+                facadeCenter[0] + tangent[0] * slat + outward[0] * 0.032,
+                facadeCenter[1],
+                facadeCenter[2] + tangent[2] * slat + outward[2] * 0.032,
+              ],
+              tangent,
+              [0, 1, 0],
+              outward,
+              0.011,
+              0.2,
+              0.012,
+              KYOTO_CEDAR,
+              0.82,
+              meta,
+            )
+          }
+        } else {
+          buildKyotoWindow(
+            buckets,
+            facadeCenter,
+            tangent,
+            outward,
+            bayCount === 2 ? 0.3 : 0.36,
+            0.34,
+            random(),
+            meta,
+          )
+        }
+      }
+    }
+
+    // Dark cedar corner posts (hashira)
+    for (let cornerIndex = 0; cornerIndex < 4; cornerIndex++) {
+      const prevOpen = cell.neighborStoryCounts[(cornerIndex + 3) % 4] <= floor
+      const nextOpen = cell.neighborStoryCounts[cornerIndex] <= floor
+      if (!prevOpen || !nextOpen) continue
+      const pos = wallPoint(cornerIndex, bottomY + STORY_HEIGHT * 0.5)
+      pushAxisBox(
+        buckets.trim,
+        pos[0],
+        pos[1],
+        pos[2],
+        0.075,
+        STORY_HEIGHT + 0.02,
+        0.075,
+        KYOTO_YAKISUGI,
+        0.78,
+        meta,
+      )
+    }
+  }
+
+  if (cell.hasStreetLamp && cell.streetLampEdgeIndex !== null) {
+    const [lu, lv] = edgeLocalToUV(cell.streetLampEdgeIndex, 0.85, 0.01)
+    const lampPos = mapQuadPoint(corners, lu, lv, DECK_TOP_Y, 0.15)
+    buildKyotoStreetLamp(
+      buckets,
+      lampPos[0],
+      DECK_TOP_Y,
+      lampPos[2],
+      cell.cellIndex % 2 === 0,
+      meta,
+    )
+  }
+
+  if (cell.hasPier && cell.pierEdgeIndex !== null) {
+    const edgeIndex = cell.pierEdgeIndex
+    const outward = computeEdgeOutwardNormal(corners, edgeIndex)
+    const tangent = computeEdgeTangent(corners, edgeIndex)
+    const [pu, pv] = edgeLocalToUV(edgeIndex, 0.5, 0)
+    const edgeMid = mapQuadPoint(corners, pu, pv, DECK_TOP_Y - 0.12, 0.1)
+    pushLocalBox(
+      buckets.trim,
+      [edgeMid[0] + outward[0] * 0.36, 0.24, edgeMid[2] + outward[2] * 0.36],
+      tangent,
+      [0, 1, 0],
+      outward,
+      0.26,
+      0.042,
+      0.36,
+      KYOTO_CEDAR,
+      0.86,
+      meta,
+    )
+    for (const side of [-1, 1]) {
+      for (const depth of [0.22, 0.62]) {
+        pushCylinder(
+          buckets.trim,
+          edgeMid[0] + outward[0] * depth + tangent[0] * side * 0.21,
+          SEAWALL_BOTTOM_Y,
+          0.42,
+          edgeMid[2] + outward[2] * depth + tangent[2] * side * 0.21,
+          0.044,
+          0.04,
+          6,
+          KYOTO_YAKISUGI,
+          0.55,
+          0.9,
+          meta,
+        )
+      }
+    }
+    buildChochinLantern(
+      buckets,
+      edgeMid[0] + outward[0] * 0.62 + tangent[0] * 0.21,
+      0.52,
+      edgeMid[2] + outward[2] * 0.62 + tangent[2] * 0.21,
+      KYOTO_CHOCHIN_CREAM,
+      0.042,
+      0.095,
+      meta,
+      0.014,
+    )
+  }
+
+  buildKyotoRoof(cell, buckets, wallColor, wallTopY, edgeInsets, meta)
+}
+
+function buildKyotoBridge(
+  bridge: CanalBridge,
+  buckets: Record<MaterialBucketName, GeometryBucketBuilder>,
+) {
+  const corners = bridge.quad.corners
+  const meta: VertexMeta = {
+    cellIndex: bridge.cellIndex,
+    revealDelay: bridge.revealOrder * REVEAL_WAVE_SECONDS,
+    pivotX: bridge.quad.center.x,
+    pivotY: 0.15,
+    pivotZ: bridge.quad.center.z,
+    windowSeed: 0,
+    isLamp: 0,
+    swayWeight: 0,
+  }
+  const [startEdge] = bridge.edgePair
+  const spanSegments = 8
+  const archHeight = 0.44
+  const deckBaseY = DECK_TOP_Y - 0.04
+  const halfWidth = 0.31
+
+  for (let segment = 0; segment < spanSegments; segment++) {
+    const t0 = segment / spanSegments
+    const t1 = (segment + 1) / spanSegments
+    const archY0 = deckBaseY + Math.sin(t0 * Math.PI) * archHeight
+    const archY1 = deckBaseY + Math.sin(t1 * Math.PI) * archHeight
+    const underY0 = 0.1 + Math.sin(t0 * Math.PI) * (archHeight + 0.26)
+    const underY1 = 0.1 + Math.sin(t1 * Math.PI) * (archHeight + 0.26)
+
+    const mapSpan = (spanT: number, acrossOffset: number, y: number) =>
+      startEdge === 0
+        ? mapQuadPoint(corners, 0.5 + acrossOffset, spanT, y, 0.25)
+        : mapQuadPoint(corners, spanT, 0.5 + acrossOffset, y, 0.25)
+
+    const lT0 = mapSpan(t0, -halfWidth, archY0)
+    const rT0 = mapSpan(t0, halfWidth, archY0)
+    const rT1 = mapSpan(t1, halfWidth, archY1)
+    const lT1 = mapSpan(t1, -halfWidth, archY1)
+    const lB0 = mapSpan(t0, -halfWidth, underY0)
+    const rB0 = mapSpan(t0, halfWidth, underY0)
+    const rB1 = mapSpan(t1, halfWidth, underY1)
+    const lB1 = mapSpan(t1, -halfWidth, underY1)
+    const dirLeft: Vector3Tuple =
+      startEdge === 0
+        ? computeEdgeOutwardNormal(corners, 3)
+        : computeEdgeOutwardNormal(corners, 0)
+    const dirRight: Vector3Tuple = [-dirLeft[0], 0, -dirLeft[2]]
+
+    pushFlatQuad(
+      buckets.trim,
+      lT0,
+      rT0,
+      rT1,
+      lT1,
+      KYOTO_CEDAR,
+      0.94,
+      meta,
+      [0, 1, 0],
+    )
+    pushFlatQuad(
+      buckets.trim,
+      rB0,
+      lB0,
+      lB1,
+      rB1,
+      KYOTO_YAKISUGI,
+      0.62,
+      meta,
+      [0, -1, 0],
+    )
+    pushFlatQuad(
+      buckets.trim,
+      lB0,
+      lB1,
+      lT1,
+      lT0,
+      KYOTO_VERMILION,
+      0.92,
+      meta,
+      dirLeft,
+    )
+    pushFlatQuad(
+      buckets.trim,
+      rB1,
+      rB0,
+      rT0,
+      rT1,
+      KYOTO_VERMILION,
+      0.92,
+      meta,
+      dirRight,
+    )
+    // Vermilion curved handrail
+    const railH = 0.2
+    pushFlatQuad(
+      buckets.trim,
+      [lT0[0], lT0[1] + railH - 0.04, lT0[2]],
+      [lT1[0], lT1[1] + railH - 0.04, lT1[2]],
+      [lT1[0], lT1[1] + railH, lT1[2]],
+      [lT0[0], lT0[1] + railH, lT0[2]],
+      KYOTO_VERMILION,
+      1.02,
+      meta,
+      dirLeft,
+    )
+    pushFlatQuad(
+      buckets.trim,
+      [rT1[0], rT1[1] + railH - 0.04, rT1[2]],
+      [rT0[0], rT0[1] + railH - 0.04, rT0[2]],
+      [rT0[0], rT0[1] + railH, rT0[2]],
+      [rT1[0], rT1[1] + railH, rT1[2]],
+      KYOTO_VERMILION,
+      1.02,
+      meta,
+      dirRight,
+    )
+    if (segment === 0 || segment === spanSegments - 1) {
+      const endT = segment === 0 ? 0.02 : 0.98
+      const endY = deckBaseY + Math.sin(endT * Math.PI) * archHeight
+      for (const sideOffset of [-halfWidth, halfWidth]) {
+        const postBase = mapSpan(endT, sideOffset, endY)
+        pushCylinder(
+          buckets.trim,
+          postBase[0],
+          postBase[1],
+          postBase[1] + 0.28,
+          postBase[2],
+          0.038,
+          0.036,
+          6,
+          KYOTO_VERMILION,
+          0.92,
+          1.0,
+          meta,
+        )
+        pushLowPolySphere(
+          buckets.trim,
+          [postBase[0], postBase[1] + 0.3, postBase[2]],
+          0.048,
+          0.052,
+          0.048,
+          KYOTO_BRONZE,
+          meta,
+          0,
+          4,
+          6,
+        )
+      }
+    }
+  }
+}
+
+function buildKyotoLanternString(
+  line: AlleyClothesline,
+  buckets: Record<MaterialBucketName, GeometryBucketBuilder>,
+) {
+  const meta: VertexMeta = {
+    cellIndex: -1,
+    revealDelay: line.revealOrder * REVEAL_WAVE_SECONDS + 0.35,
+    pivotX: (line.startPoint.x + line.endPoint.x) * 0.5,
+    pivotY: line.height,
+    pivotZ: (line.startPoint.z + line.endPoint.z) * 0.5,
+    windowSeed: 0,
+    isLamp: 0,
+    swayWeight: 0.045,
+  }
+  const dx = line.endPoint.x - line.startPoint.x
+  const dz = line.endPoint.z - line.startPoint.z
+  const len = Math.max(0.01, Math.hypot(dx, dz))
+  const dir: Vector3Tuple = [dx / len, 0, dz / len]
+  const side: Vector3Tuple = [-dir[2], 0, dir[0]]
+  const sag = 0.22
+  const lanternCount = 5
+  for (let index = 0; index < lanternCount; index++) {
+    const t = 0.18 + (index / Math.max(1, lanternCount - 1)) * 0.64
+    const y = line.height - Math.sin(t * Math.PI) * sag
+    buildChochinLantern(
+      buckets,
+      line.startPoint.x + dx * t,
+      y - 0.1,
+      line.startPoint.z + dz * t,
+      index % 2 === 0 ? KYOTO_CHOCHIN_RED : KYOTO_CHOCHIN_CREAM,
+      0.068,
+      0.135,
+      meta,
+      0.055,
+    )
+  }
+  const cordSteps = 8
+  for (let step = 0; step < cordSteps; step++) {
+    const t0 = step / cordSteps
+    const t1 = (step + 1) / cordSteps
+    const y0 = line.height - Math.sin(t0 * Math.PI) * sag
+    const y1 = line.height - Math.sin(t1 * Math.PI) * sag
+    pushLocalBox(
+      buckets.trim,
+      [
+        line.startPoint.x + dx * ((t0 + t1) * 0.5),
+        (y0 + y1) * 0.5,
+        line.startPoint.z + dz * ((t0 + t1) * 0.5),
+      ],
+      dir,
+      [0, 1, 0],
+      side,
+      (len / cordSteps) * 0.52,
+      0.008,
+      0.008,
+      KYOTO_YAKISUGI,
+      0.68,
+      { ...meta, swayWeight: 0.016 },
+    )
+  }
+}
+
+function buildNeoHarborLightPylon(
+  buckets: Record<MaterialBucketName, GeometryBucketBuilder>,
+  x: number,
+  baseY: number,
+  z: number,
+  neonColor: THREE.Color,
+  meta: VertexMeta,
+) {
+  pushAxisBox(
+    buckets.trim,
+    x,
+    baseY + 0.06,
+    z,
+    0.13,
+    0.12,
+    0.13,
+    NEO_DARK_STEEL,
+    0.82,
+    meta,
+  )
+  pushAxisBox(
+    buckets.trim,
+    x,
+    baseY + 0.42,
+    z,
+    0.052,
+    0.66,
+    0.052,
+    NEO_DARK_STEEL,
+    0.9,
+    meta,
+  )
+  pushAxisBox(
+    buckets.window,
+    x,
+    baseY + 0.58,
+    z + 0.032,
+    0.032,
+    0.34,
+    0.024,
+    neonColor,
+    1.0,
+    { ...meta, isLamp: 2.0, windowSeed: 0 },
+  )
+  pushAxisBox(
+    buckets.trim,
+    x,
+    baseY + 0.76,
+    z + 0.05,
+    0.08,
+    0.04,
+    0.14,
+    NEO_DARK_STEEL,
+    0.96,
+    meta,
+  )
+}
+
+function buildNeoHarborPlinthAndCourtyard(
+  cell: TownCell,
+  buckets: Record<MaterialBucketName, GeometryBucketBuilder>,
+  meta: VertexMeta,
+) {
+  const corners = cell.quad.corners
+  const isCourtyard = cell.kind === "courtyard"
+  const deckColor = isCourtyard ? NEO_CONCRETE_MID : NEO_DECK_PLATE
+  const p0 = mapQuadPoint(corners, 0, 0, DECK_TOP_Y, 0)
+  const p1 = mapQuadPoint(corners, 1, 0, DECK_TOP_Y, 0)
+  const p2 = mapQuadPoint(corners, 1, 1, DECK_TOP_Y, 0)
+  const p3 = mapQuadPoint(corners, 0, 1, DECK_TOP_Y, 0)
+  pushFlatQuad(
+    buckets.stone,
+    p0,
+    p1,
+    p2,
+    p3,
+    deckColor,
+    0.96,
+    meta,
+    [0, 1, 0],
+    1.2,
+    1.2,
+  )
+
+  const waterlineNeon = cell.cellIndex % 3 === 0 ? NEO_AMBER : NEO_CYAN
+  const neonMeta: VertexMeta = { ...meta, isLamp: 2.0, windowSeed: 0 }
+
+  for (let edgeIndex = 0; edgeIndex < 4; edgeIndex++) {
+    if (!cell.exposedWaterEdges[edgeIndex]) continue
+    const outward = computeEdgeOutwardNormal(corners, edgeIndex)
+    const levels = [
+      { y: SEAWALL_BOTTOM_Y, inset: -0.05 },
+      { y: 0.04, inset: -0.02 },
+      { y: 0.24, inset: 0 },
+      { y: DECK_TOP_Y, inset: 0 },
+    ]
+    for (let layer = 0; layer < levels.length - 1; layer++) {
+      const lower = levels[layer]
+      const upper = levels[layer + 1]
+      const [u0L, v0L] = edgeLocalToUV(edgeIndex, 0, lower.inset)
+      const [u1L, v1L] = edgeLocalToUV(edgeIndex, 1, lower.inset)
+      const [u0U, v0U] = edgeLocalToUV(edgeIndex, 0, upper.inset)
+      const [u1U, v1U] = edgeLocalToUV(edgeIndex, 1, upper.inset)
+      const lowerColor = neoHarborSeawallColorAtY(lower.y)
+      const upperColor = neoHarborSeawallColorAtY(upper.y)
+      pushQuad(
+        buckets.stone,
+        mapQuadPoint(corners, u0L, v0L, lower.y, 0),
+        mapQuadPoint(corners, u1L, v1L, lower.y, 0),
+        mapQuadPoint(corners, u1U, v1U, upper.y, 0),
+        mapQuadPoint(corners, u0U, v0U, upper.y, 0),
+        lowerColor,
+        lowerColor,
+        upperColor,
+        upperColor,
+        meta,
+        outward,
+        1.2,
+        0.5,
+      )
+    }
+    // Crisp dark steel coping ledge
+    const [cu0, cv0] = edgeLocalToUV(edgeIndex, 0, -0.03)
+    const [cu1, cv1] = edgeLocalToUV(edgeIndex, 1, -0.03)
+    const startW = mapQuadPoint(corners, cu0, cv0, DECK_TOP_Y, 0)
+    const endW = mapQuadPoint(corners, cu1, cv1, DECK_TOP_Y, 0)
+    const edgeLen = Math.hypot(endW[0] - startW[0], endW[2] - startW[2])
+    const tangent = computeEdgeTangent(corners, edgeIndex)
+    pushLocalBox(
+      buckets.trim,
+      [
+        (startW[0] + endW[0]) * 0.5,
+        DECK_TOP_Y - 0.02,
+        (startW[2] + endW[2]) * 0.5,
+      ],
+      tangent,
+      [0, 1, 0],
+      outward,
+      edgeLen * 0.5,
+      0.036,
+      0.045,
+      NEO_DARK_STEEL,
+      0.92,
+      meta,
+    )
+    // Glowing neon waterline dock strip
+    pushLocalBox(
+      buckets.window,
+      [
+        (startW[0] + endW[0]) * 0.5 + outward[0] * 0.014,
+        0.16,
+        (startW[2] + endW[2]) * 0.5 + outward[2] * 0.014,
+      ],
+      tangent,
+      [0, 1, 0],
+      outward,
+      edgeLen * 0.42,
+      0.022,
+      0.016,
+      waterlineNeon,
+      1.0,
+      neonMeta,
+    )
+  }
+
+  if (!isCourtyard) return
+
+  const centerX = cell.quad.center.x
+  const centerZ = cell.quad.center.z
+
+  if (cell.courtyardFeature === "garden-tree") {
+    // Hydroponic bio-dome planter with glowing cyan rim & geometric synth-trees
+    pushCylinder(
+      buckets.trim,
+      centerX,
+      DECK_TOP_Y,
+      DECK_TOP_Y + 0.14,
+      centerZ,
+      0.44,
+      0.44,
+      8,
+      NEO_DARK_STEEL,
+      0.86,
+      0.96,
+      meta,
+    )
+    pushCylinder(
+      buckets.window,
+      centerX,
+      DECK_TOP_Y + 0.13,
+      DECK_TOP_Y + 0.165,
+      centerZ,
+      0.46,
+      0.46,
+      8,
+      NEO_CYAN,
+      1.0,
+      1.0,
+      neonMeta,
+      false,
+      false,
+    )
+    pushCylinder(
+      buckets.trim,
+      centerX,
+      DECK_TOP_Y + 0.14,
+      DECK_TOP_Y + 0.68,
+      centerZ,
+      0.06,
+      0.04,
+      6,
+      NEO_DARK_STEEL,
+      0.88,
+      0.98,
+      meta,
+    )
+    for (let tier = 0; tier < 3; tier++) {
+      pushCylinder(
+        buckets.foliage,
+        centerX,
+        DECK_TOP_Y + 0.42 + tier * 0.2,
+        DECK_TOP_Y + 0.68 + tier * 0.18,
+        centerZ,
+        0.34 - tier * 0.08,
+        0.04,
+        6,
+        NEO_SYNTH_FOLIAGE[tier % NEO_SYNTH_FOLIAGE.length],
+        0.92,
+        1.06,
+        meta,
+      )
+    }
+  } else if (cell.courtyardFeature === "fountain") {
+    // Holographic data-core plaza with stacked glowing neon rings
+    pushCylinder(
+      buckets.trim,
+      centerX,
+      DECK_TOP_Y,
+      DECK_TOP_Y + 0.16,
+      centerZ,
+      0.46,
+      0.38,
+      8,
+      NEO_DARK_STEEL,
+      0.84,
+      0.98,
+      meta,
+    )
+    pushCylinder(
+      buckets.window,
+      centerX,
+      DECK_TOP_Y + 0.16,
+      DECK_TOP_Y + 0.86,
+      centerZ,
+      0.09,
+      0.04,
+      8,
+      NEO_CYAN,
+      1.0,
+      1.0,
+      neonMeta,
+    )
+    pushCylinder(
+      buckets.window,
+      centerX,
+      DECK_TOP_Y + 0.38,
+      DECK_TOP_Y + 0.43,
+      centerZ,
+      0.34,
+      0.34,
+      12,
+      NEO_MAGENTA,
+      1.0,
+      1.0,
+      neonMeta,
+      false,
+      false,
+    )
+    pushCylinder(
+      buckets.window,
+      centerX,
+      DECK_TOP_Y + 0.64,
+      DECK_TOP_Y + 0.68,
+      centerZ,
+      0.22,
+      0.22,
+      12,
+      NEO_CYAN,
+      1.0,
+      1.0,
+      neonMeta,
+      false,
+      false,
+    )
+  } else {
+    // Transit deck with neon pylon & glowing cargo crates
+    buildNeoHarborLightPylon(
+      buckets,
+      centerX + 0.2,
+      DECK_TOP_Y,
+      centerZ - 0.16,
+      NEO_CYAN,
+      meta,
+    )
+    pushAxisBox(
+      buckets.trim,
+      centerX - 0.18,
+      DECK_TOP_Y + 0.12,
+      centerZ + 0.14,
+      0.32,
+      0.24,
+      0.26,
+      NEO_STEEL_TOP,
+      0.9,
+      meta,
+    )
+    pushAxisBox(
+      buckets.window,
+      centerX - 0.18,
+      DECK_TOP_Y + 0.245,
+      centerZ + 0.14,
+      0.28,
+      0.02,
+      0.22,
+      NEO_AMBER,
+      1.0,
+      neonMeta,
+    )
+    pushAxisBox(
+      buckets.trim,
+      centerX - 0.22,
+      DECK_TOP_Y + 0.09,
+      centerZ - 0.2,
+      0.36,
+      0.05,
+      0.16,
+      NEO_DARK_STEEL,
+      0.88,
+      meta,
+    )
+  }
+}
+
+function buildNeoHarborRoof(
+  cell: TownCell,
+  buckets: Record<MaterialBucketName, GeometryBucketBuilder>,
+  roofColor: THREE.Color,
+  neonColor: THREE.Color,
+  wallTopY: number,
+  topInsets: [number, number, number, number],
+  meta: VertexMeta,
+  chimneyOutlets: TownMeshBundle["exactChimneyOutlets"],
+  weathervaneAnchors: TownMeshBundle["exactWeathervaneAnchors"],
+) {
+  const corners = cell.quad.corners
+  const random = createSeededRandom(cell.seed + 557)
+  const neonMeta: VertexMeta = { ...meta, isLamp: 2.0, windowSeed: 0 }
+
+  const roofPoint = (cornerIndex: number, y: number): Vector3Tuple => {
+    const incomingEdge = (cornerIndex + 3) % 4
+    const outgoingEdge = cornerIndex
+    const insetIncoming = topInsets[incomingEdge]
+    const insetOutgoing = topInsets[outgoingEdge]
+    let u = 0
+    let v = 0
+    if (cornerIndex === 0) {
+      u = insetIncoming
+      v = insetOutgoing
+    } else if (cornerIndex === 1) {
+      u = 1 - insetOutgoing
+      v = insetIncoming
+    } else if (cornerIndex === 2) {
+      u = 1 - insetIncoming
+      v = 1 - insetOutgoing
+    } else {
+      u = insetOutgoing
+      v = 1 - insetIncoming
+    }
+    return mapQuadPoint(corners, u, v, y, 0)
+  }
+
+  const r0 = roofPoint(0, wallTopY)
+  const r1 = roofPoint(1, wallTopY)
+  const r2 = roofPoint(2, wallTopY)
+  const r3 = roofPoint(3, wallTopY)
+  pushFlatQuad(buckets.roof, r0, r1, r2, r3, roofColor, 0.94, meta, [0, 1, 0])
+
+  const center = mapQuadPoint(corners, 0.5, 0.5, wallTopY, 0)
+
+  const addExhaustStack = (heightOffset: number) => {
+    if (!cell.hasChimney) return
+    const stackX = center[0] + (random() - 0.5) * 0.28
+    const stackZ = center[2] + (random() - 0.5) * 0.28
+    const stackH = heightOffset + 0.34
+    pushCylinder(
+      buckets.trim,
+      stackX,
+      wallTopY,
+      wallTopY + stackH,
+      stackZ,
+      0.08,
+      0.068,
+      6,
+      NEO_DARK_STEEL,
+      0.86,
+      1.0,
+      meta,
+    )
+    pushCylinder(
+      buckets.window,
+      stackX,
+      wallTopY + stackH - 0.04,
+      wallTopY + stackH + 0.01,
+      stackZ,
+      0.075,
+      0.075,
+      6,
+      NEO_AMBER,
+      1.0,
+      1.0,
+      neonMeta,
+      false,
+      false,
+    )
+    chimneyOutlets.push({
+      cellIndex: cell.cellIndex,
+      x: stackX,
+      y: wallTopY + stackH + 0.04,
+      z: stackZ,
+      revealOrder: cell.revealOrder,
+      phase: random() * Math.PI * 2,
+    })
+  }
+
+  if (cell.roofStyle === "terrace") {
+    // Helipad deck with dark steel parapet & glowing cross/ring
+    const parapetHeight = 0.14
+    for (let edgeIndex = 0; edgeIndex < 4; edgeIndex++) {
+      if (cell.matchingNeighborHeights[edgeIndex]) continue
+      const outward = computeEdgeOutwardNormal(corners, edgeIndex)
+      const tangent = computeEdgeTangent(corners, edgeIndex)
+      const [u0, v0] = edgeLocalToUV(edgeIndex, 0, topInsets[edgeIndex])
+      const [u1, v1] = edgeLocalToUV(edgeIndex, 1, topInsets[edgeIndex])
+      const sPt = mapQuadPoint(corners, u0, v0, wallTopY, 0)
+      const ePt = mapQuadPoint(corners, u1, v1, wallTopY, 0)
+      const len = Math.hypot(ePt[0] - sPt[0], ePt[2] - sPt[2])
+      pushLocalBox(
+        buckets.trim,
+        [
+          (sPt[0] + ePt[0]) * 0.5,
+          wallTopY + parapetHeight * 0.5,
+          (sPt[2] + ePt[2]) * 0.5,
+        ],
+        tangent,
+        [0, 1, 0],
+        outward,
+        len * 0.5,
+        parapetHeight * 0.5,
+        0.04,
+        NEO_DARK_STEEL,
+        0.92,
+        meta,
+      )
+    }
+    pushCylinder(
+      buckets.window,
+      center[0],
+      wallTopY + 0.01,
+      wallTopY + 0.025,
+      center[2],
+      0.38,
+      0.38,
+      12,
+      NEO_CYAN,
+      1.0,
+      1.0,
+      neonMeta,
+      false,
+      false,
+    )
+    pushAxisBox(
+      buckets.window,
+      center[0],
+      wallTopY + 0.02,
+      center[2],
+      0.26,
+      0.016,
+      0.06,
+      NEO_AMBER,
+      1.0,
+      neonMeta,
+    )
+    pushAxisBox(
+      buckets.window,
+      center[0],
+      wallTopY + 0.02,
+      center[2],
+      0.06,
+      0.016,
+      0.26,
+      NEO_AMBER,
+      1.0,
+      neonMeta,
+    )
+    // Compact chiller HVAC box
+    pushAxisBox(
+      buckets.stone,
+      center[0] - 0.24,
+      wallTopY + 0.14,
+      center[2] - 0.22,
+      0.22,
+      0.24,
+      0.18,
+      NEO_STEEL_TOP,
+      0.92,
+      meta,
+    )
+    return
+  }
+
+  if (cell.roofStyle === "gable") {
+    // Asymmetrical canted sawtooth solar-panel canopy
+    const highY = wallTopY + 0.56
+    const lowY = wallTopY + 0.08
+    const axis = cell.roofAxis
+    const pLow0 = axis === 0 ? roofPoint(0, lowY) : roofPoint(0, highY)
+    const pLow1 = axis === 0 ? roofPoint(1, lowY) : roofPoint(1, lowY)
+    const pHigh2 = axis === 0 ? roofPoint(2, highY) : roofPoint(2, lowY)
+    const pHigh3 = axis === 0 ? roofPoint(3, highY) : roofPoint(3, highY)
+
+    pushFlatQuad(
+      buckets.roof,
+      pLow0,
+      pLow1,
+      pHigh2,
+      pHigh3,
+      NEO_SOLAR_CELL,
+      1.02,
+      meta,
+      [0, 1, 0],
+      2.0,
+      2.0,
+    )
+    // Vertical glazed side fin & glowing neon edge strip
+    if (axis === 0) {
+      pushFlatQuad(
+        buckets.window,
+        roofPoint(2, wallTopY),
+        roofPoint(3, wallTopY),
+        pHigh3,
+        pHigh2,
+        neonColor,
+        1.0,
+        neonMeta,
+        computeEdgeOutwardNormal(corners, 2),
+      )
+      pushFlatQuad(
+        buckets.trim,
+        roofPoint(1, wallTopY),
+        roofPoint(2, wallTopY),
+        pHigh2,
+        pLow1,
+        NEO_DARK_STEEL,
+        0.86,
+        meta,
+        computeEdgeOutwardNormal(corners, 1),
+      )
+      pushFlatQuad(
+        buckets.trim,
+        roofPoint(3, wallTopY),
+        roofPoint(0, wallTopY),
+        pLow0,
+        pHigh3,
+        NEO_DARK_STEEL,
+        0.86,
+        meta,
+        computeEdgeOutwardNormal(corners, 3),
+      )
+    } else {
+      pushFlatQuad(
+        buckets.window,
+        roofPoint(3, wallTopY),
+        roofPoint(0, wallTopY),
+        pLow0,
+        pHigh3,
+        neonColor,
+        1.0,
+        neonMeta,
+        computeEdgeOutwardNormal(corners, 3),
+      )
+      pushFlatQuad(
+        buckets.trim,
+        roofPoint(0, wallTopY),
+        roofPoint(1, wallTopY),
+        pLow1,
+        pLow0,
+        NEO_DARK_STEEL,
+        0.86,
+        meta,
+        computeEdgeOutwardNormal(corners, 0),
+      )
+      pushFlatQuad(
+        buckets.trim,
+        roofPoint(2, wallTopY),
+        roofPoint(3, wallTopY),
+        pHigh3,
+        pHigh2,
+        NEO_DARK_STEEL,
+        0.86,
+        meta,
+        computeEdgeOutwardNormal(corners, 2),
+      )
+    }
+    addExhaustStack(0.45)
+    return
+  }
+
+  if (cell.roofStyle === "hip") {
+    // Stepped brutalist penthouse mechanical crown
+    pushAxisBox(
+      buckets.trim,
+      center[0],
+      wallTopY + 0.18,
+      center[2],
+      0.86,
+      0.36,
+      0.86,
+      NEO_DARK_STEEL,
+      0.92,
+      meta,
+    )
+    pushAxisBox(
+      buckets.stone,
+      center[0],
+      wallTopY + 0.44,
+      center[2],
+      0.56,
+      0.22,
+      0.56,
+      NEO_STEEL_TOP,
+      0.96,
+      meta,
+    )
+    pushAxisBox(
+      buckets.window,
+      center[0],
+      wallTopY + 0.36,
+      center[2],
+      0.89,
+      0.045,
+      0.89,
+      neonColor,
+      1.0,
+      neonMeta,
+    )
+    addExhaustStack(0.48)
+    return
+  }
+
+  if (cell.roofStyle === "dome") {
+    // Geodesic radar conservatory
+    const drumRadius = 0.46
+    pushCylinder(
+      buckets.trim,
+      center[0],
+      wallTopY,
+      wallTopY + 0.32,
+      center[2],
+      drumRadius,
+      drumRadius,
+      10,
+      NEO_DARK_STEEL,
+      0.9,
+      1.0,
+      meta,
+    )
+    pushCylinder(
+      buckets.window,
+      center[0],
+      wallTopY + 0.14,
+      wallTopY + 0.22,
+      center[2],
+      drumRadius + 0.018,
+      drumRadius + 0.018,
+      10,
+      NEO_CYAN,
+      1.0,
+      1.0,
+      neonMeta,
+      false,
+      false,
+    )
+    pushLowPolySphere(
+      buckets.roof,
+      [center[0], wallTopY + 0.32, center[2]],
+      drumRadius + 0.02,
+      0.52,
+      drumRadius + 0.02,
+      NEO_STEEL_TOP,
+      meta,
+      0,
+      5,
+      10,
+    )
+    pushCylinder(
+      buckets.trim,
+      center[0],
+      wallTopY + 0.8,
+      wallTopY + 1.18,
+      center[2],
+      0.032,
+      0.014,
+      6,
+      NEO_DARK_STEEL,
+      0.94,
+      1.0,
+      meta,
+    )
+    pushLowPolySphere(
+      buckets.window,
+      [center[0], wallTopY + 1.2, center[2]],
+      0.06,
+      0.06,
+      0.06,
+      neonColor,
+      neonMeta,
+      0,
+      4,
+      6,
+    )
+    return
+  }
+
+  // Arcology signal spire ("spire")
+  pushCylinder(
+    buckets.trim,
+    center[0],
+    wallTopY,
+    wallTopY + 0.24,
+    center[2],
+    0.48,
+    0.34,
+    8,
+    NEO_DARK_STEEL,
+    0.9,
+    1.0,
+    meta,
+  )
+  pushCylinder(
+    buckets.window,
+    center[0],
+    wallTopY + 0.18,
+    wallTopY + 0.36,
+    center[2],
+    0.36,
+    0.3,
+    8,
+    neonColor,
+    1.0,
+    1.0,
+    neonMeta,
+    false,
+    false,
+  )
+  // Tapered lattice mast
+  pushCylinder(
+    buckets.trim,
+    center[0],
+    wallTopY + 0.24,
+    wallTopY + 2.28,
+    center[2],
+    0.16,
+    0.028,
+    6,
+    NEO_DARK_STEEL,
+    0.92,
+    1.05,
+    meta,
+  )
+  // Two cantilevered glowing halo rings
+  pushCylinder(
+    buckets.window,
+    center[0],
+    wallTopY + 0.86,
+    wallTopY + 0.94,
+    center[2],
+    0.34,
+    0.34,
+    12,
+    NEO_CYAN,
+    1.0,
+    1.0,
+    neonMeta,
+    false,
+    false,
+  )
+  pushCylinder(
+    buckets.window,
+    center[0],
+    wallTopY + 1.48,
+    wallTopY + 1.54,
+    center[2],
+    0.22,
+    0.22,
+    12,
+    NEO_MAGENTA,
+    1.0,
+    1.0,
+    neonMeta,
+    false,
+    false,
+  )
+  pushLowPolySphere(
+    buckets.window,
+    [center[0], wallTopY + 2.3, center[2]],
+    0.072,
+    0.072,
+    0.072,
+    neonColor,
+    neonMeta,
+    0,
+    4,
+    6,
+  )
+  weathervaneAnchors.push({
+    cellIndex: cell.cellIndex,
+    x: center[0],
+    y: wallTopY + 2.38,
+    z: center[2],
+    revealOrder: cell.revealOrder,
+    phase: random() * Math.PI * 2,
+  })
+}
+
+function buildNeoHarborBuilding(
+  cell: TownCell,
+  buckets: Record<MaterialBucketName, GeometryBucketBuilder>,
+  meta: VertexMeta,
+  chimneyOutlets: TownMeshBundle["exactChimneyOutlets"],
+  weathervaneAnchors: TownMeshBundle["exactWeathervaneAnchors"],
+) {
+  const corners = cell.quad.corners
+  const random = createSeededRandom(cell.seed + 101)
+  const wallColor = new THREE.Color(cell.palette.wallHex)
+  wallColor.offsetHSL(0, 0, cell.colorVariation * 0.6)
+  const roofColor = new THREE.Color(cell.palette.roofHex)
+  const neonColor = new THREE.Color(cell.palette.shutterHex)
+  const neonMeta: VertexMeta = { ...meta, isLamp: 2.0, windowSeed: 0 }
+
+  const baseInsets: [number, number, number, number] = [
+    cell.matchingNeighborHeights[0] ? 0 : WALL_OPEN_INSET,
+    cell.matchingNeighborHeights[1] ? 0 : WALL_OPEN_INSET,
+    cell.matchingNeighborHeights[2] ? 0 : WALL_OPEN_INSET,
+    cell.matchingNeighborHeights[3] ? 0 : WALL_OPEN_INSET,
+  ]
+
+  const getFloorInsets = (floor: number): [number, number, number, number] => {
+    const setback =
+      cell.storyCount >= 5 && floor === cell.storyCount - 1
+        ? 0.14
+        : cell.storyCount >= 4 && floor >= cell.storyCount - 2
+          ? 0.08
+          : 0
+    if (setback === 0) return baseInsets
+    return [
+      cell.neighborStoryCounts[0] > floor ? 0 : baseInsets[0] + setback,
+      cell.neighborStoryCounts[1] > floor ? 0 : baseInsets[1] + setback,
+      cell.neighborStoryCounts[2] > floor ? 0 : baseInsets[2] + setback,
+      cell.neighborStoryCounts[3] > floor ? 0 : baseInsets[3] + setback,
+    ]
+  }
+
+  const pointAt = (
+    insets: [number, number, number, number],
+    cornerIndex: number,
+    y: number,
+  ): Vector3Tuple => {
+    const incomingEdge = (cornerIndex + 3) % 4
+    const outgoingEdge = cornerIndex
+    const insetIncoming = insets[incomingEdge]
+    const insetOutgoing = insets[outgoingEdge]
+    let u = 0
+    let v = 0
+    if (cornerIndex === 0) {
+      u = insetIncoming
+      v = insetOutgoing
+    } else if (cornerIndex === 1) {
+      u = 1 - insetOutgoing
+      v = insetIncoming
+    } else if (cornerIndex === 2) {
+      u = 1 - insetIncoming
+      v = 1 - insetOutgoing
+    } else {
+      u = insetOutgoing
+      v = 1 - insetIncoming
+    }
+    return mapQuadPoint(corners, u, v, y, 0)
+  }
+
+  const wallTopY = DECK_TOP_Y + cell.storyCount * STORY_HEIGHT
+
+  for (let floor = 0; floor < cell.storyCount; floor++) {
+    const bottomY = DECK_TOP_Y + floor * STORY_HEIGHT
+    const topY = bottomY + STORY_HEIGHT
+    const floorInsets = getFloorInsets(floor)
+    const prevInsets = floor > 0 ? getFloorInsets(floor - 1) : floorInsets
+
+    // Watertight setback deck ledge cap when upper story steps inward
+    if (floor > 0) {
+      for (let edgeIndex = 0; edgeIndex < 4; edgeIndex++) {
+        if (floorInsets[edgeIndex] <= prevInsets[edgeIndex] + 0.001) continue
+        const [u0O, v0O] = edgeLocalToUV(edgeIndex, 0, prevInsets[edgeIndex])
+        const [u1O, v1O] = edgeLocalToUV(edgeIndex, 1, prevInsets[edgeIndex])
+        const [u0I, v0I] = edgeLocalToUV(edgeIndex, 0, floorInsets[edgeIndex])
+        const [u1I, v1I] = edgeLocalToUV(edgeIndex, 1, floorInsets[edgeIndex])
+        pushFlatQuad(
+          buckets.trim,
+          mapQuadPoint(corners, u0O, v0O, bottomY, 0),
+          mapQuadPoint(corners, u1O, v1O, bottomY, 0),
+          mapQuadPoint(corners, u1I, v1I, bottomY, 0),
+          mapQuadPoint(corners, u0I, v0I, bottomY, 0),
+          NEO_DARK_STEEL,
+          0.92,
+          meta,
+          [0, 1, 0],
+        )
+      }
+    }
+
+    for (let edgeIndex = 0; edgeIndex < 4; edgeIndex++) {
+      if (cell.neighborStoryCounts[edgeIndex] > floor) continue
+      const outward = computeEdgeOutwardNormal(corners, edgeIndex)
+      const tangent = computeEdgeTangent(corners, edgeIndex)
+      const startCorner = edgeIndex
+      const endCorner = (edgeIndex + 1) % 4
+      const leftNeighbor = cell.neighborStoryCounts[(edgeIndex + 3) % 4]
+      const rightNeighbor = cell.neighborStoryCounts[(edgeIndex + 1) % 4]
+      const baseFactor = floor === 0 ? 0.78 : 0.92
+      const topFactor = floor === cell.storyCount - 1 ? 0.86 : 0.98
+      const leftAlley = leftNeighbor > floor ? 0.82 : 1.0
+      const rightAlley = rightNeighbor > floor ? 0.82 : 1.0
+
+      pushQuad(
+        buckets.stucco,
+        pointAt(floorInsets, startCorner, bottomY),
+        pointAt(floorInsets, endCorner, bottomY),
+        pointAt(floorInsets, endCorner, topY),
+        pointAt(floorInsets, startCorner, topY),
+        shadeColorTuple(wallColor, baseFactor * leftAlley),
+        shadeColorTuple(wallColor, baseFactor * rightAlley),
+        shadeColorTuple(wallColor, topFactor * rightAlley),
+        shadeColorTuple(wallColor, topFactor * leftAlley),
+        meta,
+        outward,
+        1.4,
+        0.9,
+      )
+
+      const [cu0, cv0] = edgeLocalToUV(edgeIndex, 0, floorInsets[edgeIndex])
+      const [cu1, cv1] = edgeLocalToUV(edgeIndex, 1, floorInsets[edgeIndex])
+      const startW = mapQuadPoint(corners, cu0, cv0, topY, 0)
+      const endW = mapQuadPoint(corners, cu1, cv1, topY, 0)
+      const edgeLength = Math.hypot(endW[0] - startW[0], endW[2] - startW[2])
+
+      // Dark steel horizontal floor-slab band between stories
+      pushLocalBox(
+        buckets.trim,
+        [
+          (startW[0] + endW[0]) * 0.5 + outward[0] * 0.025,
+          topY,
+          (startW[2] + endW[2]) * 0.5 + outward[2] * 0.025,
+        ],
+        tangent,
+        [0, 1, 0],
+        outward,
+        edgeLength * 0.5,
+        0.036,
+        0.044,
+        NEO_DARK_STEEL,
+        0.94,
+        meta,
+      )
+
+      // Horizontal ribbon glass windows (or ground airlock door + neon canopy)
+      const midPoint: Vector3Tuple = [
+        (startW[0] + endW[0]) * 0.5,
+        bottomY + STORY_HEIGHT * 0.52,
+        (startW[2] + endW[2]) * 0.5,
+      ]
+      if (
+        floor === 0
+        && cell.neighborStoryCounts[edgeIndex] === 0
+        && random() < 0.65
+      ) {
+        // Dark steel airlock entry
+        pushLocalBox(
+          buckets.trim,
+          [
+            midPoint[0] + outward[0] * 0.018,
+            bottomY + 0.24,
+            midPoint[2] + outward[2] * 0.018,
+          ],
+          tangent,
+          [0, 1, 0],
+          outward,
+          Math.min(0.24, edgeLength * 0.22),
+          0.22,
+          0.024,
+          NEO_DARK_STEEL,
+          0.85,
+          meta,
+        )
+        // Lit neon overhang canopy
+        if (cell.hasAwning || random() < 0.52) {
+          pushLocalBox(
+            buckets.trim,
+            [
+              midPoint[0] + outward[0] * 0.14,
+              bottomY + 0.48,
+              midPoint[2] + outward[2] * 0.14,
+            ],
+            tangent,
+            [0, 1, 0],
+            outward,
+            Math.min(0.36, edgeLength * 0.34),
+            0.025,
+            0.14,
+            NEO_DARK_STEEL,
+            0.94,
+            meta,
+          )
+          pushLocalBox(
+            buckets.window,
+            [
+              midPoint[0] + outward[0] * 0.275,
+              bottomY + 0.48,
+              midPoint[2] + outward[2] * 0.275,
+            ],
+            tangent,
+            [0, 1, 0],
+            outward,
+            Math.min(0.36, edgeLength * 0.34),
+            0.02,
+            0.018,
+            neonColor,
+            1.0,
+            neonMeta,
+          )
+        }
+      } else {
+        // Two-segment sleek ribbon glazing
+        const ribbonMeta: VertexMeta = {
+          ...meta,
+          windowSeed: random(),
+          isLamp: 0,
+        }
+        const ribbonHalfW = Math.max(0.18, edgeLength * 0.38)
+        pushLocalBox(
+          buckets.window,
+          [
+            midPoint[0] + outward[0] * 0.014,
+            midPoint[1],
+            midPoint[2] + outward[2] * 0.014,
+          ],
+          tangent,
+          [0, 1, 0],
+          outward,
+          ribbonHalfW,
+          0.14,
+          0.014,
+          NEO_RIBBON_GLASS,
+          0.92,
+          ribbonMeta,
+        )
+        // Slim center mullion divider
+        pushLocalBox(
+          buckets.trim,
+          [
+            midPoint[0] + outward[0] * 0.026,
+            midPoint[1],
+            midPoint[2] + outward[2] * 0.026,
+          ],
+          tangent,
+          [0, 1, 0],
+          outward,
+          0.022,
+          0.16,
+          0.02,
+          NEO_DARK_STEEL,
+          0.9,
+          meta,
+        )
+      }
+
+      // Signature vertical protruding neon signboard on open upper stories
+      if (
+        cell.neighborStoryCounts[edgeIndex] === 0
+        && floor >= 1
+        && floor === Math.min(2, cell.storyCount - 1)
+        && random() < 0.56
+      ) {
+        const signNeon =
+          NEO_NEON_PALETTE[
+            (cell.cellIndex + edgeIndex + floor) % NEO_NEON_PALETTE.length
+          ]
+        const [su, sv] = edgeLocalToUV(edgeIndex, 0.82, floorInsets[edgeIndex])
+        const signBase = mapQuadPoint(
+          corners,
+          su,
+          sv,
+          bottomY + STORY_HEIGHT * 0.45,
+          0,
+        )
+        // Standoff brackets
+        for (const bracketY of [-0.18, 0.18]) {
+          pushLocalBox(
+            buckets.trim,
+            [
+              signBase[0] + outward[0] * 0.09,
+              signBase[1] + bracketY,
+              signBase[2] + outward[2] * 0.09,
+            ],
+            tangent,
+            [0, 1, 0],
+            outward,
+            0.018,
+            0.018,
+            0.09,
+            NEO_DARK_STEEL,
+            0.9,
+            meta,
+          )
+        }
+        // Vertical glowing sign blade perpendicular to wall
+        pushLocalBox(
+          buckets.window,
+          [
+            signBase[0] + outward[0] * 0.19,
+            signBase[1],
+            signBase[2] + outward[2] * 0.19,
+          ],
+          tangent,
+          [0, 1, 0],
+          outward,
+          0.026,
+          0.3,
+          0.095,
+          signNeon,
+          1.0,
+          neonMeta,
+        )
+      }
+    }
+
+    // Structural steel corner exo-columns
+    for (let cornerIndex = 0; cornerIndex < 4; cornerIndex++) {
+      const prevOpen = cell.neighborStoryCounts[(cornerIndex + 3) % 4] <= floor
+      const nextOpen = cell.neighborStoryCounts[cornerIndex] <= floor
+      if (!prevOpen || !nextOpen) continue
+      const pos = pointAt(
+        floorInsets,
+        cornerIndex,
+        bottomY + STORY_HEIGHT * 0.5,
+      )
+      pushAxisBox(
+        buckets.trim,
+        pos[0],
+        pos[1],
+        pos[2],
+        0.088,
+        STORY_HEIGHT + 0.02,
+        0.088,
+        NEO_DARK_STEEL,
+        0.92,
+        meta,
+      )
+    }
+  }
+
+  if (cell.hasStreetLamp && cell.streetLampEdgeIndex !== null) {
+    const [lu, lv] = edgeLocalToUV(cell.streetLampEdgeIndex, 0.85, 0.01)
+    const lampPos = mapQuadPoint(corners, lu, lv, DECK_TOP_Y, 0)
+    buildNeoHarborLightPylon(
+      buckets,
+      lampPos[0],
+      DECK_TOP_Y,
+      lampPos[2],
+      neonColor,
+      meta,
+    )
+  }
+
+  if (cell.hasPier && cell.pierEdgeIndex !== null) {
+    const edgeIndex = cell.pierEdgeIndex
+    const outward = computeEdgeOutwardNormal(corners, edgeIndex)
+    const tangent = computeEdgeTangent(corners, edgeIndex)
+    const [pu, pv] = edgeLocalToUV(edgeIndex, 0.5, 0)
+    const edgeMid = mapQuadPoint(corners, pu, pv, DECK_TOP_Y - 0.12, 0)
+    pushLocalBox(
+      buckets.trim,
+      [edgeMid[0] + outward[0] * 0.36, 0.24, edgeMid[2] + outward[2] * 0.36],
+      tangent,
+      [0, 1, 0],
+      outward,
+      0.28,
+      0.045,
+      0.36,
+      NEO_STEEL_TOP,
+      0.92,
+      meta,
+    )
+    for (const side of [-1, 1]) {
+      for (const depth of [0.22, 0.62]) {
+        pushCylinder(
+          buckets.trim,
+          edgeMid[0] + outward[0] * depth + tangent[0] * side * 0.22,
+          SEAWALL_BOTTOM_Y,
+          0.4,
+          edgeMid[2] + outward[2] * depth + tangent[2] * side * 0.22,
+          0.046,
+          0.044,
+          6,
+          NEO_DARK_STEEL,
+          0.6,
+          0.95,
+          meta,
+        )
+      }
+    }
+    pushCylinder(
+      buckets.window,
+      edgeMid[0] + outward[0] * 0.62 + tangent[0] * 0.22,
+      0.38,
+      0.52,
+      edgeMid[2] + outward[2] * 0.62 + tangent[2] * 0.22,
+      0.042,
+      0.042,
+      6,
+      neonColor,
+      1.0,
+      1.0,
+      neonMeta,
+    )
+  }
+
+  buildNeoHarborRoof(
+    cell,
+    buckets,
+    roofColor,
+    neonColor,
+    wallTopY,
+    getFloorInsets(cell.storyCount - 1),
+    meta,
+    chimneyOutlets,
+    weathervaneAnchors,
+  )
+}
+
+function buildNeoHarborBridge(
+  bridge: CanalBridge,
+  buckets: Record<MaterialBucketName, GeometryBucketBuilder>,
+) {
+  const corners = bridge.quad.corners
+  const meta: VertexMeta = {
+    cellIndex: bridge.cellIndex,
+    revealDelay: bridge.revealOrder * REVEAL_WAVE_SECONDS,
+    pivotX: bridge.quad.center.x,
+    pivotY: 0.15,
+    pivotZ: bridge.quad.center.z,
+    windowSeed: 0,
+    isLamp: 0,
+    swayWeight: 0,
+  }
+  const neonMeta: VertexMeta = { ...meta, isLamp: 2.0, windowSeed: 0 }
+  const neonColor = bridge.cellIndex % 2 === 0 ? NEO_CYAN : NEO_MAGENTA
+  const [startEdge] = bridge.edgePair
+  const spanSegments = 6
+  const deckY = DECK_TOP_Y + 0.18
+  const halfWidth = 0.3
+
+  for (let segment = 0; segment < spanSegments; segment++) {
+    const t0 = segment / spanSegments
+    const t1 = (segment + 1) / spanSegments
+    const mapSpan = (spanT: number, acrossOffset: number, y: number) =>
+      startEdge === 0
+        ? mapQuadPoint(corners, 0.5 + acrossOffset, spanT, y, 0)
+        : mapQuadPoint(corners, spanT, 0.5 + acrossOffset, y, 0)
+
+    const lT0 = mapSpan(t0, -halfWidth, deckY)
+    const rT0 = mapSpan(t0, halfWidth, deckY)
+    const rT1 = mapSpan(t1, halfWidth, deckY)
+    const lT1 = mapSpan(t1, -halfWidth, deckY)
+    const dirLeft: Vector3Tuple =
+      startEdge === 0
+        ? computeEdgeOutwardNormal(corners, 3)
+        : computeEdgeOutwardNormal(corners, 0)
+    const dirRight: Vector3Tuple = [-dirLeft[0], 0, -dirLeft[2]]
+
+    pushFlatQuad(
+      buckets.trim,
+      lT0,
+      rT0,
+      rT1,
+      lT1,
+      NEO_DARK_STEEL,
+      0.96,
+      meta,
+      [0, 1, 0],
+    )
+    pushFlatQuad(
+      buckets.trim,
+      rT0,
+      lT0,
+      lT1,
+      rT1,
+      NEO_BASALT_DARK,
+      0.66,
+      meta,
+      [0, -1, 0],
+    )
+    // Glowing under-deck neon light strips
+    pushFlatQuad(
+      buckets.window,
+      [lT0[0], lT0[1] - 0.05, lT0[2]],
+      [lT1[0], lT1[1] - 0.05, lT1[2]],
+      lT1,
+      lT0,
+      neonColor,
+      1.0,
+      neonMeta,
+      dirLeft,
+    )
+    pushFlatQuad(
+      buckets.window,
+      [rT1[0], rT1[1] - 0.05, rT1[2]],
+      [rT0[0], rT0[1] - 0.05, rT0[2]],
+      rT0,
+      rT1,
+      neonColor,
+      1.0,
+      neonMeta,
+      dirRight,
+    )
+    // Angular steel side truss top rail & vertical posts
+    const trussH = 0.24
+    pushFlatQuad(
+      buckets.trim,
+      [lT0[0], lT0[1] + trussH - 0.04, lT0[2]],
+      [lT1[0], lT1[1] + trussH - 0.04, lT1[2]],
+      [lT1[0], lT1[1] + trussH, lT1[2]],
+      [lT0[0], lT0[1] + trussH, lT0[2]],
+      NEO_STEEL_TOP,
+      0.95,
+      meta,
+      dirLeft,
+    )
+    pushFlatQuad(
+      buckets.trim,
+      [rT1[0], rT1[1] + trussH - 0.04, rT1[2]],
+      [rT0[0], rT0[1] + trussH - 0.04, rT0[2]],
+      [rT0[0], rT0[1] + trussH, rT0[2]],
+      [rT1[0], rT1[1] + trussH, rT1[2]],
+      NEO_STEEL_TOP,
+      0.95,
+      meta,
+      dirRight,
+    )
+    for (const sideOffset of [-halfWidth, halfWidth]) {
+      const post = mapSpan(t0, sideOffset, deckY)
+      pushAxisBox(
+        buckets.trim,
+        post[0],
+        post[1] + trussH * 0.5,
+        post[2],
+        0.04,
+        trussH,
+        0.04,
+        NEO_STEEL_TOP,
+        0.92,
+        meta,
+      )
+    }
+  }
+}
+
+function buildNeoHarborCableSigns(
+  line: AlleyClothesline,
+  buckets: Record<MaterialBucketName, GeometryBucketBuilder>,
+) {
+  const meta: VertexMeta = {
+    cellIndex: -1,
+    revealDelay: line.revealOrder * REVEAL_WAVE_SECONDS + 0.35,
+    pivotX: (line.startPoint.x + line.endPoint.x) * 0.5,
+    pivotY: line.height,
+    pivotZ: (line.startPoint.z + line.endPoint.z) * 0.5,
+    windowSeed: 0,
+    isLamp: 0,
+    swayWeight: 0.03,
+  }
+  const neonMeta: VertexMeta = { ...meta, isLamp: 2.0, windowSeed: 0 }
+  const dx = line.endPoint.x - line.startPoint.x
+  const dz = line.endPoint.z - line.startPoint.z
+  const len = Math.max(0.01, Math.hypot(dx, dz))
+  const dir: Vector3Tuple = [dx / len, 0, dz / len]
+  const side: Vector3Tuple = [-dir[2], 0, dir[0]]
+  const sag = 0.14
+  const panelCount = 3
+  for (let index = 0; index < panelCount; index++) {
+    const t = 0.24 + (index / Math.max(1, panelCount - 1)) * 0.52
+    const y = line.height - Math.sin(t * Math.PI) * sag
+    const neonCol =
+      NEO_NEON_PALETTE[
+        (index + Math.floor(line.seed)) % NEO_NEON_PALETTE.length
+      ]
+    pushLocalBox(
+      buckets.window,
+      [line.startPoint.x + dx * t, y - 0.12, line.startPoint.z + dz * t],
+      dir,
+      [0, 1, 0],
+      side,
+      0.12,
+      0.085,
+      0.02,
+      neonCol,
+      1.0,
+      { ...neonMeta, swayWeight: 0.035 },
+    )
+  }
+  const cordSteps = 6
+  for (let step = 0; step < cordSteps; step++) {
+    const t0 = step / cordSteps
+    const t1 = (step + 1) / cordSteps
+    const y0 = line.height - Math.sin(t0 * Math.PI) * sag
+    const y1 = line.height - Math.sin(t1 * Math.PI) * sag
+    pushLocalBox(
+      buckets.trim,
+      [
+        line.startPoint.x + dx * ((t0 + t1) * 0.5),
+        (y0 + y1) * 0.5,
+        line.startPoint.z + dz * ((t0 + t1) * 0.5),
+      ],
+      dir,
+      [0, 1, 0],
+      side,
+      (len / cordSteps) * 0.52,
+      0.014,
+      0.014,
+      NEO_DARK_STEEL,
+      0.78,
+      { ...meta, swayWeight: 0.012 },
+    )
+  }
+}
+
 export function buildTownMeshes(model: TownModel): TownMeshBundle {
   const buckets: Record<MaterialBucketName, GeometryBucketBuilder> = {
     stucco: createBucketBuilder(),
@@ -3384,25 +7076,56 @@ export function buildTownMeshes(model: TownModel): TownMeshBundle {
       swayWeight: 0,
     }
 
-    buildPlinthAndCourtyard(cell, buckets, meta)
-    if (cell.kind === "building") {
-      buildBuilding(
-        cell,
-        buckets,
-        meta,
-        exactChimneyOutlets,
-        exactWeathervaneAnchors,
-      )
-    }
+    match(model.buildingStyle)
+      .with("coastal", () => {
+        buildPlinthAndCourtyard(cell, buckets, meta)
+        if (cell.kind === "building") {
+          buildBuilding(
+            cell,
+            buckets,
+            meta,
+            exactChimneyOutlets,
+            exactWeathervaneAnchors,
+          )
+        }
+      })
+      .with("kyoto", () => {
+        buildKyotoPlinthAndCourtyard(cell, buckets, meta)
+        if (cell.kind === "building") {
+          buildKyotoBuilding(cell, buckets, meta)
+        }
+      })
+      .with("neo-harbor", () => {
+        buildNeoHarborPlinthAndCourtyard(cell, buckets, meta)
+        if (cell.kind === "building") {
+          buildNeoHarborBuilding(
+            cell,
+            buckets,
+            meta,
+            exactChimneyOutlets,
+            exactWeathervaneAnchors,
+          )
+        }
+      })
+      .exhaustive()
+
     appendPickingCell(pickingPositions, triangleToCellIndex, cell)
   }
 
   for (const bridge of model.bridges) {
-    buildCanalBridge(bridge, buckets)
+    match(model.buildingStyle)
+      .with("coastal", () => buildCanalBridge(bridge, buckets))
+      .with("kyoto", () => buildKyotoBridge(bridge, buckets))
+      .with("neo-harbor", () => buildNeoHarborBridge(bridge, buckets))
+      .exhaustive()
   }
 
   for (const line of model.clotheslines) {
-    buildClothesline(line, buckets)
+    match(model.buildingStyle)
+      .with("coastal", () => buildClothesline(line, buckets))
+      .with("kyoto", () => buildKyotoLanternString(line, buckets))
+      .with("neo-harbor", () => buildNeoHarborCableSigns(line, buckets))
+      .exhaustive()
   }
 
   const pickingGeometry = new THREE.BufferGeometry()
@@ -3438,6 +7161,7 @@ export function disposeTownMeshBundle(bundle: TownMeshBundle) {
 export function buildRowboatGeometry(
   hullHex: string,
   stripeHex: string,
+  buildingStyle: TownBuildingStyle = "coastal",
 ): THREE.BufferGeometry {
   const builder = createBucketBuilder()
   const meta: VertexMeta = {
@@ -3452,72 +7176,224 @@ export function buildRowboatGeometry(
   }
   const hullColor = new THREE.Color(hullHex)
   const stripeColor = new THREE.Color(stripeHex)
-  // Tapered canoe-like hull
-  pushAxisBox(builder, 0, 0.04, 0, 0.24, 0.12, 0.56, hullColor, 0.94, meta, 1.0)
-  pushAxisBox(
-    builder,
-    0,
-    0.055,
-    0.34,
-    0.14,
-    0.12,
-    0.16,
-    hullColor,
-    0.95,
-    meta,
-    1.0,
-  )
-  pushAxisBox(
-    builder,
-    0,
-    0.055,
-    -0.34,
-    0.14,
-    0.12,
-    0.16,
-    hullColor,
-    0.95,
-    meta,
-    1.0,
-  )
-  // Accent gunwale stripe
-  pushAxisBox(
-    builder,
-    0,
-    0.11,
-    0,
-    0.26,
-    0.032,
-    0.58,
-    stripeColor,
-    1.0,
-    meta,
-    1.05,
-  )
-  // Timber thwarts (bench seats)
-  pushAxisBox(
-    builder,
-    0,
-    0.095,
-    0.1,
-    0.22,
-    0.024,
-    0.075,
-    LIGHT_WOOD_COLOR,
-    0.92,
-    meta,
-  )
-  pushAxisBox(
-    builder,
-    0,
-    0.095,
-    -0.1,
-    0.22,
-    0.024,
-    0.075,
-    LIGHT_WOOD_COLOR,
-    0.92,
-    meta,
-  )
-  return finalizeBucket(builder)
+
+  return match(buildingStyle)
+    .with("kyoto", () => {
+      // Sleek flat-bottomed dark cedar wasen river punt with upturned bow/stern
+      pushAxisBox(
+        builder,
+        0,
+        0.035,
+        0,
+        0.2,
+        0.09,
+        0.72,
+        hullColor,
+        0.9,
+        meta,
+        0.98,
+      )
+      pushAxisBox(
+        builder,
+        0,
+        0.068,
+        0.41,
+        0.13,
+        0.1,
+        0.18,
+        hullColor,
+        0.92,
+        meta,
+        1.0,
+      )
+      pushAxisBox(
+        builder,
+        0,
+        0.068,
+        -0.41,
+        0.13,
+        0.1,
+        0.18,
+        hullColor,
+        0.92,
+        meta,
+        1.0,
+      )
+      pushAxisBox(
+        builder,
+        0,
+        0.088,
+        0,
+        0.22,
+        0.025,
+        0.74,
+        stripeColor,
+        0.98,
+        meta,
+      )
+      pushAxisBox(
+        builder,
+        0,
+        0.08,
+        0.08,
+        0.18,
+        0.02,
+        0.08,
+        KYOTO_CEDAR,
+        0.9,
+        meta,
+      )
+      pushAxisBox(
+        builder,
+        0,
+        0.08,
+        -0.14,
+        0.18,
+        0.02,
+        0.08,
+        KYOTO_CEDAR,
+        0.9,
+        meta,
+      )
+      return finalizeBucket(builder)
+    })
+    .with("neo-harbor", () => {
+      // Angular stealth harbor skiff with glowing neon accent rail
+      pushAxisBox(
+        builder,
+        0,
+        0.045,
+        0,
+        0.28,
+        0.1,
+        0.62,
+        hullColor,
+        0.9,
+        meta,
+        1.0,
+      )
+      pushAxisBox(
+        builder,
+        0,
+        0.055,
+        0.38,
+        0.14,
+        0.08,
+        0.18,
+        hullColor,
+        0.94,
+        meta,
+        1.02,
+      )
+      pushAxisBox(
+        builder,
+        0,
+        0.115,
+        -0.06,
+        0.18,
+        0.075,
+        0.24,
+        NEO_DARK_STEEL,
+        0.88,
+        meta,
+        1.05,
+      )
+      pushAxisBox(
+        builder,
+        0,
+        0.095,
+        0,
+        0.3,
+        0.026,
+        0.64,
+        stripeColor,
+        1.0,
+        meta,
+        1.08,
+      )
+      return finalizeBucket(builder)
+    })
+    .with("coastal", () => {
+      // Tapered canoe-like hull
+      pushAxisBox(
+        builder,
+        0,
+        0.04,
+        0,
+        0.24,
+        0.12,
+        0.56,
+        hullColor,
+        0.94,
+        meta,
+        1.0,
+      )
+      pushAxisBox(
+        builder,
+        0,
+        0.055,
+        0.34,
+        0.14,
+        0.12,
+        0.16,
+        hullColor,
+        0.95,
+        meta,
+        1.0,
+      )
+      pushAxisBox(
+        builder,
+        0,
+        0.055,
+        -0.34,
+        0.14,
+        0.12,
+        0.16,
+        hullColor,
+        0.95,
+        meta,
+        1.0,
+      )
+      // Accent gunwale stripe
+      pushAxisBox(
+        builder,
+        0,
+        0.11,
+        0,
+        0.26,
+        0.032,
+        0.58,
+        stripeColor,
+        1.0,
+        meta,
+        1.05,
+      )
+      // Timber thwarts (bench seats)
+      pushAxisBox(
+        builder,
+        0,
+        0.095,
+        0.1,
+        0.22,
+        0.024,
+        0.075,
+        LIGHT_WOOD_COLOR,
+        0.92,
+        meta,
+      )
+      pushAxisBox(
+        builder,
+        0,
+        0.095,
+        -0.1,
+        0.22,
+        0.024,
+        0.075,
+        LIGHT_WOOD_COLOR,
+        0.92,
+        meta,
+      )
+      return finalizeBucket(builder)
+    })
+    .exhaustive()
 }

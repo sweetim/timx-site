@@ -16,6 +16,7 @@ import { match } from "ts-pattern"
 import { createDemoMultiYearContributions } from "../_lib/demo-contributions"
 import { type GithubDataResult, getGithubData } from "../_lib/github"
 import { buildGitropolisShareUrl } from "../_lib/share"
+import type { TownBuildingStyle } from "../_lib/town-types"
 import { ContributionHeatmap } from "./contribution-heatmap"
 import { ContributionTown } from "./contribution-town"
 import type { AllYearsCombineMode, GithubData, YearSelection } from "./types"
@@ -71,9 +72,13 @@ export default function Gitropolis({
   const [selectedYear, setSelectedYear] = useState<YearSelection | null>(null)
   const [combineMode, setCombineMode] =
     useState<AllYearsCombineMode>("archipelago")
+  const [buildingStyle, setBuildingStyle] =
+    useState<TownBuildingStyle>("coastal")
   const [demoSelectedYear, setDemoSelectedYear] = useState<YearSelection>("all")
   const [demoCombineMode, setDemoCombineMode] =
     useState<AllYearsCombineMode>("archipelago")
+  const [demoBuildingStyle, setDemoBuildingStyle] =
+    useState<TownBuildingStyle>("coastal")
   const [heatmapShareCopied, setHeatmapShareCopied] = useState(false)
   const shareResetTimeoutRef = useRef<number | null>(null)
 
@@ -86,7 +91,10 @@ export default function Gitropolis({
   }, [])
 
   const demoYearsContributions = useMemo(
-    () => [...createDemoMultiYearContributions(2026)].sort((a, b) => b.year - a.year),
+    () =>
+      [...createDemoMultiYearContributions(2026)].sort(
+        (a, b) => b.year - a.year,
+      ),
     [],
   )
   const demoAvailableYears = useMemo(
@@ -143,6 +151,7 @@ export default function Gitropolis({
       username,
       year: yearSelection,
       combineMode,
+      buildingStyle,
     })
     let copied = false
     try {
@@ -200,6 +209,8 @@ export default function Gitropolis({
               onSelectYear={setDemoSelectedYear}
               combineMode={demoCombineMode}
               onSelectCombineMode={setDemoCombineMode}
+              buildingStyle={demoBuildingStyle}
+              onSelectBuildingStyle={setDemoBuildingStyle}
               isDemoMode
               hideChrome={!demoCardDismissed}
               headerRightSlot={
@@ -270,7 +281,9 @@ export default function Gitropolis({
           const availableYears = yearsByNewest.map((entry) => entry.year)
           const resolvedSelection: YearSelection =
             selectedYear
-            ?? (yearsByNewest.length > 1 ? "all" : (yearsByNewest[0]?.year ?? 0))
+            ?? (yearsByNewest.length > 1
+              ? "all"
+              : (yearsByNewest[0]?.year ?? 0))
           const total = data.years.reduce(
             (sum, year) => sum + year.totalContributions,
             0,
@@ -293,6 +306,8 @@ export default function Gitropolis({
                 onSelectYear={(selection) => setSelectedYear(selection)}
                 combineMode={combineMode}
                 onSelectCombineMode={setCombineMode}
+                buildingStyle={buildingStyle}
+                onSelectBuildingStyle={setBuildingStyle}
                 shareUsername={data.user.login}
                 user={data.user}
                 onSwitchToHeatmap={() => setViewMode("heatmap")}
@@ -325,7 +340,10 @@ export default function Gitropolis({
                       <button
                         type="button"
                         onClick={() =>
-                          handleCopyShareLink(data.user.login, resolvedSelection)
+                          handleCopyShareLink(
+                            data.user.login,
+                            resolvedSelection,
+                          )
                         }
                         className="flex cursor-pointer items-center gap-2 rounded-md bg-dev-button px-3 py-2 text-sm font-medium text-dev-text transition-colors hover:bg-dev-button-hover"
                       >

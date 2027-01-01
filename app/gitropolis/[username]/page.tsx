@@ -9,9 +9,11 @@ import { createDemoYearContributions } from "../_lib/demo-contributions"
 import { getCachedPublicGithubContributions } from "../_lib/public-github"
 import {
   buildGitropolisShareUrl,
+  formatBuildingStyleLabel,
   formatCombineModeLabel,
   GITROPOLIS_SITE_ORIGIN,
   isValidGithubUsername,
+  parseBuildingStyle,
   parseCombineMode,
   parseShareYearSelection,
   parseTimeOfDayPreset,
@@ -36,6 +38,10 @@ export async function generateMetadata({
   const combineMode = parseCombineMode(
     resolvedSearchParameters.mode,
     "archipelago",
+  )
+  const buildingStyle = parseBuildingStyle(
+    resolvedSearchParameters.style,
+    "coastal",
   )
 
   if (!isValidGithubUsername(username)) {
@@ -86,25 +92,30 @@ export async function generateMetadata({
         ? `${displayName}'s ${year} Gitropolis`
         : `@${username}'s Gitropolis`,
     )
+  const stylePhrase =
+    buildingStyle === "coastal"
+      ? "coastal town"
+      : `${formatBuildingStyleLabel(buildingStyle)}-style town`
   const pageDescription =
     totalContributions !== null
       ? match(resolvedSelection)
           .with(
             "all",
             () =>
-              `Explore ${displayName}'s ${totalContributions.toLocaleString()} GitHub contributions across ${loadedYears.length} years in ${formatCombineModeLabel(combineMode)} mode as an interactive Townscaper-style 3D coastal town.`,
+              `Explore ${displayName}'s ${totalContributions.toLocaleString()} GitHub contributions across ${loadedYears.length} years in ${formatCombineModeLabel(combineMode)} mode as an interactive Townscaper-style 3D ${stylePhrase}.`,
           )
           .otherwise(
             (year) =>
-              `Explore ${displayName}'s ${totalContributions.toLocaleString()} GitHub contributions in ${year} as an interactive Townscaper-style 3D coastal town.`,
+              `Explore ${displayName}'s ${totalContributions.toLocaleString()} GitHub contributions in ${year} as an interactive Townscaper-style 3D ${stylePhrase}.`,
           )
-      : `Explore @${username}'s GitHub contributions as an interactive Townscaper-style 3D coastal town.`
+      : `Explore @${username}'s GitHub contributions as an interactive Townscaper-style 3D ${stylePhrase}.`
 
   const canonicalUrl = buildGitropolisShareUrl({
     origin: GITROPOLIS_SITE_ORIGIN,
     username,
     year: resolvedSelection,
     combineMode,
+    buildingStyle,
   })
   const openGraphImageUrl = "/gitropolis-og.jpg"
 
@@ -112,9 +123,9 @@ export async function generateMetadata({
     .with(
       "all",
       () =>
-        `${displayName}'s Gitropolis (${formatCombineModeLabel(combineMode)} mode)`,
+        `${displayName}'s Gitropolis (${formatCombineModeLabel(combineMode)} mode${buildingStyle === "coastal" ? "" : ` · ${formatBuildingStyleLabel(buildingStyle)}`})`,
     )
-    .otherwise((year) => `${displayName}'s ${year} Gitropolis coastal town`)
+    .otherwise((year) => `${displayName}'s ${year} Gitropolis ${stylePhrase}`)
 
   return {
     title: pageTitle,
@@ -157,6 +168,10 @@ export default async function SharedGitropolisPage({
     resolvedSearchParameters.mode,
     "archipelago",
   )
+  const buildingStyle = parseBuildingStyle(
+    resolvedSearchParameters.style,
+    "coastal",
+  )
   const timeOfDay = parseTimeOfDayPreset(
     resolvedSearchParameters.time,
     "morning",
@@ -189,6 +204,7 @@ export default async function SharedGitropolisPage({
         <SharedGitropolis
           initialData={data}
           initialCombineMode={combineMode}
+          initialBuildingStyle={buildingStyle}
           initialTimeOfDay={timeOfDay}
         />
       </>
