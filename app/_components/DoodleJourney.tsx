@@ -110,6 +110,17 @@ const SHORT_PERIOD_LABELS: Record<DoodleJourneyChapterIdentifier, string> = {
   "enterprise-genai": "'25",
 }
 
+const MOBILE_CHAPTER_PAN_RATIOS: Record<
+  DoodleJourneyChapterIdentifier,
+  number
+> = {
+  foundations: 0.0,
+  "embedded-mobility": 0.08,
+  "robotics-scale": 0.48,
+  "indie-experiments": 0.9,
+  "enterprise-genai": 1.0,
+}
+
 const STUDIO_PAPER_BACKGROUND =
   "radial-gradient(64% 52% at 88% 12%, rgba(255, 224, 174, 0.34), transparent 68%), radial-gradient(54% 46% at 14% 88%, rgba(249, 232, 205, 0.38), transparent 72%), linear-gradient(180deg, #fffaf2 0%, #fcf5e9 52%, #fffaf2 100%)"
 
@@ -386,6 +397,31 @@ function getRoadProgressForJourneyProgress(
   return geometry.chapters[lastChapter.identifier].roadProgress
 }
 
+function getMobilePanRatioForJourneyProgress(
+  progress: number,
+  chapters: DoodleJourneyChapter[],
+): number {
+  const clampedProgress = clampValue(progress, 0, 1)
+  if (chapters.length === 0) return 0
+  if (clampedProgress >= FINALE_PROGRESS_THRESHOLD) return 1
+
+  let previousJourney = 0
+  let previousPanRatio = 0
+  for (let index = 0; index < chapters.length; index += 1) {
+    const targetJourney = getTargetProgressForChapter(index, chapters.length)
+    const targetPanRatio = MOBILE_CHAPTER_PAN_RATIOS[chapters[index].identifier]
+    if (clampedProgress <= targetJourney) {
+      const span = Math.max(targetJourney - previousJourney, 0.0001)
+      const localRatio = (clampedProgress - previousJourney) / span
+      return previousPanRatio + (targetPanRatio - previousPanRatio) * localRatio
+    }
+    previousJourney = targetJourney
+    previousPanRatio = targetPanRatio
+  }
+
+  return 1
+}
+
 function getLightingState(
   chapterIndex: number,
   activeChapterIndex: number,
@@ -429,6 +465,9 @@ export default function DoodleJourney({
 
   const sectionReference = useRef<HTMLElement>(null)
   const roadPathReference = useRef<SVGPathElement>(null)
+  const mobileViewportReference = useRef<HTMLDivElement>(null)
+  const mobileCanvasReference = useRef<HTMLDivElement>(null)
+  const maximumMobilePanOffsetReference = useRef(0)
   const autoPlayFrameReference = useRef<number | null>(null)
   const isPlayingReference = useRef(false)
 
@@ -463,6 +502,12 @@ export default function DoodleJourney({
         ),
   )
   const smoothRoadProgress = useSpring(rawRoadProgress, ROAD_SPRING_CONFIG)
+
+  const rawMobilePanVerticalOffset = useMotionValue(0)
+  const smoothMobilePanVerticalOffset = useSpring(
+    rawMobilePanVerticalOffset,
+    ROAD_SPRING_CONFIG,
+  )
 
   const sparkHorizontalPosition = useMotionValue(0)
   const sparkVerticalPosition = useMotionValue(0)
@@ -511,6 +556,17 @@ export default function DoodleJourney({
         activeGeometry,
       )
       rawRoadProgress.set(nextRoadProgress)
+      if (isMobileViewport && !prefersReducedMotion) {
+        const panRatio = getMobilePanRatioForJourneyProgress(
+          clampedProgress,
+          chapters,
+        )
+        rawMobilePanVerticalOffset.set(
+          -panRatio * maximumMobilePanOffsetReference.current,
+        )
+      } else {
+        rawMobilePanVerticalOffset.set(0)
+      }
       if (prefersReducedMotion) return
       const nextChapterIndex = getChapterIndexForProgress(
         clampedProgress,
@@ -519,7 +575,14 @@ export default function DoodleJourney({
       setActiveChapterIndex(nextChapterIndex)
       setIsFinale(clampedProgress >= FINALE_PROGRESS_THRESHOLD)
     },
-    [chapters, journeyProgress, prefersReducedMotion, rawRoadProgress],
+    [
+      chapters,
+      isMobileViewport,
+      journeyProgress,
+      prefersReducedMotion,
+      rawMobilePanVerticalOffset,
+      rawRoadProgress,
+    ],
   )
 
   const stopAutoPlay = useCallback(() => {
@@ -553,13 +616,63 @@ export default function DoodleJourney({
     )
     rawRoadProgress.set(nextRoadProgress)
     updateSparkCoordinates(nextRoadProgress)
+    if (isMobileViewport && !prefersReducedMotion) {
+      const panRatio = getMobilePanRatioForJourneyProgress(
+        currentProgress,
+        chapters,
+      )
+      rawMobilePanVerticalOffset.set(
+        -panRatio * maximumMobilePanOffsetReference.current,
+      )
+    } else {
+      rawMobilePanVerticalOffset.set(0)
+    }
   }, [
     chapters,
     isMobileViewport,
     journeyProgress,
     prefersReducedMotion,
+    rawMobilePanVerticalOffset,
     rawRoadProgress,
     updateSparkCoordinates,
+  ])
+
+  useEffect(() => {
+    if (!isMobileViewport || prefersReducedMotion) {
+      maximumMobilePanOffsetReference.current = 0
+      rawMobilePanVerticalOffset.set(0)
+      return
+    }
+    const viewportElement = mobileViewportReference.current
+    const canvasElement = mobileCanvasReference.current
+    if (!viewportElement || !canvasElement) return
+
+    const updateMobilePanBounds = () => {
+      const overflowHeight = Math.max(
+        0,
+        canvasElement.offsetHeight - viewportElement.clientHeight,
+      )
+      maximumMobilePanOffsetReference.current = overflowHeight
+      const panRatio = getMobilePanRatioForJourneyProgress(
+        journeyProgress.get(),
+        chapters,
+      )
+      rawMobilePanVerticalOffset.set(-panRatio * overflowHeight)
+    }
+
+    updateMobilePanBounds()
+    const resizeObserver = new ResizeObserver(updateMobilePanBounds)
+    resizeObserver.observe(viewportElement)
+    resizeObserver.observe(canvasElement)
+    return () => {
+      resizeObserver.disconnect()
+    }
+  }, [
+    chapters,
+    isMobileViewport,
+    journeyProgress,
+    prefersReducedMotion,
+    rawMobilePanVerticalOffset,
   ])
 
   useEffect(() => {
@@ -819,12 +932,41 @@ export default function DoodleJourney({
           </a>
         </div>
 
-        <div className="relative z-10 flex min-h-0 flex-1 items-center justify-center px-3 py-1.5 sm:px-6 sm:py-3">
-          <div
+        <div
+          ref={mobileViewportReference}
+          className={clsx(
+            "relative z-10 flex min-h-0 flex-1 justify-center",
+            isMobileViewport
+              ? prefersReducedMotion
+                ? "w-full items-start overflow-y-auto px-0.5 py-0.5"
+                : "w-full items-start overflow-hidden px-0.5 py-0.5"
+              : "items-center px-3 py-1.5 sm:px-6 sm:py-3",
+          )}
+        >
+          {isMobileViewport && !prefersReducedMotion && (
+            <>
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 z-20 h-5 bg-linear-to-b from-[#fffaf2] to-transparent"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-7 bg-linear-to-t from-[#fffaf2] to-transparent"
+              />
+            </>
+          )}
+
+          <motion.div
+            ref={mobileCanvasReference}
+            style={
+              isMobileViewport && !prefersReducedMotion
+                ? { y: smoothMobilePanVerticalOffset }
+                : undefined
+            }
             className={clsx(
               "relative",
               isMobileViewport
-                ? "aspect-[941/1672] h-full max-h-full max-w-full"
+                ? "aspect-[941/1672] w-full max-w-md shrink-0"
                 : "aspect-[1672/941] h-full max-h-full max-w-full",
             )}
           >
@@ -1097,7 +1239,7 @@ export default function DoodleJourney({
                 </button>
               )
             })}
-          </div>
+          </motion.div>
         </div>
 
         <AnimatePresence mode="wait">
@@ -1110,7 +1252,7 @@ export default function DoodleJourney({
               exit={prefersReducedMotion ? undefined : { opacity: 0, y: -8 }}
               transition={{ duration: 0.34, ease: CINEMATIC_EASE }}
               className={clsx(
-                "z-30 mx-3 mb-2 flex items-stretch overflow-hidden rounded-2xl border border-[#122033]/12 bg-[#fffdf8]/96 backdrop-blur-md md:absolute md:bottom-20 md:mx-0 md:mb-0 md:w-132",
+                "z-30 mx-2.5 mb-1.5 flex items-stretch overflow-hidden rounded-2xl border border-[#122033]/12 bg-[#fffdf8]/96 backdrop-blur-md md:absolute md:bottom-20 md:mx-0 md:mb-0 md:w-132",
                 captionAlignmentClasses,
               )}
             >
@@ -1124,7 +1266,7 @@ export default function DoodleJourney({
                 />
               </div>
 
-              <div className="flex min-w-0 flex-1 flex-col justify-between p-3 md:p-4">
+              <div className="flex min-w-0 flex-1 flex-col justify-between p-2.5 md:p-4">
                 <div>
                   <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
                     <h3 className="font-display text-base font-bold tracking-[-0.02em] text-[#122033] md:text-lg">
@@ -1181,7 +1323,7 @@ export default function DoodleJourney({
           )}
         </AnimatePresence>
 
-        <div className="relative z-30 flex justify-center px-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:pb-5">
+        <div className="relative z-30 flex justify-center px-3 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:pb-5">
           <div
             role="toolbar"
             aria-label="Journey timeline controls"
