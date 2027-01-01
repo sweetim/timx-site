@@ -17,15 +17,12 @@ import { match } from "ts-pattern"
 import type { ToolCategory } from "@/app/developer/_lib/tools"
 
 import {
+  CinematicBandReveal,
   CinematicMotionProvider,
-  HeroEntrance,
-  HeroFloat,
+  HeroDioramaStage,
   ScrollCue,
-  ScrollReveal,
-  SpotlightCardSurface,
-  type SpotlightTone,
 } from "./CinematicMotion"
-import ScrambleText from "./ScrambleText"
+import DoodleJourney, { type DoodleJourneyChapter } from "./DoodleJourney"
 
 export type ProfileSocialLink = {
   icon?: ComponentType<{
@@ -65,8 +62,20 @@ export type ProfileProps = {
   socialLinks: ProfileSocialLink[]
   craftAreas: ProfileCraftArea[]
   featuredToolLinks: ProfileFeaturedLink[]
+  journeyChapters: DoodleJourneyChapter[]
   spotlightWork?: ProfileFeaturedLink
   totalToolCount: number
+}
+
+type SkylineRoofVariant = "flat" | "gable" | "dome"
+
+type SkylineColumn = {
+  identifier: string
+  heightClassName: string
+  widthClassName: string
+  bodyClassName: string
+  roofClassName: string
+  roofVariant: SkylineRoofVariant
 }
 
 const craftAreaIcons = {
@@ -82,74 +91,150 @@ function getFeaturedWorkIconClasses(
   category: ProfileFeaturedWorkCategory,
 ): string {
   return match(category)
-    .with("data-and-apis", () => "border-sky-200 bg-sky-50 text-sky-700")
+    .with("data-and-apis", () => "border-sky-900/12 bg-sky-100/80 text-sky-900")
     .with(
       "media-and-web",
-      () => "border-purple-200 bg-purple-50 text-purple-700",
+      () => "border-violet-900/12 bg-violet-100/80 text-violet-900",
     )
     .with(
       "utilities-and-ai",
-      () => "border-emerald-200 bg-emerald-50 text-emerald-700",
+      () => "border-emerald-900/12 bg-emerald-100/80 text-emerald-900",
     )
-    .with("project", () => "border-amber-200 bg-amber-50 text-amber-700")
+    .with("project", () => "border-[#d94b2b]/20 bg-[#d94b2b]/10 text-[#b5381d]")
     .exhaustive()
 }
 
-function getSpotlightTone(
-  category: ProfileFeaturedWorkCategory,
-): SpotlightTone {
-  return match(category)
-    .with("data-and-apis", () => "sky" as const)
-    .with("media-and-web", () => "purple" as const)
-    .with("utilities-and-ai", () => "emerald" as const)
-    .with("project", () => "warm" as const)
-    .exhaustive()
-}
-
-const miniatureSkylineColumns = [
+const distantSkylineColumns: SkylineColumn[] = [
   {
-    id: "west-dock",
-    heightClassName: "h-10",
-    colorClassName: "from-rose-200 to-rose-300/90",
-    roofClassName: "bg-rose-100",
-  },
-  {
-    id: "lantern-house",
-    heightClassName: "h-16",
-    colorClassName: "from-amber-200 to-amber-300/90",
-    roofClassName: "bg-amber-50",
-  },
-  {
-    id: "harbor-keep",
-    heightClassName: "h-12",
-    colorClassName: "from-emerald-200 to-teal-200/90",
-    roofClassName: "bg-emerald-50",
-  },
-  {
-    id: "sun-spire",
-    heightClassName: "h-24",
-    colorClassName: "from-orange-200 to-rose-200/90",
-    roofClassName: "bg-amber-50",
-  },
-  {
-    id: "citadel-tower",
+    identifier: "far-west",
     heightClassName: "h-20",
-    colorClassName: "from-sky-200 to-indigo-200/90",
-    roofClassName: "bg-sky-50",
+    widthClassName: "w-7",
+    bodyClassName: "bg-[#bfd8ee]/75",
+    roofClassName: "bg-[#dcebf7]/80",
+    roofVariant: "flat",
   },
   {
-    id: "canal-loft",
-    heightClassName: "h-14",
-    colorClassName: "from-amber-100 to-orange-200/90",
-    roofClassName: "bg-white/90",
+    identifier: "far-arch",
+    heightClassName: "h-28",
+    widthClassName: "w-8",
+    bodyClassName: "bg-[#c8d8ed]/75",
+    roofClassName: "bg-[#e3edf8]/80",
+    roofVariant: "dome",
   },
   {
-    id: "east-terrace",
-    heightClassName: "h-9",
-    colorClassName: "from-violet-200 to-purple-200/90",
-    roofClassName: "bg-violet-50",
+    identifier: "far-ridge",
+    heightClassName: "h-24",
+    widthClassName: "w-6",
+    bodyClassName: "bg-[#d4dbe9]/75",
+    roofClassName: "bg-[#ebeff6]/80",
+    roofVariant: "gable",
+  },
+  {
+    identifier: "far-spire",
+    heightClassName: "h-28 sm:h-36",
+    widthClassName: "w-9",
+    bodyClassName: "bg-[#f0d9cf]/70",
+    roofClassName: "bg-[#f9eae3]/80",
+    roofVariant: "dome",
+  },
+  {
+    identifier: "far-east",
+    heightClassName: "h-22",
+    widthClassName: "w-7",
+    bodyClassName: "bg-[#d5dff0]/75",
+    roofClassName: "bg-[#e8eef7]/80",
+    roofVariant: "flat",
   },
 ]
+
+const foregroundSkylineColumns: SkylineColumn[] = [
+  {
+    identifier: "west-dock",
+    heightClassName: "h-12",
+    widthClassName: "w-7 sm:w-8",
+    bodyClassName: "from-[#f6b8a8] to-[#e99680]",
+    roofClassName: "bg-[#fde2d9]",
+    roofVariant: "flat",
+  },
+  {
+    identifier: "lantern-house",
+    heightClassName: "h-20",
+    widthClassName: "w-8 sm:w-9",
+    bodyClassName: "from-[#f8d79b] to-[#eeb666]",
+    roofClassName: "bg-[#d9694a]",
+    roofVariant: "gable",
+  },
+  {
+    identifier: "harbor-keep",
+    heightClassName: "h-15",
+    widthClassName: "w-7 sm:w-8",
+    bodyClassName: "from-[#b2dfd1] to-[#87c4b3]",
+    roofClassName: "bg-[#e2f4ee]",
+    roofVariant: "flat",
+  },
+  {
+    identifier: "sun-spire",
+    heightClassName: "h-24 sm:h-30",
+    widthClassName: "w-9 sm:w-10",
+    bodyClassName: "from-[#f9cba8] to-[#ec9c76]",
+    roofClassName: "bg-[#cf5334]",
+    roofVariant: "dome",
+  },
+  {
+    identifier: "citadel-tower",
+    heightClassName: "h-24",
+    widthClassName: "w-8 sm:w-9",
+    bodyClassName: "from-[#bdd9f3] to-[#90b9e2]",
+    roofClassName: "bg-[#e5f1fc]",
+    roofVariant: "gable",
+  },
+  {
+    identifier: "canal-loft",
+    heightClassName: "h-16",
+    widthClassName: "w-7 sm:w-8",
+    bodyClassName: "from-[#f9e3bd] to-[#efc887]",
+    roofClassName: "bg-[#fff4e0]",
+    roofVariant: "flat",
+  },
+  {
+    identifier: "east-terrace",
+    heightClassName: "h-11",
+    widthClassName: "w-7 sm:w-8",
+    bodyClassName: "from-[#d8c7ee] to-[#baa1de]",
+    roofClassName: "bg-[#f0e9fa]",
+    roofVariant: "dome",
+  },
+]
+
+function renderRoofCap(column: SkylineColumn) {
+  return match(column.roofVariant)
+    .with("dome", () => (
+      <div
+        className={clsx(
+          "h-3 w-3/4 rounded-t-full shadow-xs",
+          column.roofClassName,
+        )}
+      />
+    ))
+    .with("gable", () => (
+      <div
+        className={clsx(
+          "h-2.5 w-full rounded-t-sm shadow-xs",
+          column.roofClassName,
+        )}
+        style={{ clipPath: "polygon(50% 0%, 100% 100%, 0% 100%)" }}
+      />
+    ))
+    .with("flat", () => (
+      <div
+        className={clsx(
+          "h-1.5 w-full rounded-t-xs shadow-xs",
+          column.roofClassName,
+        )}
+      />
+    ))
+    .exhaustive()
+}
 
 const Profile: FC<ProfileProps> = ({
   title,
@@ -158,6 +243,7 @@ const Profile: FC<ProfileProps> = ({
   socialLinks,
   craftAreas,
   featuredToolLinks,
+  journeyChapters,
   spotlightWork,
   totalToolCount,
 }) => {
@@ -165,373 +251,438 @@ const Profile: FC<ProfileProps> = ({
 
   return (
     <CinematicMotionProvider>
-      <div className="w-full text-slate-950">
-        <header className="relative mx-auto flex min-h-dvh w-full max-w-4xl flex-col items-center justify-between px-4 pt-5 pb-5 sm:px-6 sm:pt-8 sm:pb-8">
-          <HeroEntrance
-            delaySeconds={0}
-            verticalOffset={-10}
-          >
-            <p className="inline-flex items-center gap-2 rounded-full border border-white/85 bg-white/70 px-3.5 py-1.5 text-xs font-semibold tracking-wide text-slate-700 shadow-xs ring-1 ring-slate-900/5 backdrop-blur-md">
-              <span
-                className="size-2 rounded-full bg-amber-400 shadow-xs shadow-amber-300"
-                aria-hidden="true"
-              />
-              Tokyo · Maker &amp; Builder
-            </p>
-          </HeroEntrance>
+      <div className="w-full text-[#122033]">
+        <header className="relative flex min-h-dvh w-full flex-col justify-between overflow-x-clip">
+          <div className="relative z-20 mx-auto flex w-full max-w-6xl items-center justify-between px-5 pt-4 sm:px-8 sm:pt-6">
+            <span className="inline-flex items-baseline gap-2.5">
+              <span className="font-display text-lg font-extrabold tracking-tight text-[#122033]">
+                timx
+              </span>
+              <span className="text-xs font-semibold text-[#1f334b]">
+                Tokyo
+              </span>
+            </span>
 
-          <div className="my-auto flex w-full flex-col items-center py-3 sm:py-5">
-            <HeroEntrance
-              delaySeconds={0.06}
-              verticalOffset={24}
-              initialScale={0.94}
-              className="relative flex w-full justify-center"
+            <nav
+              aria-label="Primary navigation"
+              className="flex items-center gap-5 text-xs font-semibold text-[#122033] sm:gap-7 sm:text-sm"
             >
-              <HeroFloat className="relative flex flex-col items-center">
-                <div
-                  className="pointer-events-none absolute -inset-x-10 -inset-y-6 rounded-full bg-radial from-amber-100/90 via-white/50 to-transparent blur-2xl"
-                  aria-hidden="true"
-                />
-                <div
-                  className="pointer-events-none absolute bottom-1 h-6 w-48 rounded-full bg-slate-900/15 blur-lg sm:w-64"
-                  aria-hidden="true"
-                />
+              <a
+                href="#journey"
+                className="rounded underline-offset-4 transition-colors hover:text-[#b5381d] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b]"
+              >
+                Journey
+              </a>
+              <a
+                href="#things-ive-built"
+                className="rounded underline-offset-4 transition-colors hover:text-[#b5381d] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b]"
+              >
+                Work
+              </a>
+              <Link
+                href="/developer"
+                className="rounded underline-offset-4 transition-colors hover:text-[#b5381d] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b]"
+              >
+                Tools
+              </Link>
+              <a
+                href="#connect"
+                className="rounded underline-offset-4 transition-colors hover:text-[#b5381d] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b]"
+              >
+                Connect
+              </a>
+            </nav>
+          </div>
+
+          <div
+            className="cinematic-horizon-veil pointer-events-none absolute inset-x-0 bottom-0 z-0 h-[68%] sm:h-[58%]"
+            aria-hidden="true"
+          />
+
+          <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col items-center justify-end px-5 pt-3 pb-3 sm:px-8 sm:pb-5">
+            <HeroDioramaStage className="relative flex w-full flex-col items-center">
+              <div className="relative flex w-fit flex-col items-center">
                 <Image
                   src={imageUrl}
                   width={500}
                   height={333}
                   alt="Tim — developer portrait"
                   preload
-                  className="relative z-10 h-auto w-52 drop-shadow-xl sm:w-72 md:w-88"
+                  className="relative z-10 h-auto max-h-[30dvh] w-64 object-contain drop-shadow-[0_24px_28px_rgba(18,32,51,0.22)] sm:max-h-[34dvh] sm:w-96 md:w-112 lg:max-h-[37dvh] lg:w-128"
                 />
-              </HeroFloat>
-            </HeroEntrance>
-
-            <HeroEntrance
-              delaySeconds={0.18}
-              verticalOffset={22}
-              className="relative z-20 -mt-3 w-full max-w-3xl sm:-mt-5"
-            >
-              <div className="rounded-3xl border border-white/85 bg-white/75 px-5 py-6 text-center shadow-xl shadow-slate-900/10 ring-1 ring-slate-900/5 backdrop-blur-xl sm:px-10 sm:py-8">
-                <h1
-                  className="text-balance text-3xl font-bold leading-tight tracking-tight text-slate-950 sm:text-5xl md:text-6xl"
-                  aria-label={title}
-                >
-                  <ScrambleText text={title} />
-                </h1>
-                <p className="mx-auto mt-3.5 max-w-2xl text-pretty text-sm leading-6 text-slate-700 sm:text-base sm:leading-7">
-                  {description}
-                </p>
-
-                <HeroEntrance
-                  delaySeconds={0.3}
-                  verticalOffset={12}
-                >
-                  <ul
-                    aria-label="Areas of expertise"
-                    className="mt-5 flex flex-wrap items-center justify-center gap-2"
-                  >
-                    {craftAreas.map((area) => {
-                      const Icon = craftAreaIcons[area]
-
-                      return (
-                        <li
-                          key={area}
-                          className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/85 px-3 py-1 text-xs font-medium text-slate-700 shadow-xs"
-                        >
-                          <Icon
-                            className="size-3.5 text-slate-500"
-                            aria-hidden="true"
-                          />
-                          {area}
-                        </li>
-                      )
-                    })}
-                  </ul>
-                </HeroEntrance>
-
-                <HeroEntrance
-                  delaySeconds={0.38}
-                  verticalOffset={12}
-                >
-                  <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-                    <Link
-                      href="/developer"
-                      className="inline-flex items-center gap-1.5 rounded-full bg-slate-950 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-slate-800 hover:shadow-md active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
-                    >
-                      Explore all {totalToolCount} tools
-                      <ArrowUpRight
-                        className="size-4"
-                        aria-hidden="true"
-                      />
-                    </Link>
-                    <a
-                      href="#things-ive-built"
-                      className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-white/85 px-5 py-2.5 text-sm font-semibold text-slate-800 shadow-xs transition hover:-translate-y-0.5 hover:border-slate-300 hover:bg-white hover:text-slate-950 hover:shadow-md active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2"
-                    >
-                      View showcase
-                      <ChevronDown
-                        className="size-4 text-slate-500"
-                        aria-hidden="true"
-                      />
-                    </a>
-                  </div>
-                </HeroEntrance>
+                <div
+                  className="pointer-events-none h-5 w-3/4 translate-y-2 rounded-full bg-[#122033]/18 blur-md"
+                  aria-hidden="true"
+                />
               </div>
-            </HeroEntrance>
-          </div>
+            </HeroDioramaStage>
 
-          <ScrollCue
-            targetIdentifier="things-ive-built"
-            label="Scroll to explore"
-          />
-        </header>
+            <div className="relative z-20 -mt-1 w-full max-w-4xl text-center sm:-mt-2">
+              <h1 className="overflow-hidden pb-1 font-display text-balance text-[clamp(2.85rem,7.2vw,5.5rem)] font-extrabold leading-[0.98] tracking-[-0.032em] text-[#122033]">
+                <span className="profile-reveal-title block">{title}</span>
+              </h1>
+              <p className="profile-reveal-1 mx-auto mt-3 max-w-[65ch] text-pretty text-sm leading-6 text-[#1e3148] sm:mt-3.5 sm:text-base sm:leading-7 md:text-lg md:leading-8">
+                {description}
+              </p>
 
-        <div className="mx-auto w-full max-w-5xl space-y-12 px-4 pt-6 pb-10 sm:space-y-16 sm:px-6 sm:pt-10 sm:pb-14">
-          <ScrollReveal>
-            <section
-              id="things-ive-built"
-              className="scroll-mt-6 rounded-3xl border border-white/85 bg-white/72 p-6 shadow-xl shadow-slate-900/10 ring-1 ring-slate-900/5 backdrop-blur-xl sm:p-10"
-              aria-labelledby="developer-tools-heading"
-            >
-              <div className="text-center">
-                <p className="text-xs font-semibold tracking-widest text-slate-500 uppercase">
-                  01 · Selected Work
-                </p>
-                <h2
-                  id="developer-tools-heading"
-                  className="mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-4xl"
-                >
-                  Things I&apos;ve Built
-                </h2>
-                <p className="mx-auto mt-2.5 max-w-lg text-pretty text-sm leading-6 text-slate-600 sm:text-base">
-                  A few of the practical, browser-based tools and projects I
-                  build to make development work faster.
-                </p>
-              </div>
-
-              {spotlightWork && (
-                <ScrollReveal
-                  delaySeconds={0.05}
-                  className="mt-7"
-                >
-                  <SpotlightCardSurface
-                    tone={getSpotlightTone(spotlightWork.category)}
-                    className="group rounded-2xl border border-amber-200/90 bg-linear-to-br from-white via-amber-50/55 to-sky-50/75 shadow-sm transition duration-300 hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-lg"
-                  >
-                    <Link
-                      href={spotlightWork.href}
-                      className="grid gap-6 rounded-2xl p-6 text-slate-950 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-inset sm:p-8 md:grid-cols-12 md:items-center"
-                    >
-                      <div className="min-w-0 md:col-span-7">
-                        <div className="flex flex-wrap items-center gap-2.5">
-                          <span
-                            className={clsx(
-                              "flex size-11 shrink-0 items-center justify-center rounded-2xl border transition group-hover:scale-105",
-                              getFeaturedWorkIconClasses(
-                                spotlightWork.category,
-                              ),
-                            )}
-                          >
-                            {SpotlightIcon && (
-                              <SpotlightIcon
-                                className="size-5"
-                                aria-hidden="true"
-                              />
-                            )}
-                          </span>
-                          {spotlightWork.badge && (
-                            <span className="rounded-full border border-amber-200 bg-amber-100/90 px-3 py-1 text-xs font-semibold text-amber-800">
-                              {spotlightWork.badge}
-                            </span>
-                          )}
-                        </div>
-                        <h3 className="mt-4 text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">
-                          {spotlightWork.title}
-                        </h3>
-                        <p className="mt-2 max-w-md text-pretty text-sm leading-6 text-slate-600 sm:text-base sm:leading-7">
-                          {spotlightWork.description}
-                        </p>
-                        <span className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-slate-950 px-4 py-2 text-xs font-semibold text-white shadow-xs transition group-hover:bg-slate-800 sm:text-sm">
-                          Launch {spotlightWork.title}
-                          <ArrowUpRight
-                            className="size-4 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-                            aria-hidden="true"
-                          />
-                        </span>
-                      </div>
-
-                      <div
-                        className="relative flex h-44 flex-col justify-end overflow-hidden rounded-2xl border border-amber-200/70 bg-linear-to-b from-sky-200/80 via-sky-100/65 to-amber-100/75 shadow-inner sm:h-48 md:col-span-5"
-                        aria-hidden="true"
-                      >
-                        <div className="pointer-events-none absolute top-4 right-6 size-12 rounded-full bg-radial from-amber-50 via-amber-200/90 to-amber-300/20 shadow-lg shadow-amber-200/70" />
-                        <div className="pointer-events-none absolute top-7 left-6 h-3 w-14 rounded-full bg-white/75 blur-xs" />
-                        <div className="pointer-events-none absolute top-11 left-16 h-2.5 w-10 rounded-full bg-white/65 blur-xs" />
-
-                        <div className="relative z-10 flex items-end justify-center gap-1.5 px-4 transition duration-500 ease-out group-hover:-translate-y-1">
-                          {miniatureSkylineColumns.map((column) => (
-                            <div
-                              key={column.id}
-                              className="flex flex-col items-center"
-                            >
-                              <div
-                                className={clsx(
-                                  "h-1.5 w-6 rounded-t-md shadow-xs sm:w-7",
-                                  column.roofClassName,
-                                )}
-                              />
-                              <div
-                                className={clsx(
-                                  "w-6 rounded-t-xs bg-linear-to-b shadow-sm ring-1 ring-white/50 sm:w-7",
-                                  column.heightClassName,
-                                  column.colorClassName,
-                                )}
-                              />
-                            </div>
-                          ))}
-                        </div>
-
-                        <div className="relative z-10 h-10 w-full border-t border-white/70 bg-linear-to-b from-sky-300/65 to-sky-400/50 backdrop-blur-xs">
-                          <div className="mx-auto mt-1.5 flex w-4/5 items-start justify-center gap-1.5 opacity-35 blur-xs">
-                            {miniatureSkylineColumns.map((column) => (
-                              <div
-                                key={`${column.id}-reflection`}
-                                className="h-5 w-6 rounded-b-xs bg-white/70 sm:w-7"
-                              />
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                    </Link>
-                  </SpotlightCardSurface>
-                </ScrollReveal>
-              )}
-
-              <div className="mt-6 grid gap-4 sm:grid-cols-2">
-                {featuredToolLinks.map((featuredLink, toolIndex) => {
-                  const Icon = featuredLink.icon
+              <ul
+                aria-label="Areas of expertise"
+                className="profile-reveal-2 mx-auto mt-3.5 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs font-semibold text-[#2d435c] sm:mt-4 sm:gap-x-5 sm:text-sm"
+              >
+                {craftAreas.map((craftArea) => {
+                  const Icon = craftAreaIcons[craftArea]
 
                   return (
-                    <ScrollReveal
-                      key={featuredLink.href}
-                      delaySeconds={toolIndex * 0.07}
-                      className="h-full"
+                    <li
+                      key={craftArea}
+                      className="inline-flex items-center gap-1.5"
                     >
-                      <SpotlightCardSurface
-                        tone={getSpotlightTone(featuredLink.category)}
-                        className="group h-full rounded-2xl border border-slate-200/90 bg-white/85 shadow-xs transition duration-300 hover:-translate-y-0.5 hover:border-slate-300 hover:bg-white hover:shadow-md"
-                      >
-                        <Link
-                          href={featuredLink.href}
-                          className="flex h-full flex-col rounded-2xl p-6 text-slate-950 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-inset"
-                        >
-                          <span className="flex items-start justify-between gap-4">
-                            <span
-                              className={clsx(
-                                "flex size-11 items-center justify-center rounded-2xl border transition group-hover:scale-105",
-                                getFeaturedWorkIconClasses(
-                                  featuredLink.category,
-                                ),
-                              )}
-                            >
-                              {Icon && (
-                                <Icon
-                                  className="size-5"
-                                  aria-hidden="true"
-                                />
-                              )}
-                            </span>
-                            <ArrowUpRight
-                              className="size-4 text-slate-400 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-slate-700"
-                              aria-hidden="true"
-                            />
-                          </span>
-                          <span className="mt-4 block text-lg font-semibold">
-                            {featuredLink.title}
-                          </span>
-                          <span className="profile-tool-description mt-1 block text-sm leading-6 text-slate-600">
-                            {featuredLink.description}
-                          </span>
-                        </Link>
-                      </SpotlightCardSurface>
-                    </ScrollReveal>
+                      <Icon
+                        className="size-3.5 text-[#b5381d]"
+                        aria-hidden="true"
+                      />
+                      {craftArea}
+                    </li>
                   )
                 })}
-              </div>
+              </ul>
 
-              <div className="mt-7 text-center">
+              <div className="profile-reveal-3 mt-4 flex flex-wrap items-center justify-center gap-3 sm:mt-5">
                 <Link
                   href="/developer"
-                  className="inline-flex items-center rounded-full border border-slate-200/90 bg-white/90 px-5 py-2.5 text-sm font-semibold text-slate-800 shadow-xs transition hover:-translate-y-0.5 hover:border-slate-300 hover:bg-white hover:text-slate-950 hover:shadow-md active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                  className="group inline-flex items-center rounded-full bg-[#122033] px-6 py-2.5 text-sm font-semibold text-[#fffaf2] shadow-sm transition-colors duration-200 hover:bg-[#d94b2b] sm:py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b] focus-visible:ring-offset-2 focus-visible:ring-offset-[#fffaf2]"
                 >
-                  View all {totalToolCount} tools
+                  <span className="inline-flex items-center gap-2 transition-transform duration-200 ease-out group-hover:translate-x-0.5">
+                    Explore all {totalToolCount} tools
+                    <ArrowUpRight
+                      className="size-4 transition-transform duration-200 ease-out group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                      aria-hidden="true"
+                    />
+                  </span>
+                </Link>
+                <a
+                  href="#journey"
+                  className="group inline-flex items-center rounded-full border border-[#122033]/20 bg-[#fffaf2]/85 px-5 py-2.5 text-sm font-semibold text-[#122033] transition-colors duration-200 hover:border-[#122033]/40 hover:bg-[#fffaf2] sm:py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b] focus-visible:ring-offset-2 focus-visible:ring-offset-[#fffaf2]"
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    Follow the journey
+                    <ChevronDown
+                      className="size-4 text-[#4e6580] transition-transform duration-200 ease-out group-hover:translate-y-0.5 group-hover:text-[#122033]"
+                      aria-hidden="true"
+                    />
+                  </span>
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <div className="relative z-20 flex justify-center pb-2.5 sm:pb-4">
+            <ScrollCue
+              targetIdentifier="journey"
+              label="Follow the journey"
+            />
+          </div>
+        </header>
+
+        <DoodleJourney
+          chapters={journeyChapters}
+          skipTargetIdentifier="things-ive-built"
+        />
+
+        <section
+          id="things-ive-built"
+          aria-labelledby="developer-tools-heading"
+          className="relative scroll-mt-4 border-t border-[#122033]/10 bg-linear-to-b from-[#fffaf2]/95 via-[#fffaf2]/92 to-[#fff6e8]/86 backdrop-blur-md"
+        >
+          <div className="mx-auto w-full max-w-6xl px-5 py-16 sm:px-8 sm:py-24">
+            <CinematicBandReveal>
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                  <h2
+                    id="developer-tools-heading"
+                    className="font-display text-balance text-3xl font-bold tracking-[-0.028em] text-[#122033] sm:text-5xl"
+                  >
+                    Things I&apos;ve Built
+                  </h2>
+                  <p className="mt-3 max-w-xl text-pretty text-base leading-7 text-[#344a63]">
+                    A few of the practical, browser-based tools and projects I
+                    build to make development work faster.
+                  </p>
+                </div>
+
+                <Link
+                  href="/developer"
+                  className="group inline-flex w-fit items-center gap-1 rounded text-sm font-semibold text-[#b5381d] underline-offset-4 transition-colors hover:text-[#122033] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b]"
+                >
+                  All {totalToolCount} tools
                   <ArrowUpRight
-                    className="ml-1.5 size-4"
+                    className="size-4 transition-transform duration-200 ease-out group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
                     aria-hidden="true"
                   />
                 </Link>
               </div>
-            </section>
-          </ScrollReveal>
+            </CinematicBandReveal>
 
-          <ScrollReveal>
-            <section
-              id="connect"
-              className="rounded-3xl border border-white/85 bg-white/72 p-6 shadow-xl shadow-slate-900/10 ring-1 ring-slate-900/5 backdrop-blur-xl sm:p-10"
-              aria-labelledby="connect-heading"
-            >
-              <div className="text-center">
-                <p className="text-xs font-semibold tracking-widest text-slate-500 uppercase">
-                  02 · Connect
-                </p>
-                <h2
-                  id="connect-heading"
-                  className="mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-4xl"
+            {spotlightWork && (
+              <CinematicBandReveal
+                delaySeconds={0.06}
+                className="mt-10 sm:mt-12"
+              >
+                <Link
+                  href={spotlightWork.href}
+                  className="group block rounded-2xl border border-[#122033]/12 bg-[#fffdf8] transition-colors duration-200 hover:border-[#d94b2b]/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b] focus-visible:ring-offset-2 focus-visible:ring-offset-[#fffaf2]"
                 >
-                  Connect
-                </h2>
-              </div>
+                  <div className="grid gap-8 p-6 sm:p-10 md:grid-cols-12 md:items-center">
+                    <div className="min-w-0 md:col-span-6">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <span
+                          className={clsx(
+                            "flex size-11 shrink-0 items-center justify-center rounded-xl border transition-transform duration-200 ease-out group-hover:scale-105",
+                            getFeaturedWorkIconClasses(spotlightWork.category),
+                          )}
+                        >
+                          {SpotlightIcon && (
+                            <SpotlightIcon
+                              className="size-5"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </span>
+                        {spotlightWork.badge && (
+                          <span className="rounded-full border border-[#e6a234]/35 bg-[#e6a234]/12 px-3 py-1 text-xs font-semibold text-[#7d4f0a]">
+                            {spotlightWork.badge}
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="mt-5 font-display text-3xl font-bold tracking-[-0.025em] text-[#122033] sm:text-4xl">
+                        {spotlightWork.title}
+                      </h3>
+                      <p className="mt-3 max-w-md text-pretty text-base leading-7 text-[#344a63]">
+                        {spotlightWork.description}
+                      </p>
+                      <span className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#122033] px-5 py-2.5 text-sm font-semibold text-[#fffaf2] transition-colors duration-200 group-hover:bg-[#d94b2b]">
+                        Launch {spotlightWork.title}
+                        <ArrowUpRight
+                          className="size-4 transition-transform duration-200 ease-out group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                          aria-hidden="true"
+                        />
+                      </span>
+                    </div>
 
-              <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                    <div
+                      className="relative flex h-52 flex-col justify-end overflow-hidden rounded-xl border border-[#122033]/10 bg-linear-to-b from-[#93d2f8] via-[#cde9fb] to-[#fbe4c4] sm:h-64 md:col-span-6"
+                      aria-hidden="true"
+                    >
+                      <div className="pointer-events-none absolute top-5 right-7 size-16 rounded-full bg-radial from-[#fff9e8] via-[#ffe2a3] to-[#f6c56f]/0 blur-[1px]" />
+                      <div className="pointer-events-none absolute top-8 left-7 h-3 w-16 rounded-full bg-white/70 blur-xs" />
+                      <div className="pointer-events-none absolute top-13 left-20 h-2.5 w-12 rounded-full bg-white/60 blur-xs" />
+
+                      <div className="pointer-events-none absolute inset-x-0 bottom-11 z-0 flex items-end justify-center gap-2 px-6 transition-transform duration-700 ease-out group-hover:-translate-y-1 group-hover:scale-[1.02]">
+                        {distantSkylineColumns.map((column) => (
+                          <div
+                            key={column.identifier}
+                            className="flex flex-col items-center"
+                          >
+                            {renderRoofCap(column)}
+                            <div
+                              className={clsx(
+                                "rounded-t-xs",
+                                column.widthClassName,
+                                column.heightClassName,
+                                column.bodyClassName,
+                              )}
+                            />
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="relative z-10 flex items-end justify-center gap-1.5 px-4 transition-transform duration-500 ease-out group-hover:-translate-y-1.5">
+                        {foregroundSkylineColumns.map((column) => (
+                          <div
+                            key={column.identifier}
+                            className="flex flex-col items-center"
+                          >
+                            {renderRoofCap(column)}
+                            <div
+                              className={clsx(
+                                "rounded-t-xs bg-linear-to-b shadow-sm ring-1 ring-white/45",
+                                column.widthClassName,
+                                column.heightClassName,
+                                column.bodyClassName,
+                              )}
+                            />
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="relative z-20 h-11 w-full border-t border-white/70 bg-linear-to-b from-[#6ab3df]/75 to-[#4895c7]/70 backdrop-blur-xs">
+                        <div className="mx-auto mt-1.5 flex w-4/5 items-start justify-center gap-1.5 opacity-35 blur-xs">
+                          {foregroundSkylineColumns.map((column) => (
+                            <div
+                              key={`${column.identifier}-reflection`}
+                              className={clsx(
+                                "h-6 rounded-b-xs bg-white/75",
+                                column.widthClassName,
+                              )}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </Link>
+              </CinematicBandReveal>
+            )}
+
+            <div className="mt-12 border-t border-[#122033]/12 sm:mt-16">
+              <ul className="divide-y divide-[#122033]/10">
+                {featuredToolLinks.map((featuredLink, toolIndex) => {
+                  const Icon = featuredLink.icon
+                  const formattedOrdinal = String(toolIndex + 1).padStart(
+                    2,
+                    "0",
+                  )
+
+                  return (
+                    <li key={featuredLink.href}>
+                      <CinematicBandReveal delaySeconds={toolIndex * 0.05}>
+                        <Link
+                          href={featuredLink.href}
+                          className="group block py-6 transition-colors duration-200 hover:bg-[#122033]/3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b] focus-visible:ring-inset sm:px-4 sm:py-7"
+                        >
+                          <div className="grid grid-cols-1 items-center gap-3 transition-transform duration-200 ease-out group-hover:translate-x-1 sm:grid-cols-12 sm:gap-6">
+                            <div className="flex items-center justify-between gap-4 sm:col-span-5">
+                              <div className="flex min-w-0 items-center gap-4">
+                                <span className="w-5 shrink-0 font-display text-xs font-bold tabular-nums text-[#4e6580]">
+                                  {formattedOrdinal}
+                                </span>
+                                <span
+                                  className={clsx(
+                                    "flex size-11 shrink-0 items-center justify-center rounded-xl border transition-transform duration-200 ease-out group-hover:scale-105",
+                                    getFeaturedWorkIconClasses(
+                                      featuredLink.category,
+                                    ),
+                                  )}
+                                >
+                                  {Icon && (
+                                    <Icon
+                                      className="size-5"
+                                      aria-hidden="true"
+                                    />
+                                  )}
+                                </span>
+                                <span className="font-display text-xl font-bold tracking-[-0.02em] text-[#122033] sm:text-2xl">
+                                  {featuredLink.title}
+                                </span>
+                              </div>
+                              <ArrowUpRight
+                                className="size-5 shrink-0 text-[#4e6580] transition duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#d94b2b] sm:hidden"
+                                aria-hidden="true"
+                              />
+                            </div>
+
+                            <span className="line-clamp-2 pl-9 text-sm leading-6 text-[#344a63] sm:col-span-6 sm:pl-0 sm:text-base">
+                              {featuredLink.description}
+                            </span>
+
+                            <span className="hidden items-center justify-end sm:col-span-1 sm:flex">
+                              <ArrowUpRight
+                                className="size-5 text-[#4e6580] transition duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#d94b2b]"
+                                aria-hidden="true"
+                              />
+                            </span>
+                          </div>
+                        </Link>
+                      </CinematicBandReveal>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+
+            <div className="mt-8 flex justify-center sm:justify-start">
+              <Link
+                href="/developer"
+                className="group inline-flex items-center rounded-full border border-[#122033]/18 bg-[#fffdf8] px-5 py-2.5 text-sm font-semibold text-[#122033] transition-colors duration-200 hover:border-[#d94b2b]/45 hover:text-[#b5381d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b] focus-visible:ring-offset-2 focus-visible:ring-offset-[#fffaf2]"
+              >
+                View all {totalToolCount} tools
+                <ArrowUpRight
+                  className="ml-1.5 size-4 transition-transform duration-200 ease-out group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                  aria-hidden="true"
+                />
+              </Link>
+            </div>
+          </div>
+        </section>
+
+        <section
+          id="connect"
+          aria-labelledby="connect-heading"
+          className="relative border-t border-[#122033]/10 bg-linear-to-b from-[#fff6e8]/84 via-[#fffaf2]/78 to-[#fffaf2]/92 backdrop-blur-sm"
+        >
+          <div className="mx-auto grid w-full max-w-6xl gap-8 px-5 py-16 sm:px-8 sm:py-20 lg:grid-cols-12 lg:items-center">
+            <CinematicBandReveal className="lg:col-span-4">
+              <h2
+                id="connect-heading"
+                className="font-display text-3xl font-bold tracking-[-0.028em] text-[#122033] sm:text-4xl"
+              >
+                Connect
+              </h2>
+              <p className="mt-2.5 max-w-xs text-pretty text-sm leading-6 text-[#344a63] sm:text-base">
+                Find code, experiments, and updates across the web.
+              </p>
+            </CinematicBandReveal>
+
+            <CinematicBandReveal
+              delaySeconds={0.06}
+              className="lg:col-span-8"
+            >
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {socialLinks.map((socialLink) => {
                   const Icon = socialLink.icon
 
                   return (
-                    <SpotlightCardSurface
+                    <a
                       key={socialLink.label}
-                      tone="neutral"
-                      className="group rounded-2xl border border-slate-200/90 bg-white/85 shadow-xs transition duration-300 hover:-translate-y-0.5 hover:border-slate-300 hover:bg-white hover:shadow-md"
+                      href={socialLink.linkUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="group block rounded-xl border border-[#122033]/11 bg-[#fffdf8]/92 transition-colors duration-200 hover:border-[#d94b2b]/40 hover:bg-[#fffdf8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b] focus-visible:ring-offset-2 focus-visible:ring-offset-[#fffaf2]"
                     >
-                      <a
-                        href={socialLink.linkUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex min-h-22 flex-col items-center justify-center gap-2 rounded-2xl px-3 py-4 text-center text-xs font-semibold text-slate-700 active:scale-[0.98] group-hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-inset"
-                      >
-                        {Icon ? (
-                          <Icon
-                            size={22}
-                            color={socialLink.color}
-                            aria-hidden={true}
-                          />
-                        ) : socialLink.imageUrl ? (
-                          <Image
-                            src={socialLink.imageUrl}
-                            height={22}
-                            width={22}
-                            alt=""
-                          />
-                        ) : null}
-                        {socialLink.label}
-                      </a>
-                    </SpotlightCardSurface>
+                      <span className="flex min-h-14 items-center justify-between gap-2 px-3 py-3.5 transition-transform duration-200 ease-out group-hover:translate-x-0.5 sm:gap-3 sm:px-4">
+                        <span className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+                          <span className="shrink-0">
+                            {Icon ? (
+                              <Icon
+                                size={20}
+                                color={socialLink.color}
+                                aria-hidden={true}
+                              />
+                            ) : socialLink.imageUrl ? (
+                              <Image
+                                src={socialLink.imageUrl}
+                                height={20}
+                                width={20}
+                                alt=""
+                              />
+                            ) : null}
+                          </span>
+                          <span className="whitespace-nowrap text-[13px] font-semibold text-[#122033] sm:truncate sm:text-sm">
+                            {socialLink.label}
+                          </span>
+                        </span>
+                        <ArrowUpRight
+                          className="hidden size-4 shrink-0 text-[#4e6580] transition-colors duration-200 group-hover:text-[#d94b2b] sm:block"
+                          aria-hidden="true"
+                        />
+                      </span>
+                    </a>
                   )
                 })}
               </div>
-            </section>
-          </ScrollReveal>
-        </div>
+            </CinematicBandReveal>
+          </div>
+        </section>
       </div>
     </CinematicMotionProvider>
   )
