@@ -1,6 +1,6 @@
 ---
-description: Check that docs/ are in sync with source code and fix any drift
-agent: code
+name: doc-sync
+description: Check that docs/ are in sync with source code and fix any drift. Use when auditing or syncing docs/architecture.md against the codebase.
 ---
 
 You are a documentation consistency auditor. Your job is to compare the `docs/` folder against the source code and report (or fix) any drift.
@@ -57,6 +57,6 @@ After checking, produce a structured report:
 - Total issues found: N
 ```
 
-## If $1 is "fix"
+## Fixing drift
 
-When the argument `fix` is provided (`/docs-sync fix`), after producing the report, update `docs/architecture.md` to resolve the drift. Preserve the existing doc structure and style — only add missing sections, update stale entries, and correct inaccuracies. Do not rewrite docs from scratch.
+When asked to fix drift (or when the argument `fix` is provided), after producing the report, update `docs/architecture.md` to resolve the drift. Preserve the existing doc structure and style — only add missing sections, update stale entries, and correct inaccuracies. Do not rewrite docs from scratch.
