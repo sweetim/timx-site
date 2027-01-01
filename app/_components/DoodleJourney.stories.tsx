@@ -8,7 +8,7 @@ const sampleChapters: DoodleJourneyChapter[] = [
     periodLabel: "2008–2012",
     title: "Foundations & Robot Soccer",
     summary:
-      "Studying engineering, earning early awards, and building humanoid soccer robots with teammates.",
+      "Trained in engineering, won university awards, and built humanoid soccer robots alongside teammates.",
     highlights: ["Engineering", "Humanoid Robotics", "Awards"],
     imageUrl: "/journey/chapter-foundations.webp",
     imageAlt: "Miniature humanoid soccer robot and university trophy",
@@ -17,9 +17,9 @@ const sampleChapters: DoodleJourneyChapter[] = [
   {
     identifier: "embedded-mobility",
     periodLabel: "2012–2016",
-    title: "Embedded Systems & Early Mobility",
+    title: "Embedded Systems & Autonomy",
     summary:
-      "Building hardware, microcontrollers, and early autonomous shuttles and delivery prototypes.",
+      "Designed custom hardware and microcontroller systems for early autonomous shuttles and delivery prototypes.",
     highlights: ["Embedded", "Microcontrollers", "Autonomous Shuttles"],
     imageUrl: "/journey/chapter-embedded.webp",
     imageAlt:
@@ -29,10 +29,10 @@ const sampleChapters: DoodleJourneyChapter[] = [
   {
     identifier: "robotics-scale",
     periodLabel: "2017–2025",
-    title: "Public-Road Robotics & Team Scale",
+    title: "Delivery Robots & Scaling Teams",
     summary:
-      "Pioneering public-road delivery robots in Japan, cloud fleet operations, safety certifications, and scaling international engineering teams from zero.",
-    highlights: ["Public-Road Robots", "Fleet Operations", "Team Scaling"],
+      "Pioneered Japan’s first public-road delivery robots — from safety certification and cloud fleet operations to growing international engineering teams from zero.",
+    highlights: ["Delivery Robots", "Fleet Operations", "Team Building"],
     imageUrl: "/profile-image.webp",
     imageAlt: "Autonomous delivery robots and studio characters",
     imageFit: "contain",
@@ -40,9 +40,9 @@ const sampleChapters: DoodleJourneyChapter[] = [
   {
     identifier: "indie-experiments",
     periodLabel: "2024–Present",
-    title: "Indie Tools, AI & Experiments",
+    title: "Browser Tools & Side Experiments",
     summary:
-      "Shipping practical browser developer tools alongside AI, mobile, and blockchain experiments.",
+      "Building free, browser-based developer tools alongside hands-on experiments in AI, mobile, and blockchain.",
     highlights: ["Developer Tools", "AI", "Blockchain"],
     imageUrl: "/image-editor-og.jpg",
     imageAlt: "Browser-based Image Editor developer tool preview",
@@ -52,9 +52,9 @@ const sampleChapters: DoodleJourneyChapter[] = [
   {
     identifier: "enterprise-genai",
     periodLabel: "May 2025–Present",
-    title: "Enterprise GenAI & Global Scale",
+    title: "Enterprise GenAI at Global Scale",
     summary:
-      "Architecting enterprise LLM and MCP frameworks across global UNIQLO teams for measurable productivity gains and cost reductions.",
+      "Architecting LLM and MCP frameworks for UNIQLO teams worldwide, driving real productivity gains and lower operating costs.",
     highlights: ["Enterprise LLM", "MCP", "Global Teams"],
     imageUrl: "/journey/chapter-genai.webp",
     imageAlt: "Minimalist sunlit retail flagship linked to global AI network",

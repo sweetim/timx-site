@@ -222,7 +222,7 @@ Generated or dependency-managed directories such as `.next/`, `node_modules/`, `
 | File | Purpose |
 |---|---|
 | `app/layout.tsx` | Root layout (`Mali`, `Bricolage_Grotesque`, and `Cinzel` fonts, `viewportFit: "cover"` viewport config, global CSS, Google Analytics) |
-| `app/page.tsx` | Home page - maker profile landing page wrapped in `.profile-stage` with `CinematicBackdrop`, `<main>`, integrated warm-ivory credits `<footer>`, homepage metadata, Person JSON-LD, ItemList JSON-LD, Gitropolis spotlight, and selected developer-tool links |
+| `app/page.tsx` | Home page - personal profile landing page wrapped in `.profile-stage` with `CinematicBackdrop`, `<main>`, integrated warm-ivory credits `<footer>`, homepage metadata, Person JSON-LD, ItemList JSON-LD, Gitropolis spotlight, and selected developer-tool links |
 | `app/not-found.tsx` | Custom 404 page with "go home" link |
 | `app/robots.ts` | robots.txt generation (allows all, references sitemap) |
 | `app/sitemap.ts` | XML sitemap listing all static pages, including developer tools |

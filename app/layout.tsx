@@ -34,15 +34,15 @@ export const metadata: Metadata = {
     template: "%s | timx",
   },
   description:
-    "Free browser-based developer tools: JSON viewer, background remover, image cropper, and LLM pricing comparison. By Tim, a developer in Tokyo.",
+    "Free browser-based developer tools — JSON viewer, image editor, SQLite explorer, OpenAPI viewer, and more — built by Tim in Tokyo.",
   alternates: { canonical: "https://timx.co" },
   openGraph: {
     type: "website",
     url: "https://timx.co",
     siteName: "timx",
-    title: "Tim — Tokyo",
+    title: "Tim — Robotics & AI Engineer in Tokyo",
     description:
-      "Tim — a developer based in Tokyo building tools for the robotics, AI and blockchain.",
+      "Tokyo-based robotics and AI engineer. Pioneered Japan's first public-road delivery robots, now architecting global enterprise GenAI platforms and building free browser tools for developers.",
     images: [opengraph.src],
   },
   twitter: { card: "summary_large_image" },
