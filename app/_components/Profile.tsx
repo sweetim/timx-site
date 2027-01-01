@@ -113,14 +113,19 @@ const Profile: FC<ProfileProps> = ({
       <div className="w-full text-[#122033]">
         <header className="relative flex min-h-dvh w-full flex-col justify-between overflow-x-clip">
           <div className="relative z-20 mx-auto flex w-full max-w-6xl items-center justify-between px-5 pt-4 sm:px-8 sm:pt-6">
-            <span className="inline-flex items-baseline gap-2.5">
-              <span className="font-display text-lg font-extrabold tracking-tight text-[#122033]">
-                timx
-              </span>
-              <span className="text-xs font-semibold text-[#1f334b]">
-                Tokyo
-              </span>
-            </span>
+            <Link
+              href="/"
+              aria-label="timx home"
+              className="inline-flex shrink-0 items-center rounded transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b]"
+            >
+              <Image
+                src="/timx-logo.png"
+                alt="timx"
+                width={40}
+                height={40}
+                className="size-9 sm:size-10"
+              />
+            </Link>
 
             <nav
               aria-label="Primary navigation"
