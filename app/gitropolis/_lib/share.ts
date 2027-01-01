@@ -82,14 +82,6 @@ export function parseTimeOfDayPreset(
     .otherwise(() => fallback)
 }
 
-export function formatTimeOfDayLabel(timeOfDay: TimeOfDayPreset): string {
-  return match(timeOfDay)
-    .with("morning", () => "Morning")
-    .with("golden-hour", () => "Golden Hour")
-    .with("twilight", () => "Twilight")
-    .exhaustive()
-}
-
 export function parseCombineMode(
   rawMode: string | string[] | null | undefined,
   fallback: AllYearsCombineMode = "archipelago",
@@ -149,27 +141,4 @@ export function buildGitropolisShareUrl(
   const encodedUsername = encodeURIComponent(username)
   const basePath = `${normalizedOrigin}/gitropolis/${encodedUsername}`
   return queryString ? `${basePath}?${queryString}` : basePath
-}
-
-export function buildGitropolisOpenGraphImageUrl(parameters: {
-  username: string
-  year: YearSelection
-  combineMode?: AllYearsCombineMode
-  timeOfDay?: TimeOfDayPreset
-}): string {
-  const searchParameters = new URLSearchParams({
-    username: parameters.username,
-    year: String(parameters.year),
-  })
-  if (
-    parameters.year === "all"
-    && parameters.combineMode
-    && parameters.combineMode !== "archipelago"
-  ) {
-    searchParameters.set("mode", parameters.combineMode)
-  }
-  if (parameters.timeOfDay) {
-    searchParameters.set("time", parameters.timeOfDay)
-  }
-  return `/api/gitropolis/og?${searchParameters.toString()}`
 }

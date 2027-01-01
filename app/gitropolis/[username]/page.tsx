@@ -8,7 +8,6 @@ import { ContributionTown } from "../_components/contribution-town"
 import { createDemoYearContributions } from "../_lib/demo-contributions"
 import { getCachedPublicGithubContributions } from "../_lib/public-github"
 import {
-  buildGitropolisOpenGraphImageUrl,
   buildGitropolisShareUrl,
   formatCombineModeLabel,
   GITROPOLIS_SITE_ORIGIN,
@@ -38,11 +37,6 @@ export async function generateMetadata({
     resolvedSearchParameters.mode,
     "archipelago",
   )
-  const hasExplicitTime = Boolean(resolvedSearchParameters.time)
-  const timeOfDay = parseTimeOfDayPreset(
-    resolvedSearchParameters.time,
-    "morning",
-  )
 
   if (!isValidGithubUsername(username)) {
     return {
@@ -69,10 +63,7 @@ export async function generateMetadata({
   const totalContributions =
     result.status === "ok"
       ? resolvedSelection === "all"
-        ? loadedYears.reduce(
-            (sum, entry) => sum + entry.totalContributions,
-            0,
-          )
+        ? loadedYears.reduce((sum, entry) => sum + entry.totalContributions, 0)
         : (result.data.yearsByNumber[resolvedSelection]?.totalContributions
           ?? result.data.selectedYear.totalContributions)
       : null
@@ -115,12 +106,7 @@ export async function generateMetadata({
     year: resolvedSelection,
     combineMode,
   })
-  const openGraphImageUrl = buildGitropolisOpenGraphImageUrl({
-    username,
-    year: resolvedSelection,
-    combineMode,
-    ...(hasExplicitTime ? { timeOfDay } : {}),
-  })
+  const openGraphImageUrl = "/gitropolis-og.jpg"
 
   const imageAlt = match(resolvedSelection)
     .with(
