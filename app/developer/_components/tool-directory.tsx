@@ -1,11 +1,11 @@
 "use client"
 
-import { SiGithub } from "@icons-pack/react-simple-icons"
 import clsx from "clsx"
 import { ArrowLeft, ArrowUpRight, Globe, Search, X } from "lucide-react"
 import Link from "next/link"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { match } from "ts-pattern"
+import { SiGithub } from "@/app/_components/brand-icons"
 
 import { type ToolCategory, type ToolRuntime, tools } from "../_lib/tools"
 

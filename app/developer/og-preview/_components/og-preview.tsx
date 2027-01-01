@@ -1,5 +1,10 @@
 "use client"
 
+import clsx from "clsx"
+import { AlertCircle, Loader2, Search } from "lucide-react"
+import Image from "next/image"
+import { type FC, type ReactNode, useState } from "react"
+import { match } from "ts-pattern"
 import {
   SiDiscord,
   SiDiscordHex,
@@ -7,12 +12,7 @@ import {
   SiFacebookHex,
   SiWhatsapp,
   SiWhatsappHex,
-} from "@icons-pack/react-simple-icons"
-import clsx from "clsx"
-import { AlertCircle, Loader2, Search } from "lucide-react"
-import Image from "next/image"
-import { type FC, type ReactNode, useState } from "react"
-import { match } from "ts-pattern"
+} from "@/app/_components/brand-icons"
 import { fetchOgData, type OgData } from "../_lib/fetch-og"
 
 const BRAND = {

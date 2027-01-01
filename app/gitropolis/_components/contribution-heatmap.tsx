@@ -1,7 +1,8 @@
 "use client"
 
 import clsx from "clsx"
-import { format, parseISO } from "date-fns"
+import { format } from "date-fns/format"
+import { parseISO } from "date-fns/parseISO"
 import { useMemo } from "react"
 import type { ContributionWeek } from "./types"
 
