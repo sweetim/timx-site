@@ -171,39 +171,41 @@ export default function Home() {
           description,
         }))}
       />
-      <div className="relative isolate flex min-h-full flex-col">
+      <div className="profile-stage relative isolate flex min-h-full flex-col">
         <CinematicBackdrop />
         <main className="flex-1">
           <Profile {...profile} />
         </main>
-        <div className="px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6">
-          <footer className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/85 bg-white/75 px-6 py-3.5 text-xs font-medium text-slate-600 shadow-lg shadow-slate-900/5 ring-1 ring-slate-900/5 backdrop-blur-xl">
+        <footer className="border-t border-[#122033]/10 bg-[#fffaf2]/92 px-5 pt-6 pb-[max(1.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm sm:px-8">
+          <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-4 text-xs font-medium text-[#4e6580]">
             <nav
               aria-label="Footer links"
-              className="flex flex-wrap items-center gap-4"
+              className="flex flex-wrap items-center gap-6"
             >
               <Link
                 href="/developer"
-                className="rounded transition-colors hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                className="rounded underline-offset-4 transition-colors hover:text-[#b5381d] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b]"
               >
                 Developer Tools
               </Link>
               <Link
                 href="/privacy"
-                className="rounded transition-colors hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                className="rounded underline-offset-4 transition-colors hover:text-[#b5381d] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b]"
               >
                 Privacy
               </Link>
               <Link
                 href="/terms"
-                className="rounded transition-colors hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                className="rounded underline-offset-4 transition-colors hover:text-[#b5381d] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b]"
               >
                 Terms
               </Link>
             </nav>
-            <span>&copy; {new Date().getFullYear()} Tim</span>
-          </footer>
-        </div>
+            <span className="tabular-nums">
+              &copy; {new Date().getFullYear()} Tim
+            </span>
+          </div>
+        </footer>
       </div>
     </>
   )

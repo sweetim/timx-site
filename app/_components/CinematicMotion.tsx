@@ -1,30 +1,19 @@
 "use client"
 
-import clsx from "clsx"
 import { ChevronDown } from "lucide-react"
 import {
   MotionConfig,
   motion,
+  useMotionValue,
   useReducedMotion,
   useScroll,
+  useSpring,
   useTransform,
 } from "motion/react"
-import type { CSSProperties, PointerEvent, ReactNode } from "react"
-import { match } from "ts-pattern"
+import { type PointerEvent, type ReactNode, useRef } from "react"
 
-const CINEMATIC_EASE = [0.22, 1, 0.36, 1] as const
-
-export type SpotlightTone = "warm" | "sky" | "purple" | "emerald" | "neutral"
-
-function getSpotlightColor(tone: SpotlightTone): string {
-  return match(tone)
-    .with("warm", () => "rgba(253, 212, 138, 0.45)")
-    .with("sky", () => "rgba(186, 230, 253, 0.42)")
-    .with("purple", () => "rgba(221, 214, 254, 0.45)")
-    .with("emerald", () => "rgba(167, 243, 208, 0.42)")
-    .with("neutral", () => "rgba(255, 242, 214, 0.48)")
-    .exhaustive()
-}
+const CINEMATIC_EASE = [0.16, 1, 0.3, 1] as const
+const DIORAMA_SPRING = { stiffness: 120, damping: 20, mass: 0.6 } as const
 
 export type CinematicMotionProviderProps = {
   children: ReactNode
@@ -36,146 +25,121 @@ export function CinematicMotionProvider({
   return <MotionConfig reducedMotion="user">{children}</MotionConfig>
 }
 
-export type HeroEntranceProps = {
+export type HeroDioramaStageProps = {
   children: ReactNode
   className?: string
-  delaySeconds?: number
-  verticalOffset?: number
-  initialScale?: number
-  durationSeconds?: number
 }
 
-export function HeroEntrance({
+export function HeroDioramaStage({
   children,
   className,
-  delaySeconds = 0,
-  verticalOffset = 20,
-  initialScale = 1,
-  durationSeconds = 0.72,
-}: HeroEntranceProps) {
+}: HeroDioramaStageProps) {
+  const stageReference = useRef<HTMLDivElement>(null)
   const prefersReducedMotion = useReducedMotion()
+  const { scrollYProgress } = useScroll({
+    target: stageReference,
+    offset: ["start start", "end start"],
+  })
 
-  return (
-    <motion.div
-      className={className}
-      initial={
-        prefersReducedMotion
-          ? false
-          : { opacity: 0, y: verticalOffset, scale: initialScale }
-      }
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{
-        duration: durationSeconds,
-        delay: delaySeconds,
-        ease: CINEMATIC_EASE,
-      }}
-    >
-      {children}
-    </motion.div>
+  const dollyVerticalOffset = useTransform(scrollYProgress, [0, 1], [0, -56])
+  const dollyScale = useTransform(scrollYProgress, [0, 1], [1, 0.94])
+
+  const horizontalPointer = useMotionValue(0)
+  const verticalPointer = useMotionValue(0)
+  const smoothHorizontal = useSpring(horizontalPointer, DIORAMA_SPRING)
+  const smoothVertical = useSpring(verticalPointer, DIORAMA_SPRING)
+
+  const rotationAroundX = useTransform(smoothVertical, [-0.5, 0.5], [3, -3])
+  const rotationAroundY = useTransform(smoothHorizontal, [-0.5, 0.5], [-4, 4])
+  const translateHorizontal = useTransform(
+    smoothHorizontal,
+    [-0.5, 0.5],
+    [-10, 10],
   )
-}
-
-export type HeroFloatProps = {
-  children: ReactNode
-  className?: string
-}
-
-export function HeroFloat({ children, className }: HeroFloatProps) {
-  const prefersReducedMotion = useReducedMotion()
-
-  if (prefersReducedMotion) {
-    return <div className={className}>{children}</div>
-  }
-
-  return (
-    <motion.div
-      className={className}
-      animate={{ y: [0, -7, 0] }}
-      transition={{
-        duration: 6.4,
-        ease: "easeInOut",
-        repeat: Number.POSITIVE_INFINITY,
-      }}
-    >
-      {children}
-    </motion.div>
-  )
-}
-
-export type ScrollRevealProps = {
-  children: ReactNode
-  className?: string
-  delaySeconds?: number
-  verticalOffset?: number
-}
-
-export function ScrollReveal({
-  children,
-  className,
-  delaySeconds = 0,
-  verticalOffset = 24,
-}: ScrollRevealProps) {
-  const prefersReducedMotion = useReducedMotion()
-
-  return (
-    <motion.div
-      className={className}
-      initial={
-        prefersReducedMotion
-          ? false
-          : { opacity: 0, y: verticalOffset, scale: 0.985 }
-      }
-      whileInView={{ opacity: 1, y: 0, scale: 1 }}
-      viewport={{ once: true, amount: "some" }}
-      transition={{
-        duration: 0.68,
-        delay: delaySeconds,
-        ease: CINEMATIC_EASE,
-      }}
-    >
-      {children}
-    </motion.div>
-  )
-}
-
-export type SpotlightCardSurfaceProps = {
-  children: ReactNode
-  className?: string
-  tone?: SpotlightTone
-}
-
-export function SpotlightCardSurface({
-  children,
-  className,
-  tone = "neutral",
-}: SpotlightCardSurfaceProps) {
-  const surfaceStyle = {
-    "--spotlight-color": getSpotlightColor(tone),
-  } as CSSProperties
+  const translateVertical = useTransform(smoothVertical, [-0.5, 0.5], [-6, 6])
 
   const handlePointerMove = (pointerEvent: PointerEvent<HTMLDivElement>) => {
-    if (pointerEvent.pointerType !== "mouse") return
-    const bounds = pointerEvent.currentTarget.getBoundingClientRect()
-    const horizontalPosition = pointerEvent.clientX - bounds.left
-    const verticalPosition = pointerEvent.clientY - bounds.top
-    pointerEvent.currentTarget.style.setProperty(
-      "--spotlight-x",
-      `${horizontalPosition}px`,
-    )
-    pointerEvent.currentTarget.style.setProperty(
-      "--spotlight-y",
-      `${verticalPosition}px`,
-    )
+    if (prefersReducedMotion || pointerEvent.pointerType !== "mouse") return
+    const boundingRectangle = pointerEvent.currentTarget.getBoundingClientRect()
+    const horizontalRatio =
+      (pointerEvent.clientX - boundingRectangle.left) / boundingRectangle.width
+      - 0.5
+    const verticalRatio =
+      (pointerEvent.clientY - boundingRectangle.top) / boundingRectangle.height
+      - 0.5
+    horizontalPointer.set(horizontalRatio)
+    verticalPointer.set(verticalRatio)
+  }
+
+  const handlePointerLeave = () => {
+    horizontalPointer.set(0)
+    verticalPointer.set(0)
   }
 
   return (
     <div
-      className={clsx("cinematic-spotlight-card", className)}
-      style={surfaceStyle}
-      onPointerMove={handlePointerMove}
+      ref={stageReference}
+      className={className}
+      style={{ perspective: 1100 }}
+      onPointerMove={prefersReducedMotion ? undefined : handlePointerMove}
+      onPointerLeave={prefersReducedMotion ? undefined : handlePointerLeave}
+    >
+      <motion.div
+        style={
+          prefersReducedMotion
+            ? undefined
+            : { y: dollyVerticalOffset, scale: dollyScale }
+        }
+        className="w-full"
+      >
+        <motion.div
+          style={
+            prefersReducedMotion
+              ? undefined
+              : {
+                  rotateX: rotationAroundX,
+                  rotateY: rotationAroundY,
+                  x: translateHorizontal,
+                  y: translateVertical,
+                  transformStyle: "preserve-3d",
+                }
+          }
+          className="flex flex-col items-center"
+        >
+          {children}
+        </motion.div>
+      </motion.div>
+    </div>
+  )
+}
+
+export type CinematicBandRevealProps = {
+  children: ReactNode
+  className?: string
+  delaySeconds?: number
+}
+
+export function CinematicBandReveal({
+  children,
+  className,
+  delaySeconds = 0,
+}: CinematicBandRevealProps) {
+  const prefersReducedMotion = useReducedMotion()
+
+  return (
+    <motion.div
+      className={className}
+      initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: "some" }}
+      transition={{
+        duration: 0.56,
+        delay: delaySeconds,
+        ease: CINEMATIC_EASE,
+      }}
     >
       {children}
-    </div>
+    </motion.div>
   )
 }
 
@@ -186,41 +150,25 @@ export type ScrollCueProps = {
 
 export function ScrollCue({
   targetIdentifier,
-  label = "Scroll to explore",
+  label = "Selected work",
 }: ScrollCueProps) {
   const prefersReducedMotion = useReducedMotion()
   const { scrollY } = useScroll()
-  const cueOpacity = useTransform(scrollY, [0, 140], [1, 0])
+  const cueOpacity = useTransform(scrollY, [0, 120], [1, 0])
 
   return (
     <motion.div
       style={prefersReducedMotion ? undefined : { opacity: cueOpacity }}
-      className="pt-2"
     >
       <a
         href={`#${targetIdentifier}`}
-        className="inline-flex items-center gap-1.5 rounded-full border border-white/80 bg-white/70 px-3.5 py-1.5 text-xs font-semibold text-slate-700 shadow-xs ring-1 ring-slate-900/5 backdrop-blur-md transition hover:bg-white/90 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+        className="group inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold tracking-wide text-[#344a63] transition-colors hover:text-[#b5381d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b] focus-visible:ring-offset-2 focus-visible:ring-offset-[#fffaf2]"
       >
         <span>{label}</span>
-        {prefersReducedMotion ? (
-          <ChevronDown
-            className="size-3.5"
-            aria-hidden="true"
-          />
-        ) : (
-          <motion.span
-            animate={{ y: [0, 2.5, 0] }}
-            transition={{
-              duration: 1.8,
-              ease: "easeInOut",
-              repeat: Number.POSITIVE_INFINITY,
-            }}
-            className="inline-flex"
-            aria-hidden="true"
-          >
-            <ChevronDown className="size-3.5" />
-          </motion.span>
-        )}
+        <ChevronDown
+          className="size-3.5 transition-transform duration-200 ease-out group-hover:translate-y-0.5"
+          aria-hidden="true"
+        />
       </a>
     </motion.div>
   )

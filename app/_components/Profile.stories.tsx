@@ -87,7 +87,7 @@ const defaultArgs: Story["args"] = {
 export const Default: Story = {
   args: defaultArgs,
   render: (args) => (
-    <div className="relative isolate min-h-screen">
+    <div className="profile-stage relative isolate min-h-screen">
       <CinematicBackdrop position="absolute" />
       <Profile {...args} />
     </div>

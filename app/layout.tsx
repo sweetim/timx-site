@@ -1,6 +1,6 @@
 import { GoogleAnalytics } from "@next/third-parties/google"
 import type { Metadata, Viewport } from "next"
-import { Mali } from "next/font/google"
+import { Bricolage_Grotesque, Mali } from "next/font/google"
 import opengraph from "@/app/opengraph.jpg"
 import "./globals.css"
 
@@ -14,6 +14,12 @@ const mali = Mali({
   weight: ["400", "500", "600", "700"],
   subsets: ["latin"],
   variable: "--font-mali",
+})
+
+const bricolageGrotesque = Bricolage_Grotesque({
+  weight: ["500", "600", "700", "800"],
+  subsets: ["latin"],
+  variable: "--font-bricolage",
 })
 
 export const metadata: Metadata = {
@@ -45,7 +51,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${mali.className} ${mali.variable} h-full antialiased`}
+      className={`${mali.className} ${mali.variable} ${bricolageGrotesque.variable} h-full antialiased`}
     >
       <body className="h-full">
         {process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID && (
