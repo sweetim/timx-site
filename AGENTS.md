@@ -79,6 +79,12 @@ The rule: every implementation change must include a corresponding doc change. D
 - New UI components should ship with stories.
 - Existing components with changed behavior or states should have their stories updated to match.
 
+## 7. Pull Request Asset Branches
+
+**Prevent Vercel preview deployments on orphan `pr-assets/*` branches.**
+
+- When creating or updating an orphan `pr-assets/*` branch for pull request screenshots or GIFs, include a root `vercel.json` containing `{"git":{"deploymentEnabled":false}}` in the branch commit so Vercel skips creating a deployment altogether (Vercel reads `vercel.json` from the pushed branch, not `main`).
+
 # Coding Rules
 
 - Use `type` instead of `interface` when defining TypeScript types to ensure
