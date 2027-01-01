@@ -208,6 +208,7 @@ All tool routes are static (no dynamic segments). The LLM Pricing tool fetches O
 | `eslint.config.mjs` | ESLint flat config with generated output ignores |
 | `biome.json` | Biome linter/formatter config |
 | `package.json` | Dependencies, Bun package-manager metadata, and scripts |
+| `vercel.json` | Vercel project configuration disabling automatic Git deployments for `pr-assets/**` branches |
 | `.storybook/main.ts` | Storybook file discovery and framework configuration |
 | `.storybook/preview.ts` | Storybook global preview configuration |
 | `.agents/skills/doc-sync/SKILL.md` | Agent skill for auditing and syncing architecture docs against source code |
