@@ -22,6 +22,7 @@ import {
   HeroDioramaStage,
   ScrollCue,
 } from "./CinematicMotion"
+import DoodleJourney, { type DoodleJourneyChapter } from "./DoodleJourney"
 
 export type ProfileSocialLink = {
   icon?: ComponentType<{
@@ -61,6 +62,7 @@ export type ProfileProps = {
   socialLinks: ProfileSocialLink[]
   craftAreas: ProfileCraftArea[]
   featuredToolLinks: ProfileFeaturedLink[]
+  journeyChapters: DoodleJourneyChapter[]
   spotlightWork?: ProfileFeaturedLink
   totalToolCount: number
 }
@@ -241,6 +243,7 @@ const Profile: FC<ProfileProps> = ({
   socialLinks,
   craftAreas,
   featuredToolLinks,
+  journeyChapters,
   spotlightWork,
   totalToolCount,
 }) => {
@@ -264,6 +267,12 @@ const Profile: FC<ProfileProps> = ({
               aria-label="Primary navigation"
               className="flex items-center gap-5 text-xs font-semibold text-[#122033] sm:gap-7 sm:text-sm"
             >
+              <a
+                href="#journey"
+                className="rounded underline-offset-4 transition-colors hover:text-[#b5381d] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b]"
+              >
+                Journey
+              </a>
               <a
                 href="#things-ive-built"
                 className="rounded underline-offset-4 transition-colors hover:text-[#b5381d] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b]"
@@ -352,11 +361,11 @@ const Profile: FC<ProfileProps> = ({
                   </span>
                 </Link>
                 <a
-                  href="#things-ive-built"
+                  href="#journey"
                   className="group inline-flex items-center rounded-full border border-[#122033]/20 bg-[#fffaf2]/85 px-5 py-2.5 text-sm font-semibold text-[#122033] transition-colors duration-200 hover:border-[#122033]/40 hover:bg-[#fffaf2] sm:py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b] focus-visible:ring-offset-2 focus-visible:ring-offset-[#fffaf2]"
                 >
                   <span className="inline-flex items-center gap-1.5">
-                    View showcase
+                    Follow the journey
                     <ChevronDown
                       className="size-4 text-[#4e6580] transition-transform duration-200 ease-out group-hover:translate-y-0.5 group-hover:text-[#122033]"
                       aria-hidden="true"
@@ -369,11 +378,16 @@ const Profile: FC<ProfileProps> = ({
 
           <div className="relative z-20 flex justify-center pb-2.5 sm:pb-4">
             <ScrollCue
-              targetIdentifier="things-ive-built"
-              label="Selected work"
+              targetIdentifier="journey"
+              label="Follow the journey"
             />
           </div>
         </header>
+
+        <DoodleJourney
+          chapters={journeyChapters}
+          skipTargetIdentifier="things-ive-built"
+        />
 
         <section
           id="things-ive-built"
