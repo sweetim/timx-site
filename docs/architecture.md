@@ -52,10 +52,14 @@ All tool routes are static (no dynamic segments). The LLM Pricing tool fetches O
 
 ### Home page (`/`)
 
-1. `app/page.tsx` renders a fixed backdrop layer (`maker-profile-background`), a `<main>` landmark wrapping the centered maker `Profile` component, and a compact frosted `<footer>` with links to `/developer`, `/privacy`, `/terms`, and copyright.
-2. The `Profile` component groups content into frosted glass surfaces over the doodle backdrop: a hero card (responsive portrait, scramble headline, bio, non-clickable inline craft-area pills, and primary CTA to `/developer`), a `Connect` grid of interactive social links, and a `Things I've Built` showcase with a spotlight card for Gitropolis (`/gitropolis`), category-tinted featured tool cards derived from the tool registry, and a dynamic `View all <N> tools` CTA.
-3. The page exports homepage-specific metadata, Open Graph metadata, Twitter metadata, Person JSON-LD, and ItemList JSON-LD covering both the spotlight project and highlighted tools.
-4. `ScrambleText` animates the hero heading while preserving spaces, stabilizing character widths in proportional font, starting at full opacity on SSR, and skipping animation when `prefers-reduced-motion: reduce` is active.
+1. `app/page.tsx` renders `CinematicBackdrop`, a `<main>` landmark wrapping the `Profile` Server Component, and a matching `max-w-5xl` frosted credits `<footer>` with links to `/developer`, `/privacy`, `/terms`, and copyright.
+2. `CinematicBackdrop` (`"use client"`) wraps the fixed doodle artwork (`maker-profile-background`) in a scroll-parallax layer driven by `motion/react` (`useScroll` + `useTransform`) and layers a golden-hour sunlight bloom, edge vignette, subtle film grain, and ambient sunlit motes while honoring `prefers-reduced-motion`.
+3. `Profile` stays a Server Component and wraps its 3-act layout in `CinematicMotionProvider` (`MotionConfig reducedMotion="user"`):
+   - **Act I — Opening Stage (`min-h-dvh`)**: an opening-credit eyebrow pill, an unboxed floating portrait diorama with a warm radial halo and contact shadow (`HeroEntrance` + `HeroFloat`), a lower-third frosted glass title plaque (`ScrambleText` headline, bio, non-clickable inline craft-area pills, primary CTA to `/developer`, and secondary `View showcase` anchor), and a `ScrollCue` that fades away on scroll.
+   - **Act II — `Things I've Built` (`max-w-5xl`)**: scroll-revealed (`ScrollReveal` with `amount: "some"`) chapter shell featuring a wide Gitropolis feature-presentation spotlight card (with a stylized pastel isometric skyline silhouette), staggered category-tinted featured tool cards derived from the tool registry, pointer-tracked specular sheen via `SpotlightCardSurface` (desktop mouse hover only, CSS custom properties without React re-renders), and a dynamic `View all <N> tools` CTA.
+   - **Act III — `Connect` (`max-w-5xl`)**: scroll-revealed 6-column responsive dock of interactive pointer-lit social links.
+4. The page exports homepage-specific metadata, Open Graph metadata, Twitter metadata, Person JSON-LD, and ItemList JSON-LD covering both the spotlight project and highlighted tools.
+5. `ScrambleText` animates the hero heading while preserving spaces, stabilizing character widths in proportional font, starting at full opacity on SSR, and skipping animation when `prefers-reduced-motion: reduce` is active.
 
 ### Developer tools (`/developer/*`)
 
@@ -215,14 +219,16 @@ Generated or dependency-managed directories such as `.next/`, `node_modules/`, `
 | File | Purpose |
 |---|---|
 | `app/layout.tsx` | Root layout (Mali font, `viewportFit: "cover"` viewport config, global CSS, Google Analytics) |
-| `app/page.tsx` | Home page - maker profile landing page with fixed doodle backdrop, `<main>` and frosted `<footer>`, homepage metadata, Person JSON-LD, ItemList JSON-LD, Gitropolis spotlight, and selected developer-tool links |
+| `app/page.tsx` | Home page - maker profile landing page with `CinematicBackdrop`, `<main>` and `max-w-5xl` frosted credits `<footer>`, homepage metadata, Person JSON-LD, ItemList JSON-LD, Gitropolis spotlight, and selected developer-tool links |
 | `app/not-found.tsx` | Custom 404 page with "go home" link |
 | `app/robots.ts` | robots.txt generation (allows all, references sitemap) |
 | `app/sitemap.ts` | XML sitemap listing all static pages, including developer tools |
-| `app/globals.css` | Tailwind import, theme tokens, scrollbar styles, maker profile background image styling (paired with a fixed backdrop element), profile tool-card line clamp, and global button bounce (hover scale scoped to `@media (hover: hover)`) |
+| `app/globals.css` | Tailwind import, theme tokens, scrollbar styles, maker profile background image styling, cinematic sunlight bloom/vignette/grain/mote/spotlight utility styles with reduced-motion guards, profile tool-card line clamp, and global button bounce (hover scale scoped to `@media (hover: hover)`) |
 | `app/privacy/page.tsx` | Privacy policy page |
 | `app/terms/page.tsx` | Terms of service page |
-| `app/_components/Profile.tsx` | Centered maker profile landing component with frosted hero card, inline craft-area pills, primary CTA, interactive social connect grid, Gitropolis spotlight card, and category-tinted featured tool cards |
+| `app/_components/CinematicBackdrop.tsx` | Client backdrop component with scroll-parallax doodle world, golden-hour light bloom, vignette, subtle film grain, and ambient sunlit motes respecting `prefers-reduced-motion` |
+| `app/_components/CinematicMotion.tsx` | Client motion primitives (`CinematicMotionProvider`, `HeroEntrance`, `HeroFloat`, `ScrollReveal`, `SpotlightCardSurface`, `ScrollCue`) powered by `motion/react` and `ts-pattern` |
+| `app/_components/Profile.tsx` | Server Component rendering the 3-act maker profile landing experience: full-viewport opening diorama stage, `Things I've Built` showcase with Gitropolis skyline spotlight and category-tinted tool cards, and `Connect` social dock |
 | `app/_components/ScrambleText.tsx` | Client component that scrambles text characters from center outward using motion, preserving spaces/widths and respecting `prefers-reduced-motion` |
 | `app/_components/json-ld.tsx` | JSON-LD structured data components (Person, ItemList, WebApplication, BreadcrumbList) |
 | `app/developer/layout.tsx` | Developer section layout with NavBar, `h-dvh` overflow containment, and scrollable `<main>` landmark |
