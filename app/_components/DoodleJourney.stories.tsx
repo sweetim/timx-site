@@ -72,6 +72,14 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
+export const EntryStage: Story = {
+  args: {
+    chapters: sampleChapters,
+    initialProgress: 0,
+    disableScrollPinning: true,
+  },
+}
+
 export const Default: Story = {
   args: {
     chapters: sampleChapters,

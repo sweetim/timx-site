@@ -24,6 +24,8 @@ import {
 import { match } from "ts-pattern"
 import {
   clampValue,
+  computeStageCameraMetrics,
+  computeSvgViewBox,
   DESKTOP_GEOMETRY,
   type DoodleJourneyActionLink,
   type DoodleJourneyChapter,
@@ -38,10 +40,14 @@ import {
   getMobilePanRatioForJourneyProgress,
   getRoadProgressForJourneyProgress,
   getTargetProgressForChapter,
+  getTrailOverlayOpacityForProgress,
   getTwilightIntensityForProgress,
   type LightingState,
   MOBILE_GEOMETRY,
+  projectArtworkPointToStage,
+  projectStagePointToArtworkNormalized,
   SHORT_PERIOD_LABELS,
+  type StageCameraMetrics,
   type ViewportGeometry,
 } from "./journeyGeometry"
 import StarlightJourneyCanvas, {
@@ -61,6 +67,11 @@ export type DoodleJourneyProps = {
   initialActiveChapterIndex?: number
   initialProgress?: number
   disableScrollPinning?: boolean
+}
+
+type SegmentProgressRange = {
+  startRatio: number
+  endRatio: number
 }
 
 const CINEMATIC_EASE = [0.16, 1, 0.3, 1] as const
@@ -86,9 +97,13 @@ const POINTER_SPRING_CONFIG = {
 } as const
 const AUTO_PLAY_DURATION_MILLISECONDS = 15000
 const TWILIGHT_THEME_THRESHOLD = 0.48
+const POINTER_PARALLAX_AMPLITUDE_PIXELS = 8
 
-const STUDIO_PAPER_BACKGROUND =
-  "radial-gradient(64% 52% at 88% 12%, rgba(255, 224, 174, 0.34), transparent 68%), radial-gradient(54% 46% at 14% 88%, rgba(249, 232, 205, 0.38), transparent 72%), linear-gradient(180deg, #fffaf2 0%, #fcf5e9 52%, #fffaf2 100%)"
+const ORIGINAL_SKY_DESKTOP_BACKGROUND =
+  "linear-gradient(125deg, #94d4f5 0%, #cbe2f1 52%, #f6eade 100%)"
+
+const ORIGINAL_SKY_MOBILE_BACKGROUND =
+  "linear-gradient(135deg, #59b3ec 0%, #8ec9f4 54%, #f7cfa4 100%)"
 
 const STARLIGHT_TWILIGHT_BACKGROUND =
   "radial-gradient(60% 56% at 88% 8%, rgba(244, 198, 120, 0.16), transparent 68%), radial-gradient(58% 54% at 12% 92%, rgba(36, 94, 166, 0.24), transparent 72%), linear-gradient(145deg, #0a182e 0%, #112747 52%, #193861 100%)"
@@ -140,9 +155,16 @@ export default function DoodleJourney({
   const trailGradientIdentifier = `doodle-trail-gradient-${uniqueIdentifier}`
 
   const sectionReference = useRef<HTMLElement>(null)
+  const stageViewportReference = useRef<HTMLDivElement>(null)
+  const overlaySvgReference = useRef<SVGSVGElement>(null)
   const roadPathReference = useRef<SVGPathElement>(null)
-  const mobileViewportReference = useRef<HTMLDivElement>(null)
-  const mobileCanvasReference = useRef<HTMLDivElement>(null)
+  const drawnGlowPathReferences = useRef<Array<SVGPathElement | null>>([])
+  const drawnCorePathReferences = useRef<Array<SVGPathElement | null>>([])
+  const bridgeMaskPathReferences = useRef<Array<SVGPathElement | null>>([])
+  const bridgeVisiblePathReferences = useRef<Array<SVGPathElement | null>>([])
+  const beaconButtonReferences = useRef<Array<HTMLButtonElement | null>>([])
+  const segmentRangesReference = useRef<SegmentProgressRange[]>([])
+  const stageSizeReference = useRef({ widthPixels: 1, heightPixels: 1 })
   const maximumMobilePanOffsetReference = useRef(0)
   const autoPlayFrameReference = useRef<number | null>(null)
   const isPlayingReference = useRef(false)
@@ -186,6 +208,9 @@ export default function DoodleJourney({
   const initialTwilightIntensity = prefersReducedMotion
     ? 0
     : getTwilightIntensityForProgress(resolvedInitialProgress)
+  const initialTrailOverlayOpacity = prefersReducedMotion
+    ? 0
+    : getTrailOverlayOpacityForProgress(resolvedInitialProgress)
   const initialIsTwilightTheme =
     initialTwilightIntensity >= TWILIGHT_THEME_THRESHOLD
   const lastIsTwilightThemeReference = useRef(initialIsTwilightTheme)
@@ -201,6 +226,7 @@ export default function DoodleJourney({
 
   const journeyProgress = useMotionValue(resolvedInitialProgress)
   const twilightOverlayOpacity = useMotionValue(initialTwilightIntensity)
+  const trailOverlayOpacity = useMotionValue(initialTrailOverlayOpacity)
   const rawRoadProgress = useMotionValue(
     prefersReducedMotion
       ? 1
@@ -235,12 +261,6 @@ export default function DoodleJourney({
   const rawCameraScale = useMotionValue(
     prefersReducedMotion ? 1 : initialCameraPose.zoom,
   )
-  const rawCameraRotateX = useMotionValue(
-    prefersReducedMotion ? 0 : initialCameraPose.rotateAroundXDegrees,
-  )
-  const rawCameraRotateY = useMotionValue(
-    prefersReducedMotion ? 0 : initialCameraPose.rotateAroundYDegrees,
-  )
 
   const smoothCameraTranslateHorizontal = useSpring(
     rawCameraTranslateHorizontal,
@@ -251,8 +271,6 @@ export default function DoodleJourney({
     CAMERA_SPRING_CONFIG,
   )
   const smoothCameraScale = useSpring(rawCameraScale, CAMERA_SPRING_CONFIG)
-  const smoothCameraRotateX = useSpring(rawCameraRotateX, CAMERA_SPRING_CONFIG)
-  const smoothCameraRotateY = useSpring(rawCameraRotateY, CAMERA_SPRING_CONFIG)
 
   const rawCompassHeadingDegrees = useMotionValue(0)
   const smoothCompassHeadingDegrees = useSpring(
@@ -268,20 +286,32 @@ export default function DoodleJourney({
     POINTER_SPRING_CONFIG,
   )
 
+  const rawPointerParallaxHorizontal = useMotionValue(0)
+  const rawPointerParallaxVertical = useMotionValue(0)
+  const smoothPointerParallaxHorizontal = useSpring(
+    rawPointerParallaxHorizontal,
+    POINTER_SPRING_CONFIG,
+  )
+  const smoothPointerParallaxVertical = useSpring(
+    rawPointerParallaxVertical,
+    POINTER_SPRING_CONFIG,
+  )
+
   const sparkHorizontalPosition = useMotionValue(0)
   const sparkVerticalPosition = useMotionValue(0)
   const sparkOpacity = useMotionValue(prefersReducedMotion ? 0 : 1)
 
-  const pointerTiltXReference = useRef(0)
-  const pointerTiltYReference = useRef(0)
-  const cameraBaseRotateXReference = useRef(
-    prefersReducedMotion ? 0 : initialCameraPose.rotateAroundXDegrees,
-  )
-  const cameraBaseRotateYReference = useRef(
-    prefersReducedMotion ? 0 : initialCameraPose.rotateAroundYDegrees,
-  )
-
   const geometry = isMobileViewport ? MOBILE_GEOMETRY : DESKTOP_GEOMETRY
+  const geometryReference = useRef(geometry)
+  const isMobileViewportReference = useRef(isMobileViewport)
+  const prefersReducedMotionReference = useRef(prefersReducedMotion)
+
+  useEffect(() => {
+    geometryReference.current = geometry
+    isMobileViewportReference.current = isMobileViewport
+    prefersReducedMotionReference.current = prefersReducedMotion
+  }, [geometry, isMobileViewport, prefersReducedMotion])
+
   const activeChapter = chapters[activeChapterIndex] ?? chapters[0]
   const activeChapterGeometry = activeChapter
     ? geometry.chapters[activeChapter.identifier]
@@ -299,14 +329,83 @@ export default function DoodleJourney({
     [],
   )
 
+  const getCurrentCameraMetrics = useCallback(() => {
+    const activeGeometry = geometryReference.current
+    const activeIsMobile = isMobileViewportReference.current
+    const stageSize = stageSizeReference.current
+    return computeStageCameraMetrics({
+      stageWidthPixels: stageSize.widthPixels,
+      stageHeightPixels: stageSize.heightPixels,
+      artworkWidth: activeGeometry.canvasWidth,
+      artworkHeight: activeGeometry.canvasHeight,
+      zoom: smoothCameraScale.get(),
+      horizontalShiftPercent: smoothCameraTranslateHorizontal.get(),
+      verticalShiftPercent: smoothCameraTranslateVertical.get(),
+      mobilePanVerticalOffsetPixels: smoothMobilePanVerticalOffset.get(),
+      pointerParallaxHorizontalPixels: smoothPointerParallaxHorizontal.get(),
+      pointerParallaxVerticalPixels: smoothPointerParallaxVertical.get(),
+      isMobileViewport: activeIsMobile,
+    })
+  }, [
+    smoothCameraScale,
+    smoothCameraTranslateHorizontal,
+    smoothCameraTranslateVertical,
+    smoothMobilePanVerticalOffset,
+    smoothPointerParallaxHorizontal,
+    smoothPointerParallaxVertical,
+  ])
+
+  const syncStageProjectionWithMetrics = useCallback(
+    (metrics: StageCameraMetrics) => {
+      const activeGeometry = geometryReference.current
+      const stageSize = stageSizeReference.current
+
+      const svgElement = overlaySvgReference.current
+      if (svgElement) {
+        svgElement.setAttribute(
+          "viewBox",
+          computeSvgViewBox(
+            metrics,
+            stageSize.widthPixels,
+            stageSize.heightPixels,
+            activeGeometry.canvasWidth,
+            activeGeometry.canvasHeight,
+          ),
+        )
+      }
+
+      for (
+        let chapterIndex = 0;
+        chapterIndex < chapters.length;
+        chapterIndex += 1
+      ) {
+        const buttonElement = beaconButtonReferences.current[chapterIndex]
+        const chapter = chapters[chapterIndex]
+        if (!buttonElement || !chapter) continue
+        const chapterGeometry = activeGeometry.chapters[chapter.identifier]
+        const projected = projectArtworkPointToStage(
+          chapterGeometry.beacon.horizontalPosition,
+          chapterGeometry.beacon.verticalPosition,
+          metrics,
+          activeGeometry.canvasWidth,
+          activeGeometry.canvasHeight,
+        )
+        buttonElement.style.transform = `translate3d(${projected.horizontalPixels.toFixed(2)}px, ${projected.verticalPixels.toFixed(2)}px, 0) translate(-50%, -50%)`
+      }
+    },
+    [chapters],
+  )
+
+  const syncStageProjection = useCallback(() => {
+    syncStageProjectionWithMetrics(getCurrentCameraMetrics())
+  }, [getCurrentCameraMetrics, syncStageProjectionWithMetrics])
+
   const updateCameraPose = useCallback(
     (progressValue: number, activeGeometry: ViewportGeometry) => {
       if (prefersReducedMotion) {
         rawCameraTranslateHorizontal.set(0)
         rawCameraTranslateVertical.set(0)
         rawCameraScale.set(1)
-        rawCameraRotateX.set(0)
-        rawCameraRotateY.set(0)
         return
       }
       const cameraPose = getCameraPoseForProgress(
@@ -314,15 +413,11 @@ export default function DoodleJourney({
         chapters,
         activeGeometry,
       )
-      cameraBaseRotateXReference.current = cameraPose.rotateAroundXDegrees
-      cameraBaseRotateYReference.current = cameraPose.rotateAroundYDegrees
 
       if (isMobileViewport) {
         rawCameraTranslateHorizontal.set(0)
         rawCameraTranslateVertical.set(0)
-        rawCameraScale.set(cameraPose.zoom)
-        rawCameraRotateX.set(cameraPose.rotateAroundXDegrees)
-        rawCameraRotateY.set(cameraPose.rotateAroundYDegrees)
+        rawCameraScale.set(1)
         return
       }
 
@@ -330,24 +425,93 @@ export default function DoodleJourney({
       rawCameraTranslateHorizontal.set(translation.horizontalPercent)
       rawCameraTranslateVertical.set(translation.verticalPercent)
       rawCameraScale.set(cameraPose.zoom)
-      rawCameraRotateX.set(
-        cameraPose.rotateAroundXDegrees + pointerTiltXReference.current,
-      )
-      rawCameraRotateY.set(
-        cameraPose.rotateAroundYDegrees + pointerTiltYReference.current,
-      )
     },
     [
       chapters,
       isMobileViewport,
       prefersReducedMotion,
-      rawCameraRotateX,
-      rawCameraRotateY,
       rawCameraScale,
       rawCameraTranslateHorizontal,
       rawCameraTranslateVertical,
     ],
   )
+
+  const measureRoadSegments = useCallback(() => {
+    const activeGeometry = geometryReference.current
+    const segmentCount = activeGeometry.roadSegments.length
+    const lengths: number[] = []
+    let totalLength = 0
+
+    for (let index = 0; index < segmentCount; index += 1) {
+      const segment = activeGeometry.roadSegments[index]
+      const pathElement =
+        segment.kind === "drawn"
+          ? drawnGlowPathReferences.current[index]
+          : bridgeMaskPathReferences.current[index]
+      const measuredLength = pathElement?.getTotalLength() ?? 0
+      const safeLength =
+        Number.isFinite(measuredLength) && measuredLength > 0
+          ? measuredLength
+          : 0
+      lengths.push(safeLength)
+      totalLength += safeLength
+    }
+
+    const safeTotal = Math.max(totalLength, 1)
+    let accumulated = 0
+    segmentRangesReference.current = lengths.map((segmentLength) => {
+      const startRatio = accumulated / safeTotal
+      accumulated += segmentLength
+      const endRatio = accumulated / safeTotal
+      return { startRatio, endRatio }
+    })
+  }, [])
+
+  const updateRoadSegmentsProgress = useCallback((overallProgress: number) => {
+    const activeGeometry = geometryReference.current
+    const clampedProgress = clampValue(overallProgress, 0, 1)
+    const ranges = segmentRangesReference.current
+
+    for (
+      let index = 0;
+      index < activeGeometry.roadSegments.length;
+      index += 1
+    ) {
+      const segment = activeGeometry.roadSegments[index]
+      const range = ranges[index]
+      if (!range) continue
+      const span = Math.max(range.endRatio - range.startRatio, 0.0001)
+      const localProgress = clampValue(
+        (clampedProgress - range.startRatio) / span,
+        0,
+        1,
+      )
+      const dashOffset = (1 - localProgress).toFixed(5)
+      const segmentOpacity = localProgress > 0.002 ? "1" : "0"
+
+      if (segment.kind === "drawn") {
+        const glowPath = drawnGlowPathReferences.current[index]
+        const corePath = drawnCorePathReferences.current[index]
+        if (glowPath) {
+          glowPath.style.strokeDashoffset = dashOffset
+          glowPath.style.opacity = segmentOpacity
+        }
+        if (corePath) {
+          corePath.style.strokeDashoffset = dashOffset
+          corePath.style.opacity = segmentOpacity
+        }
+      } else {
+        const maskPath = bridgeMaskPathReferences.current[index]
+        const visibleBridgePath = bridgeVisiblePathReferences.current[index]
+        if (maskPath) {
+          maskPath.style.strokeDashoffset = dashOffset
+        }
+        if (visibleBridgePath) {
+          visibleBridgePath.style.opacity = localProgress > 0.002 ? "0.44" : "0"
+        }
+      }
+    }
+  }, [])
 
   const updateSparkAndCompass = useCallback(
     (progressValue: number) => {
@@ -378,13 +542,12 @@ export default function DoodleJourney({
       rawCompassHeadingDegrees.set(tangentDegrees + 90)
 
       const shouldShowSpark =
-        !prefersReducedMotion
+        !prefersReducedMotionReference.current
         && clampedProgress > 0.008
         && clampedProgress < 0.992
       sparkOpacity.set(shouldShowSpark ? 1 : 0)
     },
     [
-      prefersReducedMotion,
       rawCompassHeadingDegrees,
       sparkHorizontalPosition,
       sparkOpacity,
@@ -401,6 +564,12 @@ export default function DoodleJourney({
         ? 0
         : getTwilightIntensityForProgress(clampedProgress)
       twilightOverlayOpacity.set(nextTwilightIntensity)
+      trailOverlayOpacity.set(
+        prefersReducedMotion
+          ? 0
+          : getTrailOverlayOpacityForProgress(clampedProgress),
+      )
+
       const nextIsTwilightTheme =
         nextTwilightIntensity >= TWILIGHT_THEME_THRESHOLD
       if (nextIsTwilightTheme !== lastIsTwilightThemeReference.current) {
@@ -443,6 +612,7 @@ export default function DoodleJourney({
       prefersReducedMotion,
       rawMobilePanVerticalOffset,
       rawRoadProgress,
+      trailOverlayOpacity,
       twilightOverlayOpacity,
       updateCameraPose,
     ],
@@ -496,70 +666,44 @@ export default function DoodleJourney({
   useEffect(() => {
     if (prefersReducedMotion) {
       twilightOverlayOpacity.set(0)
+      trailOverlayOpacity.set(0)
       lastIsTwilightThemeReference.current = false
     }
-  }, [prefersReducedMotion, twilightOverlayOpacity])
+  }, [prefersReducedMotion, trailOverlayOpacity, twilightOverlayOpacity])
 
   useEffect(() => {
-    const nextGeometry = isMobileViewport ? MOBILE_GEOMETRY : DESKTOP_GEOMETRY
-    const currentProgress = prefersReducedMotion ? 1 : journeyProgress.get()
-    const nextRoadProgress = getRoadProgressForJourneyProgress(
-      currentProgress,
-      chapters,
-      nextGeometry,
-    )
-    rawRoadProgress.set(nextRoadProgress)
-    updateSparkAndCompass(nextRoadProgress)
-    updateCameraPose(currentProgress, nextGeometry)
-    if (isMobileViewport && !prefersReducedMotion) {
-      const panRatio = getMobilePanRatioForJourneyProgress(
-        currentProgress,
-        chapters,
-      )
-      rawMobilePanVerticalOffset.set(
-        -panRatio * maximumMobilePanOffsetReference.current,
-      )
-    } else {
-      rawMobilePanVerticalOffset.set(0)
-    }
-  }, [
-    chapters,
-    isMobileViewport,
-    journeyProgress,
-    prefersReducedMotion,
-    rawMobilePanVerticalOffset,
-    rawRoadProgress,
-    updateCameraPose,
-    updateSparkAndCompass,
-  ])
+    const viewportElement = stageViewportReference.current
+    if (!viewportElement) return
 
-  useEffect(() => {
-    if (!isMobileViewport || prefersReducedMotion) {
-      maximumMobilePanOffsetReference.current = 0
-      rawMobilePanVerticalOffset.set(0)
-      return
-    }
-    const viewportElement = mobileViewportReference.current
-    const canvasElement = mobileCanvasReference.current
-    if (!viewportElement || !canvasElement) return
+    const updateStageSize = () => {
+      const widthPixels = Math.max(1, viewportElement.clientWidth)
+      const heightPixels = Math.max(1, viewportElement.clientHeight)
+      stageSizeReference.current = { widthPixels, heightPixels }
 
-    const updateMobilePanBounds = () => {
-      const overflowHeight = Math.max(
-        0,
-        canvasElement.offsetHeight - viewportElement.clientHeight,
-      )
-      maximumMobilePanOffsetReference.current = overflowHeight
-      const panRatio = getMobilePanRatioForJourneyProgress(
-        journeyProgress.get(),
-        chapters,
-      )
-      rawMobilePanVerticalOffset.set(-panRatio * overflowHeight)
+      if (isMobileViewport && !prefersReducedMotion) {
+        const fitWidthPixels = Math.min(widthPixels, 448)
+        const fitHeightPixels =
+          fitWidthPixels
+          * (geometryReference.current.canvasHeight
+            / Math.max(geometryReference.current.canvasWidth, 1))
+        const overflowHeight = Math.max(0, fitHeightPixels - heightPixels)
+        maximumMobilePanOffsetReference.current = overflowHeight
+        const panRatio = getMobilePanRatioForJourneyProgress(
+          journeyProgress.get(),
+          chapters,
+        )
+        rawMobilePanVerticalOffset.set(-panRatio * overflowHeight)
+      } else {
+        maximumMobilePanOffsetReference.current = 0
+        rawMobilePanVerticalOffset.set(0)
+      }
+
+      syncStageProjection()
     }
 
-    updateMobilePanBounds()
-    const resizeObserver = new ResizeObserver(updateMobilePanBounds)
+    updateStageSize()
+    const resizeObserver = new ResizeObserver(updateStageSize)
     resizeObserver.observe(viewportElement)
-    resizeObserver.observe(canvasElement)
     return () => {
       resizeObserver.disconnect()
     }
@@ -569,16 +713,98 @@ export default function DoodleJourney({
     journeyProgress,
     prefersReducedMotion,
     rawMobilePanVerticalOffset,
+    syncStageProjection,
+  ])
+
+  useEffect(() => {
+    const nextGeometry = isMobileViewport ? MOBILE_GEOMETRY : DESKTOP_GEOMETRY
+    geometryReference.current = nextGeometry
+    measureRoadSegments()
+
+    const currentProgress = prefersReducedMotion ? 1 : journeyProgress.get()
+    const nextRoadProgress = getRoadProgressForJourneyProgress(
+      currentProgress,
+      chapters,
+      nextGeometry,
+    )
+    rawRoadProgress.set(nextRoadProgress)
+    updateRoadSegmentsProgress(prefersReducedMotion ? 1 : nextRoadProgress)
+    updateSparkAndCompass(nextRoadProgress)
+    updateCameraPose(currentProgress, nextGeometry)
+
+    if (isMobileViewport && !prefersReducedMotion) {
+      const stageSize = stageSizeReference.current
+      const fitWidthPixels = Math.min(stageSize.widthPixels, 448)
+      const fitHeightPixels =
+        fitWidthPixels
+        * (nextGeometry.canvasHeight / Math.max(nextGeometry.canvasWidth, 1))
+      const overflowHeight = Math.max(
+        0,
+        fitHeightPixels - stageSize.heightPixels,
+      )
+      maximumMobilePanOffsetReference.current = overflowHeight
+      const panRatio = getMobilePanRatioForJourneyProgress(
+        currentProgress,
+        chapters,
+      )
+      rawMobilePanVerticalOffset.set(-panRatio * overflowHeight)
+    } else {
+      maximumMobilePanOffsetReference.current = 0
+      rawMobilePanVerticalOffset.set(0)
+    }
+
+    syncStageProjection()
+  }, [
+    chapters,
+    isMobileViewport,
+    journeyProgress,
+    measureRoadSegments,
+    prefersReducedMotion,
+    rawMobilePanVerticalOffset,
+    rawRoadProgress,
+    syncStageProjection,
+    updateCameraPose,
+    updateRoadSegmentsProgress,
+    updateSparkAndCompass,
+  ])
+
+  useEffect(() => {
+    const unsubscribers = [
+      smoothCameraTranslateHorizontal.on("change", syncStageProjection),
+      smoothCameraTranslateVertical.on("change", syncStageProjection),
+      smoothCameraScale.on("change", syncStageProjection),
+      smoothMobilePanVerticalOffset.on("change", syncStageProjection),
+      smoothPointerParallaxHorizontal.on("change", syncStageProjection),
+      smoothPointerParallaxVertical.on("change", syncStageProjection),
+    ]
+    syncStageProjection()
+    return () => {
+      for (const unsubscribe of unsubscribers) {
+        unsubscribe()
+      }
+    }
+  }, [
+    smoothCameraScale,
+    smoothCameraTranslateHorizontal,
+    smoothCameraTranslateVertical,
+    smoothMobilePanVerticalOffset,
+    smoothPointerParallaxHorizontal,
+    smoothPointerParallaxVertical,
+    syncStageProjection,
   ])
 
   useEffect(() => {
     if (prefersReducedMotion) {
       rawRoadProgress.set(1)
+      updateRoadSegmentsProgress(1)
       sparkOpacity.set(0)
       return
     }
-    updateSparkAndCompass(smoothRoadProgress.get())
+    const currentSmoothRoad = smoothRoadProgress.get()
+    updateRoadSegmentsProgress(currentSmoothRoad)
+    updateSparkAndCompass(currentSmoothRoad)
     const unsubscribe = smoothRoadProgress.on("change", (latestProgress) => {
+      updateRoadSegmentsProgress(latestProgress)
       updateSparkAndCompass(latestProgress)
     })
     return unsubscribe
@@ -587,6 +813,7 @@ export default function DoodleJourney({
     rawRoadProgress,
     smoothRoadProgress,
     sparkOpacity,
+    updateRoadSegmentsProgress,
     updateSparkAndCompass,
   ])
 
@@ -607,6 +834,11 @@ export default function DoodleJourney({
         : getTargetProgressForChapter(clampedInitialIndex, chapters.length)
     journeyProgress.set(targetProgress)
     twilightOverlayOpacity.set(getTwilightIntensityForProgress(targetProgress))
+    trailOverlayOpacity.set(getTrailOverlayOpacityForProgress(targetProgress))
+    const nextIsTwilightTheme =
+      getTwilightIntensityForProgress(targetProgress)
+      >= TWILIGHT_THEME_THRESHOLD
+    lastIsTwilightThemeReference.current = nextIsTwilightTheme
     const nextRoadProgress = getRoadProgressForJourneyProgress(
       targetProgress,
       chapters,
@@ -614,7 +846,9 @@ export default function DoodleJourney({
     )
     rawRoadProgress.set(nextRoadProgress)
     updateCameraPose(targetProgress, geometry)
+    updateRoadSegmentsProgress(nextRoadProgress)
     updateSparkAndCompass(nextRoadProgress)
+    syncStageProjection()
   }, [
     chapters,
     clampedInitialIndex,
@@ -624,8 +858,11 @@ export default function DoodleJourney({
     prefersReducedMotion,
     rawRoadProgress,
     shouldPinScroll,
+    syncStageProjection,
+    trailOverlayOpacity,
     twilightOverlayOpacity,
     updateCameraPose,
+    updateRoadSegmentsProgress,
     updateSparkAndCompass,
   ])
 
@@ -761,49 +998,63 @@ export default function DoodleJourney({
       }
       const boundingRectangle =
         pointerEvent.currentTarget.getBoundingClientRect()
-      const normalizedHorizontal = clampValue(
-        (pointerEvent.clientX - boundingRectangle.left)
-          / Math.max(boundingRectangle.width, 1),
+      const stageHorizontal = pointerEvent.clientX - boundingRectangle.left
+      const stageVertical = pointerEvent.clientY - boundingRectangle.top
+      const normalizedScreenHorizontal = clampValue(
+        stageHorizontal / Math.max(boundingRectangle.width, 1),
         0,
         1,
       )
-      const normalizedVertical = clampValue(
-        (pointerEvent.clientY - boundingRectangle.top)
-          / Math.max(boundingRectangle.height, 1),
+      const normalizedScreenVertical = clampValue(
+        stageVertical / Math.max(boundingRectangle.height, 1),
         0,
         1,
       )
-      rawPointerNormalizedHorizontal.set(normalizedHorizontal)
-      rawPointerNormalizedVertical.set(normalizedVertical)
+
+      const metrics = getCurrentCameraMetrics()
+      const artworkPoint = projectStagePointToArtworkNormalized(
+        stageHorizontal,
+        stageVertical,
+        metrics,
+      )
+      rawPointerNormalizedHorizontal.set(
+        clampValue(artworkPoint.horizontal, 0, 1),
+      )
+      rawPointerNormalizedVertical.set(clampValue(artworkPoint.vertical, 0, 1))
       rawPointerStrength.set(1)
 
-      pointerTiltYReference.current = (normalizedHorizontal - 0.5) * 2.4
-      pointerTiltXReference.current = (0.5 - normalizedVertical) * 2.0
-      rawCameraRotateX.set(
-        cameraBaseRotateXReference.current + pointerTiltXReference.current,
+      rawPointerParallaxHorizontal.set(
+        (0.5 - normalizedScreenHorizontal)
+          * 2
+          * POINTER_PARALLAX_AMPLITUDE_PIXELS,
       )
-      rawCameraRotateY.set(
-        cameraBaseRotateYReference.current + pointerTiltYReference.current,
+      rawPointerParallaxVertical.set(
+        (0.5 - normalizedScreenVertical)
+          * 2
+          * POINTER_PARALLAX_AMPLITUDE_PIXELS,
       )
     },
     [
+      getCurrentCameraMetrics,
       isMobileViewport,
       prefersReducedMotion,
-      rawCameraRotateX,
-      rawCameraRotateY,
       rawPointerNormalizedHorizontal,
       rawPointerNormalizedVertical,
+      rawPointerParallaxHorizontal,
+      rawPointerParallaxVertical,
       rawPointerStrength,
     ],
   )
 
   const handleStagePointerLeave = useCallback(() => {
     rawPointerStrength.set(0)
-    pointerTiltXReference.current = 0
-    pointerTiltYReference.current = 0
-    rawCameraRotateX.set(cameraBaseRotateXReference.current)
-    rawCameraRotateY.set(cameraBaseRotateYReference.current)
-  }, [rawCameraRotateX, rawCameraRotateY, rawPointerStrength])
+    rawPointerParallaxHorizontal.set(0)
+    rawPointerParallaxVertical.set(0)
+  }, [
+    rawPointerParallaxHorizontal,
+    rawPointerParallaxVertical,
+    rawPointerStrength,
+  ])
 
   const handleSectionKeyDown = (keyboardEvent: KeyboardEvent<HTMLElement>) => {
     if (keyboardEvent.key === "ArrowRight") {
@@ -867,39 +1118,9 @@ export default function DoodleJourney({
   const shouldRenderSvgInkLayers =
     effectiveRendererState === "svg-fallback" || Boolean(prefersReducedMotion)
   const useDarkChrome = isTwilightTheme && !prefersReducedMotion
-
-  const cameraHorizontalPercent = useMotionValue("0%")
-  const cameraVerticalPercent = useMotionValue("0%")
-
-  useEffect(() => {
-    const unsubscribeHorizontal = smoothCameraTranslateHorizontal.on(
-      "change",
-      (latestValue) => {
-        cameraHorizontalPercent.set(`${latestValue.toFixed(3)}%`)
-      },
-    )
-    const unsubscribeVertical = smoothCameraTranslateVertical.on(
-      "change",
-      (latestValue) => {
-        cameraVerticalPercent.set(`${latestValue.toFixed(3)}%`)
-      },
-    )
-    cameraHorizontalPercent.set(
-      `${smoothCameraTranslateHorizontal.get().toFixed(3)}%`,
-    )
-    cameraVerticalPercent.set(
-      `${smoothCameraTranslateVertical.get().toFixed(3)}%`,
-    )
-    return () => {
-      unsubscribeHorizontal()
-      unsubscribeVertical()
-    }
-  }, [
-    cameraHorizontalPercent,
-    cameraVerticalPercent,
-    smoothCameraTranslateHorizontal,
-    smoothCameraTranslateVertical,
-  ])
+  const originalSkyBackground = isMobileViewport
+    ? ORIGINAL_SKY_MOBILE_BACKGROUND
+    : ORIGINAL_SKY_DESKTOP_BACKGROUND
 
   return (
     <section
@@ -915,7 +1136,7 @@ export default function DoodleJourney({
     >
       <div
         className="sticky top-0 flex h-dvh w-full flex-col justify-between overflow-hidden"
-        style={{ background: STUDIO_PAPER_BACKGROUND }}
+        style={{ background: originalSkyBackground }}
       >
         <motion.div
           aria-hidden="true"
@@ -955,7 +1176,7 @@ export default function DoodleJourney({
                 "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold backdrop-blur-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2",
                 useDarkChrome
                   ? "border-[#93c5fd]/28 bg-[#0c1d35]/86 text-[#eef5fc] hover:border-[#f6cf78]/65 hover:text-[#fde6a8] focus-visible:ring-[#f6cf78] focus-visible:ring-offset-[#0c1d35]"
-                  : "border-[#122033]/14 bg-[#fffdf8]/94 text-[#122033] hover:border-[#d94b2b]/45 hover:text-[#b5381d] focus-visible:ring-[#d94b2b] focus-visible:ring-offset-[#fffaf2]",
+                  : "border-[#122033]/16 bg-[#fffdf8]/92 text-[#122033] hover:border-[#d94b2b]/45 hover:text-[#b5381d] focus-visible:ring-[#d94b2b] focus-visible:ring-offset-[#cbe2f1]",
               )}
             >
               <span>Skip to work</span>
@@ -967,8 +1188,9 @@ export default function DoodleJourney({
           </div>
         </div>
 
-        <div
+        <motion.div
           aria-hidden="true"
+          style={{ opacity: prefersReducedMotion ? 0 : trailOverlayOpacity }}
           className={clsx(
             "pointer-events-none absolute top-20 right-7 z-30 hidden size-12 items-center justify-center rounded-full border backdrop-blur-xs transition-colors duration-150 md:flex",
             useDarkChrome
@@ -1046,19 +1268,24 @@ export default function DoodleJourney({
               fill={useDarkChrome ? "#fff8dc" : "#122033"}
             />
           </motion.svg>
-        </div>
+        </motion.div>
 
         <div
-          ref={mobileViewportReference}
+          ref={stageViewportReference}
+          onPointerMove={
+            prefersReducedMotion ? undefined : handleStagePointerMove
+          }
+          onPointerLeave={
+            prefersReducedMotion ? undefined : handleStagePointerLeave
+          }
           className={clsx(
-            "relative z-10 flex min-h-0 flex-1 justify-center overflow-hidden",
+            "z-10 overflow-hidden",
             isMobileViewport
               ? prefersReducedMotion
-                ? "w-full items-start overflow-y-auto px-0.5 py-0.5"
-                : "w-full items-start overflow-hidden px-0.5 py-0.5"
-              : "items-center px-3 py-1.5 sm:px-6 sm:py-3",
+                ? "relative min-h-0 w-full flex-1 overflow-y-auto"
+                : "relative min-h-0 w-full flex-1"
+              : "absolute inset-0",
           )}
-          style={{ perspective: "1400px" }}
         >
           {isMobileViewport && !prefersReducedMotion && (
             <>
@@ -1066,177 +1293,106 @@ export default function DoodleJourney({
                 aria-hidden="true"
                 className={clsx(
                   "pointer-events-none absolute inset-x-0 top-0 z-20 h-6 bg-linear-to-b to-transparent transition-colors duration-500",
-                  useDarkChrome ? "from-[#0c1d35]" : "from-[#fffaf2]",
+                  useDarkChrome ? "from-[#0c1d35]" : "from-[#59b3ec]/80",
                 )}
               />
               <div
                 aria-hidden="true"
                 className={clsx(
                   "pointer-events-none absolute inset-x-0 bottom-0 z-20 h-8 bg-linear-to-t to-transparent transition-colors duration-500",
-                  useDarkChrome ? "from-[#0c1d35]" : "from-[#fffaf2]",
+                  useDarkChrome ? "from-[#0c1d35]" : "from-[#8ec9f4]/70",
                 )}
               />
             </>
           )}
 
-          <motion.div
-            ref={mobileCanvasReference}
-            onPointerMove={
-              prefersReducedMotion ? undefined : handleStagePointerMove
-            }
-            onPointerLeave={
-              prefersReducedMotion ? undefined : handleStagePointerLeave
-            }
-            style={
-              isMobileViewport && !prefersReducedMotion
-                ? {
-                    y: smoothMobilePanVerticalOffset,
-                    scale: smoothCameraScale,
-                    rotateX: smoothCameraRotateX,
-                    rotateY: smoothCameraRotateY,
-                  }
-                : !prefersReducedMotion
-                  ? {
-                      x: cameraHorizontalPercent,
-                      y: cameraVerticalPercent,
-                      scale: smoothCameraScale,
-                      rotateX: smoothCameraRotateX,
-                      rotateY: smoothCameraRotateY,
-                      transformStyle: "preserve-3d",
-                    }
-                  : undefined
-            }
-            className={clsx(
-              "relative will-change-transform",
-              isMobileViewport
-                ? "aspect-[941/1672] w-full max-w-md shrink-0"
-                : "aspect-[1672/941] h-full max-h-full max-w-full",
-            )}
+          <StarlightJourneyCanvas
+            geometry={geometry}
+            chapters={chapters}
+            journeyProgress={journeyProgress}
+            sparkHorizontalPosition={sparkHorizontalPosition}
+            sparkVerticalPosition={sparkVerticalPosition}
+            pointerNormalizedHorizontal={rawPointerNormalizedHorizontal}
+            pointerNormalizedVertical={rawPointerNormalizedVertical}
+            pointerStrength={smoothPointerStrength}
+            cameraTranslateHorizontalPercent={smoothCameraTranslateHorizontal}
+            cameraTranslateVerticalPercent={smoothCameraTranslateVertical}
+            cameraScale={smoothCameraScale}
+            mobilePanVerticalOffsetPixels={smoothMobilePanVerticalOffset}
+            pointerParallaxHorizontalPixels={smoothPointerParallaxHorizontal}
+            pointerParallaxVerticalPixels={smoothPointerParallaxVertical}
+            isMobileViewport={isMobileViewport}
+            isStageVisible={isStageVisible}
+            prefersReducedMotion={Boolean(prefersReducedMotion)}
+            onRendererStateChange={handleRendererStateChange}
+            onCameraFrame={syncStageProjectionWithMetrics}
+          />
+
+          <svg
+            ref={overlaySvgReference}
+            viewBox={`0 0 ${geometry.canvasWidth} ${geometry.canvasHeight}`}
+            preserveAspectRatio="none"
+            className="pointer-events-none absolute inset-0 z-10 block size-full"
+            role="img"
+            aria-label="Illustrated career timeline from 2008 to present drawn with luminous starlight blueprint lines and a glowing road trail highlighting each milestone"
           >
-            <StarlightJourneyCanvas
-              geometry={geometry}
-              chapters={chapters}
-              journeyProgress={journeyProgress}
-              sparkHorizontalPosition={sparkHorizontalPosition}
-              sparkVerticalPosition={sparkVerticalPosition}
-              pointerNormalizedHorizontal={rawPointerNormalizedHorizontal}
-              pointerNormalizedVertical={rawPointerNormalizedVertical}
-              pointerStrength={smoothPointerStrength}
-              isStageVisible={isStageVisible}
-              prefersReducedMotion={Boolean(prefersReducedMotion)}
-              onRendererStateChange={handleRendererStateChange}
-            />
+            <defs>
+              <filter
+                id={blurFilterIdentifier}
+                x="-35%"
+                y="-35%"
+                width="170%"
+                height="170%"
+              >
+                <feGaussianBlur stdDeviation={geometry.blurStandardDeviation} />
+              </filter>
 
-            <svg
-              viewBox={`0 0 ${geometry.canvasWidth} ${geometry.canvasHeight}`}
-              className="pointer-events-none relative z-10 block size-full"
-              role="img"
-              aria-label="Illustrated career timeline from 2008 to present drawn with luminous starlight blueprint lines and a glowing road trail highlighting each milestone"
-            >
-              <defs>
-                <filter
-                  id={blurFilterIdentifier}
-                  x="-35%"
-                  y="-35%"
-                  width="170%"
-                  height="170%"
-                >
-                  <feGaussianBlur
-                    stdDeviation={geometry.blurStandardDeviation}
+              <filter
+                id={trailGlowFilterIdentifier}
+                x="-25%"
+                y="-25%"
+                width="150%"
+                height="150%"
+              >
+                <feGaussianBlur
+                  stdDeviation="5"
+                  result="blurredTrail"
+                />
+                <feMerge>
+                  <feMergeNode in="blurredTrail" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+
+              <linearGradient
+                id={trailGradientIdentifier}
+                x1="0%"
+                y1="0%"
+                x2="100%"
+                y2="100%"
+              >
+                <stop
+                  offset="0%"
+                  stopColor="#6cc8ff"
+                />
+                <stop
+                  offset="54%"
+                  stopColor="#f6cf78"
+                />
+                <stop
+                  offset="100%"
+                  stopColor="#fff7d6"
+                />
+              </linearGradient>
+
+              {shouldRenderSvgInkLayers && !shouldShowFinale && (
+                <mask id={maskIdentifier}>
+                  <rect
+                    width={geometry.canvasWidth}
+                    height={geometry.canvasHeight}
+                    fill="#000000"
                   />
-                </filter>
-
-                <filter
-                  id={trailGlowFilterIdentifier}
-                  x="-25%"
-                  y="-25%"
-                  width="150%"
-                  height="150%"
-                >
-                  <feGaussianBlur
-                    stdDeviation="5"
-                    result="blurredTrail"
-                  />
-                  <feMerge>
-                    <feMergeNode in="blurredTrail" />
-                    <feMergeNode in="SourceGraphic" />
-                  </feMerge>
-                </filter>
-
-                <linearGradient
-                  id={trailGradientIdentifier}
-                  x1="0%"
-                  y1="0%"
-                  x2="100%"
-                  y2="100%"
-                >
-                  <stop
-                    offset="0%"
-                    stopColor={useDarkChrome ? "#6cc8ff" : "#e6a234"}
-                  />
-                  <stop
-                    offset="54%"
-                    stopColor={useDarkChrome ? "#f6cf78" : "#d94b2b"}
-                  />
-                  <stop
-                    offset="100%"
-                    stopColor={useDarkChrome ? "#fff7d6" : "#b5381d"}
-                  />
-                </linearGradient>
-
-                {shouldRenderSvgInkLayers && (
-                  <mask id={maskIdentifier}>
-                    <rect
-                      width={geometry.canvasWidth}
-                      height={geometry.canvasHeight}
-                      fill="#000000"
-                    />
-                    <g filter={`url(#${blurFilterIdentifier})`}>
-                      {chapters.map((chapter, chapterIndex) => {
-                        const chapterGeometry =
-                          geometry.chapters[chapter.identifier]
-                        const lightingState = getLightingState(
-                          chapterIndex,
-                          activeChapterIndex,
-                          shouldShowFinale,
-                        )
-                        const targetOpacity =
-                          getMaskOpacityForLightingState(lightingState)
-
-                        return (
-                          <motion.g
-                            key={chapter.identifier}
-                            initial={false}
-                            animate={{ opacity: targetOpacity }}
-                            transition={{
-                              duration: prefersReducedMotion ? 0 : 0.55,
-                              ease: CINEMATIC_EASE,
-                            }}
-                          >
-                            {chapterGeometry.maskEllipses.map((ellipse) => (
-                              <ellipse
-                                key={`${chapter.identifier}-${ellipse.horizontalCenter}-${ellipse.verticalCenter}`}
-                                cx={ellipse.horizontalCenter}
-                                cy={ellipse.verticalCenter}
-                                rx={ellipse.horizontalRadius}
-                                ry={ellipse.verticalRadius}
-                                fill="#ffffff"
-                              />
-                            ))}
-                          </motion.g>
-                        )
-                      })}
-                    </g>
-                  </mask>
-                )}
-              </defs>
-
-              {shouldRenderSvgInkLayers && (
-                <>
-                  <g
-                    filter={`url(#${blurFilterIdentifier})`}
-                    style={{ pointerEvents: "none" }}
-                  >
+                  <g filter={`url(#${blurFilterIdentifier})`}>
                     {chapters.map((chapter, chapterIndex) => {
                       const chapterGeometry =
                         geometry.chapters[chapter.identifier]
@@ -1246,11 +1402,11 @@ export default function DoodleJourney({
                         shouldShowFinale,
                       )
                       const targetOpacity =
-                        getWatercolorOpacityForLightingState(lightingState)
+                        getMaskOpacityForLightingState(lightingState)
 
                       return (
                         <motion.g
-                          key={`wash-${chapter.identifier}`}
+                          key={chapter.identifier}
                           initial={false}
                           animate={{ opacity: targetOpacity }}
                           transition={{
@@ -1260,76 +1416,205 @@ export default function DoodleJourney({
                         >
                           {chapterGeometry.maskEllipses.map((ellipse) => (
                             <ellipse
-                              key={`wash-${chapter.identifier}-${ellipse.horizontalCenter}-${ellipse.verticalCenter}`}
+                              key={`${chapter.identifier}-${ellipse.horizontalCenter}-${ellipse.verticalCenter}`}
                               cx={ellipse.horizontalCenter}
                               cy={ellipse.verticalCenter}
                               rx={ellipse.horizontalRadius}
                               ry={ellipse.verticalRadius}
-                              fill="#fad498"
+                              fill="#ffffff"
                             />
                           ))}
                         </motion.g>
                       )
                     })}
                   </g>
-
-                  <image
-                    href={geometry.imageHref}
-                    width={geometry.canvasWidth}
-                    height={geometry.canvasHeight}
-                    opacity={0.14}
-                  />
-
-                  <image
-                    href={geometry.imageHref}
-                    width={geometry.canvasWidth}
-                    height={geometry.canvasHeight}
-                    mask={`url(#${maskIdentifier})`}
-                  />
-                </>
+                </mask>
               )}
 
-              <path
-                d={geometry.roadPathData}
-                fill="none"
-                stroke={
-                  useDarkChrome
-                    ? "rgba(154, 199, 245, 0.22)"
-                    : "rgba(18, 32, 51, 0.14)"
+              {geometry.roadSegments.map((segment, index) => {
+                if (segment.kind !== "bridge") return null
+                const bridgeMaskIdentifier = `bridge-mask-${uniqueIdentifier}-${geometry.isMobileLayout ? "mobile" : "desktop"}-${index}`
+                return (
+                  <mask
+                    key={bridgeMaskIdentifier}
+                    id={bridgeMaskIdentifier}
+                  >
+                    <path
+                      ref={(element) => {
+                        bridgeMaskPathReferences.current[index] = element
+                      }}
+                      d={segment.pathData}
+                      fill="none"
+                      stroke="#ffffff"
+                      strokeWidth={6}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      pathLength={1}
+                      strokeDasharray="1 2"
+                      strokeDashoffset={1}
+                    />
+                  </mask>
+                )
+              })}
+            </defs>
+
+            {shouldRenderSvgInkLayers && shouldShowFinale && (
+              <image
+                href={geometry.originalImageHref}
+                width={geometry.canvasWidth}
+                height={geometry.canvasHeight}
+              />
+            )}
+
+            {shouldRenderSvgInkLayers && !shouldShowFinale && (
+              <>
+                <g
+                  filter={`url(#${blurFilterIdentifier})`}
+                  style={{ pointerEvents: "none" }}
+                >
+                  {chapters.map((chapter, chapterIndex) => {
+                    const chapterGeometry =
+                      geometry.chapters[chapter.identifier]
+                    const lightingState = getLightingState(
+                      chapterIndex,
+                      activeChapterIndex,
+                      shouldShowFinale,
+                    )
+                    const targetOpacity =
+                      getWatercolorOpacityForLightingState(lightingState)
+
+                    return (
+                      <motion.g
+                        key={`wash-${chapter.identifier}`}
+                        initial={false}
+                        animate={{ opacity: targetOpacity }}
+                        transition={{
+                          duration: prefersReducedMotion ? 0 : 0.55,
+                          ease: CINEMATIC_EASE,
+                        }}
+                      >
+                        {chapterGeometry.maskEllipses.map((ellipse) => (
+                          <ellipse
+                            key={`wash-${chapter.identifier}-${ellipse.horizontalCenter}-${ellipse.verticalCenter}`}
+                            cx={ellipse.horizontalCenter}
+                            cy={ellipse.verticalCenter}
+                            rx={ellipse.horizontalRadius}
+                            ry={ellipse.verticalRadius}
+                            fill="#fad498"
+                          />
+                        ))}
+                      </motion.g>
+                    )
+                  })}
+                </g>
+
+                <image
+                  href={geometry.imageHref}
+                  width={geometry.canvasWidth}
+                  height={geometry.canvasHeight}
+                  opacity={0.14}
+                />
+
+                <image
+                  href={geometry.imageHref}
+                  width={geometry.canvasWidth}
+                  height={geometry.canvasHeight}
+                  mask={`url(#${maskIdentifier})`}
+                />
+              </>
+            )}
+
+            <path
+              ref={roadPathReference}
+              d={geometry.roadPathData}
+              fill="none"
+              stroke="transparent"
+              strokeWidth={1}
+            />
+
+            <motion.g
+              style={{
+                opacity: prefersReducedMotion ? 0 : trailOverlayOpacity,
+              }}
+            >
+              {geometry.roadSegments.map((segment, index) => {
+                const segmentKey = `${geometry.isMobileLayout ? "mobile" : "desktop"}-${segment.kind}-${index}`
+                if (segment.kind === "bridge") {
+                  const bridgeMaskIdentifier = `bridge-mask-${uniqueIdentifier}-${geometry.isMobileLayout ? "mobile" : "desktop"}-${index}`
+                  return (
+                    <g key={segmentKey}>
+                      <path
+                        d={segment.pathData}
+                        fill="none"
+                        stroke="rgba(154, 199, 245, 0.14)"
+                        strokeWidth={1.6}
+                        strokeDasharray="4 12"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      <path
+                        ref={(element) => {
+                          bridgeVisiblePathReferences.current[index] = element
+                        }}
+                        d={segment.pathData}
+                        fill="none"
+                        stroke="#b8dcff"
+                        strokeWidth={2.2}
+                        strokeDasharray="4 10"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        mask={`url(#${bridgeMaskIdentifier})`}
+                        style={{ opacity: 0 }}
+                      />
+                    </g>
+                  )
                 }
-                strokeWidth={geometry.roadCoreWidth}
-                strokeDasharray="8 12"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
 
-              <motion.path
-                ref={roadPathReference}
-                d={geometry.roadPathData}
-                fill="none"
-                stroke={`url(#${trailGradientIdentifier})`}
-                strokeWidth={geometry.roadTrailWidth}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                filter={`url(#${trailGlowFilterIdentifier})`}
-                style={{
-                  pathLength: prefersReducedMotion ? 1 : smoothRoadProgress,
-                  opacity: useDarkChrome ? 0.92 : 0.88,
-                }}
-              />
-
-              <motion.path
-                d={geometry.roadPathData}
-                fill="none"
-                stroke={useDarkChrome ? "#fffdf4" : "#fffaf2"}
-                strokeWidth={geometry.roadCoreWidth}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                style={{
-                  pathLength: prefersReducedMotion ? 1 : smoothRoadProgress,
-                  opacity: 0.92,
-                }}
-              />
+                return (
+                  <g key={segmentKey}>
+                    <path
+                      d={segment.pathData}
+                      fill="none"
+                      stroke="rgba(154, 199, 245, 0.2)"
+                      strokeWidth={geometry.roadCoreWidth}
+                      strokeDasharray="6 10"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      ref={(element) => {
+                        drawnGlowPathReferences.current[index] = element
+                      }}
+                      d={segment.pathData}
+                      fill="none"
+                      stroke={`url(#${trailGradientIdentifier})`}
+                      strokeWidth={geometry.roadTrailWidth}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      filter={`url(#${trailGlowFilterIdentifier})`}
+                      pathLength={1}
+                      strokeDasharray="1 2"
+                      strokeDashoffset={1}
+                      style={{ opacity: 0 }}
+                    />
+                    <path
+                      ref={(element) => {
+                        drawnCorePathReferences.current[index] = element
+                      }}
+                      d={segment.pathData}
+                      fill="none"
+                      stroke="#fffdf4"
+                      strokeWidth={geometry.roadCoreWidth}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      pathLength={1}
+                      strokeDasharray="1 2"
+                      strokeDashoffset={1}
+                      style={{ opacity: 0 }}
+                    />
+                  </g>
+                )
+              })}
 
               <motion.g
                 style={{
@@ -1340,43 +1625,36 @@ export default function DoodleJourney({
                 <motion.circle
                   cx={sparkHorizontalPosition}
                   cy={sparkVerticalPosition}
-                  r={geometry.beaconRadius * 2.5}
-                  fill={useDarkChrome ? "#6cc8ff" : "#e6a234"}
-                  opacity={useDarkChrome ? 0.28 : 0.3}
+                  r={geometry.beaconRadius * 2.4}
+                  fill="#6cc8ff"
+                  opacity={0.28}
                 />
                 <motion.circle
                   cx={sparkHorizontalPosition}
                   cy={sparkVerticalPosition}
-                  r={geometry.beaconRadius * 1.45}
+                  r={geometry.beaconRadius * 1.4}
                   fill="#f6cf78"
                   opacity={0.58}
                 />
                 <motion.circle
                   cx={sparkHorizontalPosition}
                   cy={sparkVerticalPosition}
-                  r={geometry.beaconRadius * 0.78}
-                  fill={useDarkChrome ? "#fffdf4" : "#d94b2b"}
-                  stroke={useDarkChrome ? "#6cc8ff" : "#fffaf2"}
-                  strokeWidth={2.2}
+                  r={geometry.beaconRadius * 0.72}
+                  fill="#fffdf4"
+                  stroke="#6cc8ff"
+                  strokeWidth={2}
                 />
               </motion.g>
-            </svg>
+            </motion.g>
+          </svg>
 
+          <div className="pointer-events-none absolute inset-0 z-20">
             {chapters.map((chapter, chapterIndex) => {
-              const chapterGeometry = geometry.chapters[chapter.identifier]
               const lightingState = getLightingState(
                 chapterIndex,
                 activeChapterIndex,
                 shouldShowFinale,
               )
-              const leftPercentage =
-                (chapterGeometry.beacon.horizontalPosition
-                  / geometry.canvasWidth)
-                * 100
-              const topPercentage =
-                (chapterGeometry.beacon.verticalPosition
-                  / geometry.canvasHeight)
-                * 100
               const isActiveBeacon =
                 lightingState === "active"
                 || (lightingState === "finale"
@@ -1385,20 +1663,19 @@ export default function DoodleJourney({
               return (
                 <button
                   key={chapter.identifier}
+                  ref={(element) => {
+                    beaconButtonReferences.current[chapterIndex] = element
+                  }}
                   type="button"
                   onClick={() => selectChapter(chapterIndex)}
                   aria-label={`Jump to ${chapter.periodLabel}: ${chapter.title}`}
                   aria-pressed={chapterIndex === activeChapterIndex}
                   className={clsx(
-                    "no-bounce group absolute z-20 flex size-8 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2",
+                    "no-bounce group pointer-events-auto absolute top-0 left-0 flex size-8 cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2",
                     useDarkChrome
                       ? "focus-visible:ring-[#f6cf78] focus-visible:ring-offset-[#0c1d35]"
-                      : "focus-visible:ring-[#d94b2b] focus-visible:ring-offset-[#fffaf2]",
+                      : "focus-visible:ring-[#d94b2b] focus-visible:ring-offset-[#cbe2f1]",
                   )}
-                  style={{
-                    left: `${leftPercentage}%`,
-                    top: `${topPercentage}%`,
-                  }}
                 >
                   {isActiveBeacon && !prefersReducedMotion && (
                     <span
@@ -1460,7 +1737,7 @@ export default function DoodleJourney({
                 </button>
               )
             })}
-          </motion.div>
+          </div>
         </div>
 
         {activeChapter && (

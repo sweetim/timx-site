@@ -3,10 +3,12 @@
 import type { MotionValue } from "motion/react"
 import { useEffect, useRef } from "react"
 import {
+  computeStageCameraMetrics,
   type DoodleJourneyChapter,
   getChapterShaderStatesForProgress,
   getFinaleSurgeForProgress,
   getTwilightIntensityForProgress,
+  type StageCameraMetrics,
   type ViewportGeometry,
 } from "./journeyGeometry"
 
@@ -21,9 +23,17 @@ export type StarlightJourneyCanvasProps = {
   pointerNormalizedHorizontal: MotionValue<number>
   pointerNormalizedVertical: MotionValue<number>
   pointerStrength: MotionValue<number>
+  cameraTranslateHorizontalPercent: MotionValue<number>
+  cameraTranslateVerticalPercent: MotionValue<number>
+  cameraScale: MotionValue<number>
+  mobilePanVerticalOffsetPixels: MotionValue<number>
+  pointerParallaxHorizontalPixels: MotionValue<number>
+  pointerParallaxVerticalPixels: MotionValue<number>
+  isMobileViewport: boolean
   isStageVisible: boolean
   prefersReducedMotion: boolean
   onRendererStateChange: (state: JourneyRendererState) => void
+  onCameraFrame?: (metrics: StageCameraMetrics) => void
 }
 
 type StarlightMote = {
@@ -38,8 +48,14 @@ type StarlightMote = {
 }
 
 type ShaderUniformLocations = {
-  doodleTexture: WebGLUniformLocation | null
-  textureSize: WebGLUniformLocation | null
+  signedDistanceTexture: WebGLUniformLocation | null
+  originalArtworkTexture: WebGLUniformLocation | null
+  stageSize: WebGLUniformLocation | null
+  canvasPixelSize: WebGLUniformLocation | null
+  artworkCenter: WebGLUniformLocation | null
+  artworkScaledSize: WebGLUniformLocation | null
+  artworkAspectRatio: WebGLUniformLocation | null
+  isMobileViewport: WebGLUniformLocation | null
   twilightIntensity: WebGLUniformLocation | null
   elapsedSeconds: WebGLUniformLocation | null
   finaleSurge: WebGLUniformLocation | null
@@ -62,10 +78,8 @@ const VERTEX_SHADER_SOURCE = `#version 300 es
 precision highp float;
 
 in vec2 vertexPosition;
-out vec2 textureCoordinate;
 
 void main() {
-  textureCoordinate = vec2(vertexPosition.x * 0.5 + 0.5, 0.5 - vertexPosition.y * 0.5);
   gl_Position = vec4(vertexPosition, 0.0, 1.0);
 }
 `
@@ -73,11 +87,16 @@ void main() {
 const FRAGMENT_SHADER_SOURCE = `#version 300 es
 precision highp float;
 
-in vec2 textureCoordinate;
 out vec4 fragmentColor;
 
-uniform sampler2D uDoodleTexture;
-uniform vec2 uTextureSize;
+uniform sampler2D uSignedDistanceTexture;
+uniform sampler2D uOriginalArtworkTexture;
+uniform vec2 uStageSize;
+uniform vec2 uCanvasPixelSize;
+uniform vec2 uArtworkCenter;
+uniform vec2 uArtworkScaledSize;
+uniform float uArtworkAspectRatio;
+uniform float uIsMobileViewport;
 uniform float uTwilightIntensity;
 uniform float uElapsedSeconds;
 uniform float uFinaleSurge;
@@ -118,39 +137,40 @@ float fractalNoise(vec2 point) {
   return value;
 }
 
-float sampleHaloRing(vec2 coordinate, float radiusPixels, float angleOffset) {
-  vec2 texelStep = radiusPixels / max(uTextureSize, vec2(1.0));
-  float totalAlpha = 0.0;
-  totalAlpha += texture(uDoodleTexture, coordinate + vec2(cos(angleOffset + 0.0), sin(angleOffset + 0.0)) * texelStep).a;
-  totalAlpha += texture(uDoodleTexture, coordinate + vec2(cos(angleOffset + 0.785398), sin(angleOffset + 0.785398)) * texelStep).a;
-  totalAlpha += texture(uDoodleTexture, coordinate + vec2(cos(angleOffset + 1.570796), sin(angleOffset + 1.570796)) * texelStep).a;
-  totalAlpha += texture(uDoodleTexture, coordinate + vec2(cos(angleOffset + 2.356194), sin(angleOffset + 2.356194)) * texelStep).a;
-  totalAlpha += texture(uDoodleTexture, coordinate + vec2(cos(angleOffset + 3.141593), sin(angleOffset + 3.141593)) * texelStep).a;
-  totalAlpha += texture(uDoodleTexture, coordinate + vec2(cos(angleOffset + 3.926991), sin(angleOffset + 3.926991)) * texelStep).a;
-  totalAlpha += texture(uDoodleTexture, coordinate + vec2(cos(angleOffset + 4.712389), sin(angleOffset + 4.712389)) * texelStep).a;
-  totalAlpha += texture(uDoodleTexture, coordinate + vec2(cos(angleOffset + 5.497787), sin(angleOffset + 5.497787)) * texelStep).a;
-  return totalAlpha * 0.125;
-}
-
-float sampleWideHalo(vec2 coordinate, float radiusPixels, float angleOffset) {
-  vec2 texelStep = radiusPixels / max(uTextureSize, vec2(1.0));
-  float totalAlpha = 0.0;
-  float interleavedOffset = angleOffset + 0.3926990817;
-  for (int tapIndex = 0; tapIndex < 8; tapIndex++) {
-    float angle = interleavedOffset + float(tapIndex) * 0.7853981634;
-    totalAlpha += texture(uDoodleTexture, coordinate + vec2(cos(angle), sin(angle)) * texelStep).a;
-  }
-  return totalAlpha * 0.125;
-}
-
 void main() {
-  vec4 doodleSample = texture(uDoodleTexture, textureCoordinate);
-  float inkAlpha = doodleSample.a;
-  float isAccentInk = smoothstep(0.14, 0.34, doodleSample.r - doodleSample.b) * inkAlpha;
+  vec2 normalizedWebgl = gl_FragCoord.xy / max(uCanvasPixelSize, vec2(1.0));
+  vec2 screenNormalized = vec2(normalizedWebgl.x, 1.0 - normalizedWebgl.y);
+  vec2 screenCss = screenNormalized * uStageSize;
+  vec2 artworkCoordinate = 0.5 + (screenCss - uArtworkCenter) / max(uArtworkScaledSize, vec2(1.0));
 
-  float aspectRatio = uTextureSize.x / max(uTextureSize.y, 1.0);
-  float noiseMedium = fractalNoise(textureCoordinate * vec2(7.5 * aspectRatio, 7.5) + vec2(uElapsedSeconds * 0.04, -uElapsedSeconds * 0.03));
-  float noiseFine = valueNoise(textureCoordinate * vec2(22.0 * aspectRatio, 22.0) + vec2(-uElapsedSeconds * 0.09, uElapsedSeconds * 0.12));
+  float insideArtwork =
+    smoothstep(0.0, 0.008, artworkCoordinate.x)
+    * smoothstep(0.0, 0.008, 1.0 - artworkCoordinate.x)
+    * smoothstep(0.0, 0.008, artworkCoordinate.y)
+    * smoothstep(0.0, 0.008, 1.0 - artworkCoordinate.y);
+
+  vec2 clampedCoordinate = clamp(artworkCoordinate, 0.001, 0.999);
+  vec3 signedDistanceSample = texture(uSignedDistanceTexture, clampedCoordinate).rgb;
+  vec3 originalArtworkSample = texture(uOriginalArtworkTexture, clampedCoordinate).rgb;
+
+  float tightSignedDistance = signedDistanceSample.r;
+  float outerDistanceOriginalPixels = (1.0 - signedDistanceSample.g) * 24.0;
+  float isAccentInk = smoothstep(0.32, 0.68, signedDistanceSample.b);
+
+  float edgeWidth = clamp(
+    length(vec2(dFdx(tightSignedDistance), dFdy(tightSignedDistance))) * 0.78,
+    0.014,
+    0.14
+  );
+  float inkCoverage = smoothstep(0.5 - edgeWidth, 0.5 + edgeWidth, tightSignedDistance) * insideArtwork;
+
+  float tightHalo = exp(-outerDistanceOriginalPixels * 0.42) * insideArtwork;
+  float wideEnvelope = smoothstep(0.0, 0.14, signedDistanceSample.g);
+  float wideHalo = exp(-outerDistanceOriginalPixels * 0.145) * wideEnvelope * insideArtwork;
+  float ambientPreGlow = exp(-outerDistanceOriginalPixels * 0.26) * wideEnvelope * insideArtwork;
+
+  float noiseMedium = fractalNoise(clampedCoordinate * vec2(7.5 * uArtworkAspectRatio, 7.5) + vec2(uElapsedSeconds * 0.04, -uElapsedSeconds * 0.03));
+  float noiseFine = valueNoise(clampedCoordinate * vec2(22.0 * uArtworkAspectRatio, 22.0) + vec2(-uElapsedSeconds * 0.09, uElapsedSeconds * 0.12));
 
   float chapterLit = 0.0;
   float chapterHeat = 0.0;
@@ -171,13 +191,13 @@ void main() {
       if (ellipse.z <= 0.0 || ellipse.w <= 0.0) {
         continue;
       }
-      vec2 delta = (textureCoordinate - ellipse.xy) / ellipse.zw;
+      vec2 delta = (artworkCoordinate - ellipse.xy) / ellipse.zw;
       float radialDistance = length(delta) + (noiseMedium - 0.5) * 0.12;
       float softMask = 1.0 - smoothstep(0.68, 1.38, radialDistance);
       membership = max(membership, softMask);
     }
 
-    vec2 originDelta = (textureCoordinate - uChapterOrigins[chapterIndex]) * vec2(max(aspectRatio, 0.56), 1.0);
+    vec2 originDelta = (artworkCoordinate - uChapterOrigins[chapterIndex]) * vec2(max(uArtworkAspectRatio, 0.56), 1.0);
     float waveDistance = length(originDelta) + (noiseMedium - 0.5) * 0.22 + (noiseFine - 0.5) * 0.06;
     float revealRadius = revealValue * 0.72;
     float waveMask = mix(
@@ -196,51 +216,37 @@ void main() {
     washGlow = max(washGlow, localReveal * (0.35 + 0.65 * heatValue));
   }
 
-  vec2 sparkDelta = (textureCoordinate - uRoadHeadNormalized) * vec2(aspectRatio, 1.0);
+  vec2 sparkDelta = (artworkCoordinate - uRoadHeadNormalized) * vec2(uArtworkAspectRatio, 1.0);
   float sparkDistance = length(sparkDelta);
-  float sparkInfluence = (1.0 - smoothstep(0.0, 0.145, sparkDistance)) * uRoadSparkActive;
+  float sparkInfluence = (1.0 - smoothstep(0.0, 0.145, sparkDistance)) * uRoadSparkActive * insideArtwork;
 
-  vec2 pointerDelta = (textureCoordinate - uPointerNormalized) * vec2(aspectRatio, 1.0);
+  vec2 pointerDelta = (artworkCoordinate - uPointerNormalized) * vec2(uArtworkAspectRatio, 1.0);
   float pointerDistance = length(pointerDelta);
-  float pointerWarmth = (1.0 - smoothstep(0.0, 0.19, pointerDistance)) * uPointerStrength * 0.28;
+  float pointerWarmth = (1.0 - smoothstep(0.0, 0.19, pointerDistance)) * uPointerStrength * 0.28 * insideArtwork;
 
   float shimmer = 0.94 + 0.06 * sin(uElapsedSeconds * 2.1 + noiseFine * 6.28318);
-  float innerRadius = 3.2 + sin(uElapsedSeconds * 1.4 + noiseMedium * 3.14) * 0.22;
-  float outerRadius = 11.2 + (noiseFine - 0.5) * 1.2;
 
-  float innerHalo = 0.0;
-  float wideHalo = 0.0;
-  if (uTwilightIntensity >= 0.015) {
-    innerHalo = sampleHaloRing(textureCoordinate, innerRadius, noiseMedium * 1.4);
-    wideHalo = sampleWideHalo(textureCoordinate, outerRadius, -noiseFine * 1.2);
-  }
-  float ambientPreGlow = mix(innerHalo, wideHalo, 0.55);
-
-  // Twilight surface: deep architectural cobalt-navy with warm upper-right zenith echo
-  float diagonalAxis = clamp(textureCoordinate.x * 0.56 + (1.0 - textureCoordinate.y) * 0.44, 0.0, 1.0);
-  vec3 twilightBase = mix(vec3(0.039, 0.094, 0.184), vec3(0.098, 0.220, 0.396), diagonalAxis);
-  float zenithDistance = length((textureCoordinate - vec2(0.88, 0.08)) * vec2(aspectRatio * 0.85, 1.0));
+  // Seamless full-viewport twilight blueprint surface (no hard box edges)
+  float twilightAxis = clamp(screenNormalized.x * 0.56 + (1.0 - screenNormalized.y) * 0.44, 0.0, 1.0);
+  vec3 twilightBase = mix(vec3(0.039, 0.094, 0.184), vec3(0.098, 0.220, 0.396), twilightAxis);
+  float screenAspectRatio = uStageSize.x / max(uStageSize.y, 1.0);
+  float zenithDistance = length((screenNormalized - vec2(0.88, 0.08)) * vec2(screenAspectRatio * 0.85, 1.0));
   float zenithBloom = pow(1.0 - smoothstep(0.0, 0.98, zenithDistance), 1.85);
   twilightBase += vec3(0.24, 0.19, 0.11) * zenithBloom * 0.42;
 
-  // Faint blueprint constellation coordinate wash behind active realms
-  twilightBase += vec3(0.055, 0.14, 0.26) * washGlow * 0.42;
+  twilightBase += vec3(0.055, 0.14, 0.26) * washGlow * insideArtwork * 0.40;
   twilightBase += vec3(0.20, 0.15, 0.06) * uFinaleSurge * 0.12;
 
-  // Soft edge vignette keeps zoomed camera framing cinematic
-  vec2 centered = textureCoordinate - vec2(0.5);
-  float vignette = 1.0 - smoothstep(0.46, 0.96, length(centered * vec2(1.04, 1.0)));
-  twilightBase *= mix(0.91, 1.0, vignette);
+  vec2 centeredScreen = screenNormalized - vec2(0.5);
+  float vignette = 1.0 - smoothstep(0.48, 0.96, length(centeredScreen * vec2(1.04, 1.0)));
+  twilightBase *= mix(0.92, 1.0, vignette);
 
-  // Luminous Ring-style starlight glow on ink strokes (twilight mode)
   float effectiveHeat = clamp(
     chapterHeat + wavefrontFlare * 0.92 + sparkInfluence * 0.85 + pointerWarmth + uFinaleSurge * 0.36,
     0.0,
     1.28
   );
   float glowStrength = pow(smoothstep(0.08, 1.0, effectiveHeat), 1.16) * shimmer * mix(1.0, 0.72, uFinaleSurge);
-  float haloFalloff = clamp(wideHalo * 0.80 + ambientPreGlow * 0.40, 0.0, 1.0);
-  float tightFalloff = clamp(innerHalo * 1.14, 0.0, 1.0);
 
   vec3 dormantStrokeColor = vec3(0.45, 0.69, 0.93);
   vec3 visitedStrokeColor = vec3(0.82, 0.92, 1.0);
@@ -251,11 +257,10 @@ void main() {
   vec3 innerGlowColor = mix(vec3(0.55, 0.84, 1.0), vec3(1.0, 0.87, 0.52), smoothstep(0.18, 0.78, effectiveHeat));
 
   vec3 twilightColor = twilightBase;
-  twilightColor += outerGlowColor * haloFalloff * glowStrength * 0.58;
-  twilightColor += innerGlowColor * tightFalloff * glowStrength * 0.72;
-  twilightColor += vec3(0.38, 0.78, 1.0) * sparkInfluence * (1.0 - smoothstep(0.0, 0.145, sparkDistance)) * 0.09;
+  twilightColor += outerGlowColor * wideHalo * glowStrength * 0.44;
+  twilightColor += innerGlowColor * tightHalo * glowStrength * 0.66;
+  twilightColor += vec3(0.38, 0.78, 1.0) * sparkInfluence * (1.0 - smoothstep(0.0, 0.145, sparkDistance)) * 0.08;
 
-  // Stroke core progression: cold blue pencil -> visited chalk -> glowing gold -> incandescent white-gold
   float coreProgress = smoothstep(0.0, 0.42, chapterLit);
   vec3 strokeColor = mix(dormantStrokeColor, visitedStrokeColor, coreProgress);
   strokeColor = mix(strokeColor, activeGoldColor, smoothstep(0.35, 0.82, effectiveHeat));
@@ -264,35 +269,45 @@ void main() {
   vec3 accentGlowColor = mix(vec3(0.98, 0.48, 0.34), vec3(1.0, 0.89, 0.72), smoothstep(0.55, 1.1, effectiveHeat));
   strokeColor = mix(strokeColor, accentGlowColor, isAccentInk * 0.92);
 
-  float strokeOpacity = mix(0.18, 1.0, clamp(max(coreProgress, sparkInfluence * 0.8 + pointerWarmth * 0.65), 0.0, 1.0));
-  twilightColor = mix(twilightColor, strokeColor, inkAlpha * strokeOpacity);
+  float strokeOpacity = mix(0.19, 1.0, clamp(max(coreProgress, sparkInfluence * 0.8 + pointerWarmth * 0.65), 0.0, 1.0));
+  twilightColor = mix(twilightColor, strokeColor, inkCoverage * strokeOpacity);
 
-  // Subtle ambient pre-glow on near-threshold dormant lines
   float wakingEdge = smoothstep(0.0, 0.25, chapterHeat + sparkInfluence + wavefrontFlare) * (1.0 - coreProgress);
-  twilightColor += vec3(0.40, 0.76, 1.0) * ambientPreGlow * wakingEdge * 0.36;
+  twilightColor += vec3(0.40, 0.76, 1.0) * ambientPreGlow * wakingEdge * 0.30;
 
-  // Daylight surface: sunlit studio ivory paper matching Profile Act I & Act III
-  vec3 daylightBase = mix(vec3(1.0, 0.980, 0.949), vec3(0.988, 0.961, 0.914), clamp(textureCoordinate.y * 0.7 + 0.15, 0.0, 1.0));
-  float cornerSun = pow(1.0 - smoothstep(0.0, 0.85, length((textureCoordinate - vec2(0.88, 0.10)) * vec2(aspectRatio * 0.82, 1.0))), 1.6);
-  daylightBase = mix(daylightBase, vec3(1.0, 0.925, 0.790), cornerSun * 0.42);
-  daylightBase = mix(daylightBase, vec3(0.985, 0.890, 0.720), washGlow * 0.24);
+  // Original artwork palette for the Finale reveal (matching bg.webp / bg-mobile.webp)
+  float skyAxis = clamp(screenNormalized.x * 0.58 + (1.0 - screenNormalized.y) * 0.42, 0.0, 1.0);
+  vec3 desktopMarginLeft = vec3(0.580, 0.831, 0.961); // #94d4f5
+  vec3 desktopMarginMid = vec3(0.796, 0.886, 0.945);  // #cbe2f1
+  vec3 desktopMarginRight = vec3(0.965, 0.918, 0.871); // #f6eade
+  vec3 desktopMargin = mix(
+    mix(desktopMarginLeft, desktopMarginMid, smoothstep(0.0, 0.5, skyAxis)),
+    desktopMarginRight,
+    smoothstep(0.48, 1.0, skyAxis)
+  );
 
-  vec3 daylightInk = mix(vec3(0.086, 0.153, 0.239), doodleSample.rgb, smoothstep(0.12, 0.30, doodleSample.r - doodleSample.b));
-  float daylightStrokeAlpha = mix(0.22, 1.0, max(chapterLit, smoothstep(0.12, 0.55, 1.0 - uTwilightIntensity)));
-  vec3 daylightColor = mix(daylightBase, daylightInk, inkAlpha * daylightStrokeAlpha);
+  vec3 mobileMarginLeft = vec3(0.349, 0.702, 0.925); // #59b3ec
+  vec3 mobileMarginMid = vec3(0.557, 0.788, 0.957);  // #8ec9f4
+  vec3 mobileMarginRight = vec3(0.969, 0.812, 0.643); // #f7cfa4
+  vec3 mobileMargin = mix(
+    mix(mobileMarginLeft, mobileMarginMid, smoothstep(0.0, 0.52, skyAxis)),
+    mobileMarginRight,
+    smoothstep(0.5, 1.0, skyAxis)
+  );
+  vec3 originalMarginColor = mix(desktopMargin, mobileMargin, uIsMobileViewport);
 
-  // Golden morning bloom flashes briefly right as twilight dissolves into daylight
+  vec3 crispedOriginalArtwork = mix(
+    originalArtworkSample,
+    vec3(0.996, 0.998, 1.0),
+    inkCoverage * (1.0 - isAccentInk) * 0.32
+  );
+  vec3 originalColor = mix(originalMarginColor, crispedOriginalArtwork, insideArtwork);
+
   float dawnPulse = uFinaleSurge * (1.0 - uTwilightIntensity * 0.35);
-  vec3 composedColor = mix(daylightColor, twilightColor, uTwilightIntensity);
+  vec3 composedColor = mix(originalColor, twilightColor, uTwilightIntensity);
   composedColor = mix(composedColor, vec3(1.0, 0.965, 0.88), dawnPulse * 0.08);
 
-  float edgeFeather =
-    smoothstep(0.0, 0.015, textureCoordinate.x)
-    * smoothstep(0.0, 0.015, 1.0 - textureCoordinate.x)
-    * smoothstep(0.0, 0.015, textureCoordinate.y)
-    * smoothstep(0.0, 0.015, 1.0 - textureCoordinate.y);
-
-  fragmentColor = vec4(clamp(composedColor, 0.0, 1.0) * edgeFeather, edgeFeather);
+  fragmentColor = vec4(clamp(composedColor, 0.0, 1.0), 1.0);
 }
 `
 
@@ -383,6 +398,48 @@ function createProgram(
   return shaderProgram
 }
 
+function uploadTexture(
+  webglContext: WebGL2RenderingContext,
+  image: HTMLImageElement,
+): WebGLTexture | null {
+  const texture = webglContext.createTexture()
+  if (!texture) return null
+  webglContext.bindTexture(webglContext.TEXTURE_2D, texture)
+  webglContext.pixelStorei(webglContext.UNPACK_FLIP_Y_WEBGL, 0)
+  webglContext.pixelStorei(webglContext.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0)
+  webglContext.texParameteri(
+    webglContext.TEXTURE_2D,
+    webglContext.TEXTURE_WRAP_S,
+    webglContext.CLAMP_TO_EDGE,
+  )
+  webglContext.texParameteri(
+    webglContext.TEXTURE_2D,
+    webglContext.TEXTURE_WRAP_T,
+    webglContext.CLAMP_TO_EDGE,
+  )
+  webglContext.texParameteri(
+    webglContext.TEXTURE_2D,
+    webglContext.TEXTURE_MIN_FILTER,
+    webglContext.LINEAR_MIPMAP_LINEAR,
+  )
+  webglContext.texParameteri(
+    webglContext.TEXTURE_2D,
+    webglContext.TEXTURE_MAG_FILTER,
+    webglContext.LINEAR,
+  )
+  webglContext.texImage2D(
+    webglContext.TEXTURE_2D,
+    0,
+    webglContext.RGBA,
+    webglContext.RGBA,
+    webglContext.UNSIGNED_BYTE,
+    image,
+  )
+  webglContext.generateMipmap(webglContext.TEXTURE_2D)
+  webglContext.bindTexture(webglContext.TEXTURE_2D, null)
+  return texture
+}
+
 export default function StarlightJourneyCanvas({
   geometry,
   chapters,
@@ -392,9 +449,17 @@ export default function StarlightJourneyCanvas({
   pointerNormalizedHorizontal,
   pointerNormalizedVertical,
   pointerStrength,
+  cameraTranslateHorizontalPercent,
+  cameraTranslateVerticalPercent,
+  cameraScale,
+  mobilePanVerticalOffsetPixels,
+  pointerParallaxHorizontalPixels,
+  pointerParallaxVerticalPixels,
+  isMobileViewport,
   isStageVisible,
   prefersReducedMotion,
   onRendererStateChange,
+  onCameraFrame,
 }: StarlightJourneyCanvasProps) {
   const webglCanvasReference = useRef<HTMLCanvasElement>(null)
   const motesCanvasReference = useRef<HTMLCanvasElement>(null)
@@ -404,21 +469,27 @@ export default function StarlightJourneyCanvas({
   const programReference = useRef<WebGLProgram | null>(null)
   const vertexArrayReference = useRef<WebGLVertexArrayObject | null>(null)
   const vertexBufferReference = useRef<WebGLBuffer | null>(null)
-  const textureReference = useRef<WebGLTexture | null>(null)
+  const signedDistanceTextureReference = useRef<WebGLTexture | null>(null)
+  const originalArtworkTextureReference = useRef<WebGLTexture | null>(null)
   const uniformsReference = useRef<ShaderUniformLocations | null>(null)
   const motesReference = useRef<StarlightMote[]>(createSeededMotes())
   const isTextureReadyReference = useRef(false)
   const startTimestampReference = useRef<number>(0)
   const previousProgressReference = useRef<number>(journeyProgress.get())
   const renderReadyReference = useRef(false)
+  const stageSizeReference = useRef({ widthPixels: 1, heightPixels: 1 })
 
   const geometryReference = useRef(geometry)
   const chaptersReference = useRef(chapters)
+  const isMobileViewportReference = useRef(isMobileViewport)
+  const onCameraFrameReference = useRef(onCameraFrame)
 
   useEffect(() => {
     geometryReference.current = geometry
     chaptersReference.current = chapters
-  }, [geometry, chapters])
+    isMobileViewportReference.current = isMobileViewport
+    onCameraFrameReference.current = onCameraFrame
+  }, [geometry, chapters, isMobileViewport, onCameraFrame])
 
   const ellipseArrayReference = useRef(
     new Float32Array(TOTAL_ELLIPSE_SLOTS * 4),
@@ -440,11 +511,11 @@ export default function StarlightJourneyCanvas({
     }
 
     const webglContext = canvasElement.getContext("webgl2", {
-      alpha: true,
+      alpha: false,
       antialias: false,
       depth: false,
       stencil: false,
-      premultipliedAlpha: true,
+      premultipliedAlpha: false,
       preserveDrawingBuffer: false,
     })
 
@@ -493,13 +564,34 @@ export default function StarlightJourneyCanvas({
     webglContext.bindVertexArray(null)
 
     const uniforms: ShaderUniformLocations = {
-      doodleTexture: webglContext.getUniformLocation(
+      signedDistanceTexture: webglContext.getUniformLocation(
         shaderProgram,
-        "uDoodleTexture",
+        "uSignedDistanceTexture",
       ),
-      textureSize: webglContext.getUniformLocation(
+      originalArtworkTexture: webglContext.getUniformLocation(
         shaderProgram,
-        "uTextureSize",
+        "uOriginalArtworkTexture",
+      ),
+      stageSize: webglContext.getUniformLocation(shaderProgram, "uStageSize"),
+      canvasPixelSize: webglContext.getUniformLocation(
+        shaderProgram,
+        "uCanvasPixelSize",
+      ),
+      artworkCenter: webglContext.getUniformLocation(
+        shaderProgram,
+        "uArtworkCenter",
+      ),
+      artworkScaledSize: webglContext.getUniformLocation(
+        shaderProgram,
+        "uArtworkScaledSize",
+      ),
+      artworkAspectRatio: webglContext.getUniformLocation(
+        shaderProgram,
+        "uArtworkAspectRatio",
+      ),
+      isMobileViewport: webglContext.getUniformLocation(
+        shaderProgram,
+        "uIsMobileViewport",
       ),
       twilightIntensity: webglContext.getUniformLocation(
         shaderProgram,
@@ -567,9 +659,13 @@ export default function StarlightJourneyCanvas({
       canvasElement.removeEventListener("webglcontextlost", handleContextLost)
       renderReadyReference.current = false
       isTextureReadyReference.current = false
-      if (textureReference.current) {
-        webglContext.deleteTexture(textureReference.current)
-        textureReference.current = null
+      if (signedDistanceTextureReference.current) {
+        webglContext.deleteTexture(signedDistanceTextureReference.current)
+        signedDistanceTextureReference.current = null
+      }
+      if (originalArtworkTextureReference.current) {
+        webglContext.deleteTexture(originalArtworkTextureReference.current)
+        originalArtworkTextureReference.current = null
       }
       webglContext.deleteBuffer(vertexBuffer)
       webglContext.deleteVertexArray(vertexArray)
@@ -588,72 +684,88 @@ export default function StarlightJourneyCanvas({
     if (!webglContext || !renderReadyReference.current) return
 
     let isCancelled = false
-    const image = new window.Image()
-    image.decoding = "async"
-    image.crossOrigin = "anonymous"
+    let signedDistanceImage: HTMLImageElement | null = null
+    let originalArtworkImage: HTMLImageElement | null = null
 
-    image.onload = () => {
-      if (isCancelled || !contextReference.current) return
-      const activeContext = contextReference.current
-      if (textureReference.current) {
-        activeContext.deleteTexture(textureReference.current)
+    isTextureReadyReference.current = false
+
+    const finalizeTextures = () => {
+      if (
+        isCancelled
+        || !contextReference.current
+        || !signedDistanceImage
+        || !originalArtworkImage
+      ) {
+        return
       }
-      const texture = activeContext.createTexture()
-      if (!texture) {
+      const activeContext = contextReference.current
+      if (signedDistanceTextureReference.current) {
+        activeContext.deleteTexture(signedDistanceTextureReference.current)
+      }
+      if (originalArtworkTextureReference.current) {
+        activeContext.deleteTexture(originalArtworkTextureReference.current)
+      }
+      const signedDistanceTexture = uploadTexture(
+        activeContext,
+        signedDistanceImage,
+      )
+      const originalArtworkTexture = uploadTexture(
+        activeContext,
+        originalArtworkImage,
+      )
+      if (!signedDistanceTexture || !originalArtworkTexture) {
+        if (signedDistanceTexture) {
+          activeContext.deleteTexture(signedDistanceTexture)
+        }
+        if (originalArtworkTexture) {
+          activeContext.deleteTexture(originalArtworkTexture)
+        }
         onRendererStateChange("svg-fallback")
         return
       }
-      activeContext.bindTexture(activeContext.TEXTURE_2D, texture)
-      activeContext.pixelStorei(activeContext.UNPACK_FLIP_Y_WEBGL, 0)
-      activeContext.pixelStorei(activeContext.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0)
-      activeContext.texParameteri(
-        activeContext.TEXTURE_2D,
-        activeContext.TEXTURE_WRAP_S,
-        activeContext.CLAMP_TO_EDGE,
-      )
-      activeContext.texParameteri(
-        activeContext.TEXTURE_2D,
-        activeContext.TEXTURE_WRAP_T,
-        activeContext.CLAMP_TO_EDGE,
-      )
-      activeContext.texParameteri(
-        activeContext.TEXTURE_2D,
-        activeContext.TEXTURE_MIN_FILTER,
-        activeContext.LINEAR_MIPMAP_LINEAR,
-      )
-      activeContext.texParameteri(
-        activeContext.TEXTURE_2D,
-        activeContext.TEXTURE_MAG_FILTER,
-        activeContext.LINEAR,
-      )
-      activeContext.texImage2D(
-        activeContext.TEXTURE_2D,
-        0,
-        activeContext.RGBA,
-        activeContext.RGBA,
-        activeContext.UNSIGNED_BYTE,
-        image,
-      )
-      activeContext.generateMipmap(activeContext.TEXTURE_2D)
-      activeContext.bindTexture(activeContext.TEXTURE_2D, null)
-
-      textureReference.current = texture
+      signedDistanceTextureReference.current = signedDistanceTexture
+      originalArtworkTextureReference.current = originalArtworkTexture
       isTextureReadyReference.current = true
       onRendererStateChange("webgl2")
     }
 
-    image.onerror = () => {
-      if (!isCancelled) {
-        onRendererStateChange("svg-fallback")
+    const loadImage = (
+      sourceUrl: string,
+      onComplete: (loadedImage: HTMLImageElement) => void,
+    ) => {
+      const image = new window.Image()
+      image.decoding = "async"
+      image.onload = () => {
+        if (!isCancelled) {
+          onComplete(image)
+        }
       }
+      image.onerror = () => {
+        if (!isCancelled) {
+          onRendererStateChange("svg-fallback")
+        }
+      }
+      image.src = sourceUrl
     }
 
-    image.src = geometry.imageHref
+    loadImage(geometry.signedDistanceFieldImageHref, (loadedImage) => {
+      signedDistanceImage = loadedImage
+      finalizeTextures()
+    })
+    loadImage(geometry.originalImageHref, (loadedImage) => {
+      originalArtworkImage = loadedImage
+      finalizeTextures()
+    })
 
     return () => {
       isCancelled = true
     }
-  }, [geometry.imageHref, onRendererStateChange, prefersReducedMotion])
+  }, [
+    geometry.originalImageHref,
+    geometry.signedDistanceFieldImageHref,
+    onRendererStateChange,
+    prefersReducedMotion,
+  ])
 
   useEffect(() => {
     if (prefersReducedMotion) return
@@ -663,14 +775,15 @@ export default function StarlightJourneyCanvas({
     if (!containerElement || !webglCanvas || !motesCanvas) return
 
     const updateCanvasDimensions = () => {
+      const widthPixels = Math.max(1, containerElement.clientWidth)
+      const heightPixels = Math.max(1, containerElement.clientHeight)
+      stageSizeReference.current = { widthPixels, heightPixels }
+
       const devicePixelRatio = Math.min(window.devicePixelRatio || 1, 2)
-      const pixelWidth = Math.max(
-        1,
-        Math.round(containerElement.clientWidth * devicePixelRatio),
-      )
+      const pixelWidth = Math.max(1, Math.round(widthPixels * devicePixelRatio))
       const pixelHeight = Math.max(
         1,
-        Math.round(containerElement.clientHeight * devicePixelRatio),
+        Math.round(heightPixels * devicePixelRatio),
       )
 
       if (
@@ -719,6 +832,8 @@ export default function StarlightJourneyCanvas({
 
       const activeGeometry = geometryReference.current
       const activeChapters = chaptersReference.current
+      const activeIsMobile = isMobileViewportReference.current
+      const stageSize = stageSizeReference.current
       const currentProgress = journeyProgress.get()
       const progressVelocity =
         (currentProgress - previousProgressReference.current)
@@ -732,10 +847,25 @@ export default function StarlightJourneyCanvas({
         activeChapters,
       )
 
+      const cameraMetrics = computeStageCameraMetrics({
+        stageWidthPixels: stageSize.widthPixels,
+        stageHeightPixels: stageSize.heightPixels,
+        artworkWidth: activeGeometry.canvasWidth,
+        artworkHeight: activeGeometry.canvasHeight,
+        zoom: cameraScale.get(),
+        horizontalShiftPercent: cameraTranslateHorizontalPercent.get(),
+        verticalShiftPercent: cameraTranslateVerticalPercent.get(),
+        mobilePanVerticalOffsetPixels: mobilePanVerticalOffsetPixels.get(),
+        pointerParallaxHorizontalPixels: pointerParallaxHorizontalPixels.get(),
+        pointerParallaxVerticalPixels: pointerParallaxVerticalPixels.get(),
+        isMobileViewport: activeIsMobile,
+      })
+
       const webglContext = contextReference.current
       const shaderProgram = programReference.current
       const vertexArray = vertexArrayReference.current
-      const texture = textureReference.current
+      const signedDistanceTexture = signedDistanceTextureReference.current
+      const originalArtworkTexture = originalArtworkTextureReference.current
       const uniforms = uniformsReference.current
       const webglCanvas = webglCanvasReference.current
 
@@ -743,7 +873,8 @@ export default function StarlightJourneyCanvas({
         webglContext
         && shaderProgram
         && vertexArray
-        && texture
+        && signedDistanceTexture
+        && originalArtworkTexture
         && uniforms
         && webglCanvas
         && isTextureReadyReference.current
@@ -805,22 +936,51 @@ export default function StarlightJourneyCanvas({
         const roadHeadVertical =
           sparkVerticalPosition.get() / activeGeometry.canvasHeight
         const roadSparkActive =
-          currentProgress > 0.008 && currentProgress < 0.96 ? 1 : 0
+          currentProgress > 0.008 && currentProgress < 0.91 ? 1 : 0
 
         webglContext.viewport(0, 0, webglCanvas.width, webglCanvas.height)
-        webglContext.clearColor(0, 0, 0, 0)
-        webglContext.clear(webglContext.COLOR_BUFFER_BIT)
         // biome-ignore lint/correctness/useHookAtTopLevel: WebGL2 API method, not a React hook
         webglContext.useProgram(shaderProgram)
         webglContext.bindVertexArray(vertexArray)
 
         webglContext.activeTexture(webglContext.TEXTURE0)
-        webglContext.bindTexture(webglContext.TEXTURE_2D, texture)
-        webglContext.uniform1i(uniforms.doodleTexture, 0)
+        webglContext.bindTexture(webglContext.TEXTURE_2D, signedDistanceTexture)
+        webglContext.uniform1i(uniforms.signedDistanceTexture, 0)
+
+        webglContext.activeTexture(webglContext.TEXTURE1)
+        webglContext.bindTexture(
+          webglContext.TEXTURE_2D,
+          originalArtworkTexture,
+        )
+        webglContext.uniform1i(uniforms.originalArtworkTexture, 1)
+
         webglContext.uniform2f(
-          uniforms.textureSize,
-          activeGeometry.canvasWidth,
-          activeGeometry.canvasHeight,
+          uniforms.stageSize,
+          stageSize.widthPixels,
+          stageSize.heightPixels,
+        )
+        webglContext.uniform2f(
+          uniforms.canvasPixelSize,
+          webglCanvas.width,
+          webglCanvas.height,
+        )
+        webglContext.uniform2f(
+          uniforms.artworkCenter,
+          cameraMetrics.centerHorizontalPixels,
+          cameraMetrics.centerVerticalPixels,
+        )
+        webglContext.uniform2f(
+          uniforms.artworkScaledSize,
+          cameraMetrics.scaledWidthPixels,
+          cameraMetrics.scaledHeightPixels,
+        )
+        webglContext.uniform1f(
+          uniforms.artworkAspectRatio,
+          activeGeometry.canvasWidth / Math.max(activeGeometry.canvasHeight, 1),
+        )
+        webglContext.uniform1f(
+          uniforms.isMobileViewport,
+          activeIsMobile ? 1 : 0,
         )
         webglContext.uniform1f(uniforms.twilightIntensity, twilightIntensity)
         webglContext.uniform1f(uniforms.elapsedSeconds, elapsedSeconds)
@@ -844,6 +1004,7 @@ export default function StarlightJourneyCanvas({
 
         webglContext.drawArrays(webglContext.TRIANGLES, 0, 6)
         webglContext.bindVertexArray(null)
+        onCameraFrameReference.current?.(cameraMetrics)
       }
 
       const motesCanvas = motesCanvasReference.current
@@ -935,10 +1096,16 @@ export default function StarlightJourneyCanvas({
       window.cancelAnimationFrame(animationFrameIdentifier)
     }
   }, [
+    cameraScale,
+    cameraTranslateHorizontalPercent,
+    cameraTranslateVerticalPercent,
     isStageVisible,
     journeyProgress,
+    mobilePanVerticalOffsetPixels,
     pointerNormalizedHorizontal,
     pointerNormalizedVertical,
+    pointerParallaxHorizontalPixels,
+    pointerParallaxVerticalPixels,
     pointerStrength,
     prefersReducedMotion,
     sparkHorizontalPosition,
