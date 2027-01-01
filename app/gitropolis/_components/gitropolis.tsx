@@ -1,6 +1,5 @@
 "use client"
 
-import { SiGithub } from "@icons-pack/react-simple-icons"
 import {
   AlertCircle,
   Building2,
@@ -13,6 +12,7 @@ import {
 import Image from "next/image"
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import { match } from "ts-pattern"
+import { SiGithub } from "@/app/_components/brand-icons"
 import { createDemoMultiYearContributions } from "../_lib/demo-contributions"
 import { type GithubDataResult, getGithubData } from "../_lib/github"
 import { buildGitropolisShareUrl } from "../_lib/share"

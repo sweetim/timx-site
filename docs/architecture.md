@@ -10,10 +10,10 @@ timx-site is a personal portfolio and developer tools site built with Next.js 16
 |---|---|
 | Framework | Next.js 16 (App Router) |
 | UI | React 19, Tailwind CSS 4 |
-| Language | TypeScript 5 |
+| Language | TypeScript 5 (typechecked via tsgo / @typescript/native-preview) |
 | Package manager | Bun 1 via mise |
 | Pattern matching | ts-pattern 5 |
-| Icons | lucide-react, @icons-pack/react-simple-icons |
+| Icons | lucide-react, inline SVG brand icons |
 | Virtual list | @tanstack/react-virtual |
 | Animation | motion 12 |
 | 3D rendering | three 0.188 (@types/three) |
@@ -205,8 +205,9 @@ All developer tool routes are static (no dynamic segments). The LLM Pricing tool
 | `mise.toml` | Pins Bun 1 for local development via mise |
 | `bun.lock` | Bun dependency lockfile for the main application |
 | `next-env.d.ts` | Next.js generated type declarations |
-| `next.config.ts` | Next.js configuration (image remote patterns, WASM content-type header) |
+| `next.config.ts` | Next.js configuration (TypeScript build config with `ignoreBuildErrors` and `tsconfigPath`, image remote patterns, WASM content-type header) |
 | `tsconfig.json` | TypeScript configuration |
+| `tsconfig.build.json` | Production build TypeScript config extending `tsconfig.json`, excluding Storybook stories and `.next/dev/types` |
 | `postcss.config.mjs` | PostCSS with Tailwind |
 | `eslint.config.mjs` | ESLint flat config with generated output ignores |
 | `biome.json` | Biome linter/formatter config |
@@ -233,6 +234,7 @@ Generated or dependency-managed directories such as `.next/`, `node_modules/`, `
 | `app/globals.css` | Tailwind import, theme tokens (`--font-display`, `--font-sans`, dev palette), scrollbar styles (including sunlit `html:has(.profile-stage)` scrollbar), maker profile background styling, scoped `.profile-stage` tokens/selection, sunlit sunlight bloom/horizon veil, pure-CSS masked hero reveal keyframes, and global button bounce (hover scale scoped to `@media (hover: hover)`) |
 | `app/privacy/page.tsx` | Privacy policy page |
 | `app/terms/page.tsx` | Terms of service page |
+| `app/_components/brand-icons.tsx` | Inline SVG brand icon components and hex constants replacing `@icons-pack/react-simple-icons` |
 | `app/_components/CinematicBackdrop.tsx` | Client backdrop component with scroll-parallax doodle world, golden-hour sunlight bloom, and subtle top atmospheric sheen respecting `prefers-reduced-motion` |
 | `app/_components/CinematicMotion.tsx` | Client motion primitives (`CinematicMotionProvider`, `HeroDioramaStage`, `CinematicBandReveal`, `ScrollCue`) powered by `motion/react` |
 | `app/_components/DoodleJourney.tsx` | Client component rendering the interactive Starlight Blueprint career timeline with dark Chapter I entry, unscaled full-bleed stage, ref-synced SVG `viewBox` and beacons, segmented `"drawn"`/`"bridge"` road trails fading at the Finale, rotating compass rose, Director's Cut auto-play, inscribed chapter plate, and SVG/original-image fallback |
@@ -430,7 +432,6 @@ Storybook stories are colocated with their UI components: `app/_components/Profi
 | `@codemirror/lang-sql` | ^6.10.0 | CodeMirror SQL language support |
 | `@codemirror/state` | ^6.6.0 | CodeMirror editor state |
 | `@codemirror/view` | ^6.43.0 | CodeMirror editor view |
-| `@icons-pack/react-simple-icons` | ^13.13.0 | Brand and social SVG icons |
 | `@imgly/background-removal` | ^1.7.0 | Client-side AI background removal |
 | `@next/third-parties` | ^16.2.4 | Google Analytics integration |
 | `@react-three/drei` | ^10.7.7 | Three.js helpers (OrbitControls, OrthographicCamera) for Gitropolis city view |
@@ -466,6 +467,7 @@ Storybook stories are colocated with their UI components: `app/_components/Profi
 | `@types/react-dom` | ^19 | React DOM type definitions |
 | `@types/sql.js` | ^1.4.11 | sql.js type definitions |
 | `@types/three` | ^0.184.1 | Three.js type definitions |
+| `@typescript/native-preview` | ^7.0.0-dev.20260707.2 | Native Go TypeScript compiler (`tsgo`) used for `typecheck` and `build` scripts |
 | `eslint` | ^9 | JavaScript linter |
 | `eslint-config-next` | 16.2.2 | Next.js ESLint config |
 | `eslint-plugin-storybook` | ^10.3.4 | Storybook ESLint plugin |

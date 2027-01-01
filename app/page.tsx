@@ -1,3 +1,6 @@
+import { Building2 } from "lucide-react"
+import type { Metadata } from "next"
+import Link from "next/link"
 import {
   SiDiscord,
   SiDiscordHex,
@@ -9,10 +12,7 @@ import {
   SiGitlabHex,
   SiStackoverflow,
   SiStackoverflowHex,
-} from "@icons-pack/react-simple-icons"
-import { Building2 } from "lucide-react"
-import type { Metadata } from "next"
-import Link from "next/link"
+} from "@/app/_components/brand-icons"
 import CinematicBackdrop from "@/app/_components/CinematicBackdrop"
 import type { DoodleJourneyChapter } from "@/app/_components/DoodleJourney"
 import { ItemListJsonLd, PersonJsonLd } from "@/app/_components/json-ld"
