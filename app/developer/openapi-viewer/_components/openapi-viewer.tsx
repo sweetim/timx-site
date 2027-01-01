@@ -1,7 +1,7 @@
 "use client"
 
 import clsx from "clsx"
-import { AlertTriangle, RefreshCw, Upload, X } from "lucide-react"
+import { AlertTriangle, PanelLeft, RefreshCw, Upload, X } from "lucide-react"
 import {
   type FC,
   type ReactNode,
@@ -36,13 +36,15 @@ import { UploadZone } from "./upload-zone"
 const isFileSystemAccessSupported =
   typeof window !== "undefined" && "showOpenFilePicker" in window
 
-const OpenApiViewer: FC<{ landingContent: ReactNode }> = ({
-  landingContent,
-}) => {
+const OpenApiViewer: FC<{
+  landingHeader: ReactNode
+  landingFeatures: ReactNode
+}> = ({ landingHeader, landingFeatures }) => {
   const [state, setState] = useState<ViewerState>({ phase: "empty" })
   const [selectedEndpoint, setSelectedEndpoint] =
     useState<OpenApiOperation | null>(null)
   const [showSuggestions, setShowSuggestions] = useState(false)
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const [fileName, setFileName] = useState<string | null>(null)
   const { recentFiles, addHandle, addPastedSpec, removeHandle, refreshFiles } =
     useFileHandles()
@@ -247,9 +249,27 @@ const OpenApiViewer: FC<{ landingContent: ReactNode }> = ({
     setSelectedEndpoint(null)
     setFileName(null)
     setShowSuggestions(false)
+    setIsSidebarOpen(false)
     setCurrentHandle(null)
     if (fileInputRef.current) fileInputRef.current.value = ""
     if (history.state?.loaded) history.back()
+  }, [])
+
+  useEffect(() => {
+    if (!isSidebarOpen) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsSidebarOpen(false)
+      }
+    }
+    document.addEventListener("keydown", handleKeyDown)
+    return () => document.removeEventListener("keydown", handleKeyDown)
+  }, [isSidebarOpen])
+
+  const handleSelectEndpoint = useCallback((endpoint: OpenApiOperation) => {
+    setSelectedEndpoint(endpoint)
+    setShowSuggestions(false)
+    setIsSidebarOpen(false)
   }, [])
 
   const handleRefresh = useCallback(async () => {
@@ -307,27 +327,37 @@ const OpenApiViewer: FC<{ landingContent: ReactNode }> = ({
   }, [state.phase])
 
   return (
-    <div className="flex flex-col h-full bg-dev-canvas text-dev-text">
+    <div
+      className={clsx(
+        "flex flex-col bg-dev-canvas text-dev-text",
+        state.phase === "ready" ? "h-full" : "min-h-full",
+      )}
+    >
       {match(state)
         .with({ phase: "empty" }, () => (
-          <div className="flex-1 flex items-center justify-center p-8">
+          <div className="flex-1 flex items-center justify-center px-4 py-6 sm:p-8">
             <div className="w-full max-w-2xl">
-              {landingContent}
-              <UploadZone
-                recentFiles={recentFilesWithLabels}
-                fileInputRef={fileInputRef}
-                onDrop={handleDrop}
-                onDragOver={handleDragOver}
-                onInputChange={handleInputChange}
-                onOpenFilePicker={openFilePicker}
-                onLoadRecent={handleLoadRecent}
-                onRemoveRecent={handleRemoveRecent}
-              />
+              {landingHeader}
+              <div className="flex flex-col gap-6 sm:gap-8">
+                <div className="order-1 sm:order-2">
+                  <UploadZone
+                    recentFiles={recentFilesWithLabels}
+                    fileInputRef={fileInputRef}
+                    onDrop={handleDrop}
+                    onDragOver={handleDragOver}
+                    onInputChange={handleInputChange}
+                    onOpenFilePicker={openFilePicker}
+                    onLoadRecent={handleLoadRecent}
+                    onRemoveRecent={handleRemoveRecent}
+                  />
+                </div>
+                <div className="order-2 sm:order-1">{landingFeatures}</div>
+              </div>
             </div>
           </div>
         ))
         .with({ phase: "error" }, ({ message }) => (
-          <div className="flex-1 flex items-center justify-center p-8">
+          <div className="flex-1 flex items-center justify-center px-4 py-6 sm:p-8">
             <div className="max-w-md text-center">
               <div className="text-dev-accent-red bg-dev-accent-red/10 rounded-lg p-6 mb-4">
                 <X className="size-8 mx-auto mb-3" />
@@ -335,7 +365,7 @@ const OpenApiViewer: FC<{ landingContent: ReactNode }> = ({
               </div>
               <button
                 type="button"
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm rounded bg-dev-button hover:bg-dev-button-hover transition-colors cursor-pointer text-dev-text"
+                className="inline-flex min-h-10 sm:min-h-0 items-center gap-1.5 px-4 py-2 text-sm rounded bg-dev-button hover:bg-dev-button-hover transition-colors cursor-pointer text-dev-text"
                 onClick={resetState}
               >
                 Try Again
@@ -348,17 +378,30 @@ const OpenApiViewer: FC<{ landingContent: ReactNode }> = ({
           const readySpec = spec as OpenApiSpec
           return (
             <>
-              <div className="flex items-center justify-between gap-4 px-4 py-2 border-b border-dev-border">
-                <h1 className="text-sm font-medium text-dev-text-secondary truncate min-w-0 shrink">
-                  Upload an OpenAPI 3.x JSON or YAML file to visualize
-                  endpoints, parameters, request/response schemas, and get
-                  improvement suggestions.
-                </h1>
-                <div className="flex gap-2 shrink-0">
+              <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-4 px-3 py-2 sm:px-4 border-b border-dev-border">
+                <div className="flex items-center gap-2 min-w-0 md:flex-1">
+                  <button
+                    type="button"
+                    onClick={() => setIsSidebarOpen(true)}
+                    className="md:hidden inline-flex min-h-9 shrink-0 items-center gap-1.5 px-2.5 py-1.5 text-xs rounded bg-dev-button hover:bg-dev-button-hover transition-colors cursor-pointer text-dev-text"
+                  >
+                    <PanelLeft size={14} />
+                    <span>Endpoints</span>
+                  </button>
+                  <h1 className="text-sm font-medium text-dev-text md:text-dev-text-secondary truncate min-w-0">
+                    <span className="md:hidden">{readySpec.info.title}</span>
+                    <span className="hidden md:inline">
+                      Upload an OpenAPI 3.x JSON or YAML file to visualize
+                      endpoints, parameters, request/response schemas, and get
+                      improvement suggestions.
+                    </span>
+                  </h1>
+                </div>
+                <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar shrink-0">
                   {currentHandle && (
                     <button
                       type="button"
-                      className="inline-flex items-center gap-1.5 px-3 py-1 text-sm rounded bg-dev-button hover:bg-dev-button-hover transition-colors cursor-pointer text-dev-text"
+                      className="inline-flex min-h-9 sm:min-h-0 items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-1 text-xs sm:text-sm rounded bg-dev-button hover:bg-dev-button-hover transition-colors cursor-pointer text-dev-text"
                       onClick={handleRefresh}
                     >
                       <RefreshCw size={14} />
@@ -368,12 +411,12 @@ const OpenApiViewer: FC<{ landingContent: ReactNode }> = ({
                   <button
                     type="button"
                     className={clsx(
-                      "inline-flex items-center gap-1.5 px-3 py-1 text-sm rounded transition-colors cursor-pointer",
+                      "inline-flex min-h-9 sm:min-h-0 items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-1 text-xs sm:text-sm rounded transition-colors cursor-pointer",
                       showSuggestions
                         ? "bg-dev-accent-blue text-white"
                         : "bg-dev-button hover:bg-dev-button-hover text-dev-text",
                     )}
-                    onClick={() => setShowSuggestions((v) => !v)}
+                    onClick={() => setShowSuggestions((value) => !value)}
                   >
                     <AlertTriangle size={14} />
                     <span>Suggestions</span>
@@ -385,7 +428,7 @@ const OpenApiViewer: FC<{ landingContent: ReactNode }> = ({
                   </button>
                   <button
                     type="button"
-                    className="inline-flex items-center gap-1.5 px-3 py-1 text-sm rounded bg-dev-button hover:bg-dev-button-hover transition-colors cursor-pointer text-dev-text"
+                    className="inline-flex min-h-9 sm:min-h-0 items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-1 text-xs sm:text-sm rounded bg-dev-button hover:bg-dev-button-hover transition-colors cursor-pointer text-dev-text"
                     onClick={resetState}
                   >
                     <Upload size={14} />
@@ -394,24 +437,53 @@ const OpenApiViewer: FC<{ landingContent: ReactNode }> = ({
                 </div>
               </div>
               <div className="flex flex-1 overflow-hidden">
-                <EndpointSidebar
-                  specTitle={readySpec.info.title}
-                  specVersion={readySpec.info.version}
-                  specServers={readySpec.servers}
-                  specSecurity={readySpec.security}
-                  fileName={fileName}
-                  endpoints={readyEndpoints}
-                  selectedEndpoint={selectedEndpoint}
-                  expandedGroups={expandedGroups}
-                  onToggleGroup={handleToggleGroup}
-                  onSelectEndpoint={setSelectedEndpoint}
-                />
-                <div className="flex-1 overflow-auto">
+                <div className="hidden md:flex">
+                  <EndpointSidebar
+                    specTitle={readySpec.info.title}
+                    specVersion={readySpec.info.version}
+                    specServers={readySpec.servers}
+                    specSecurity={readySpec.security}
+                    fileName={fileName}
+                    endpoints={readyEndpoints}
+                    selectedEndpoint={selectedEndpoint}
+                    expandedGroups={expandedGroups}
+                    onToggleGroup={handleToggleGroup}
+                    onSelectEndpoint={handleSelectEndpoint}
+                  />
+                </div>
+                {isSidebarOpen ? (
+                  <div className="fixed inset-0 z-40 flex md:hidden">
+                    <button
+                      type="button"
+                      aria-label="Close endpoints drawer"
+                      onClick={() => setIsSidebarOpen(false)}
+                      className="no-bounce absolute inset-0 bg-black/60 cursor-default"
+                    />
+                    <div className="relative z-10 flex h-full w-80 max-w-[85vw] flex-col bg-dev-canvas shadow-2xl overscroll-contain">
+                      <EndpointSidebar
+                        specTitle={readySpec.info.title}
+                        specVersion={readySpec.info.version}
+                        specServers={readySpec.servers}
+                        specSecurity={readySpec.security}
+                        fileName={fileName}
+                        endpoints={readyEndpoints}
+                        selectedEndpoint={selectedEndpoint}
+                        expandedGroups={expandedGroups}
+                        onToggleGroup={handleToggleGroup}
+                        onSelectEndpoint={handleSelectEndpoint}
+                        onClose={() => setIsSidebarOpen(false)}
+                        className="w-full h-full border-r border-dev-border"
+                      />
+                    </div>
+                  </div>
+                ) : null}
+                <div className="flex-1 min-w-0 overflow-auto">
                   <EndpointDetail
                     endpoint={selectedEndpoint}
                     spec={readySpec}
                     suggestions={suggestions}
                     showSuggestions={showSuggestions}
+                    onOpenSidebar={() => setIsSidebarOpen(true)}
                   />
                 </div>
               </div>

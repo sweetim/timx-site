@@ -12,6 +12,7 @@ type TableSidebarProps = {
   onSelectTable: (name: string) => void
   onOpenFilePicker: () => void
   onCloseDb: () => void
+  className?: string
 }
 
 const TableSidebar: FC<TableSidebarProps> = ({
@@ -21,8 +22,14 @@ const TableSidebar: FC<TableSidebarProps> = ({
   onSelectTable,
   onOpenFilePicker,
   onCloseDb,
+  className,
 }) => (
-  <div className="w-56 shrink-0 flex flex-col border-r border-dev-border bg-dev-inset">
+  <div
+    className={clsx(
+      "flex flex-col bg-dev-inset",
+      className ?? "w-56 shrink-0 border-r border-dev-border",
+    )}
+  >
     <div className="flex items-center justify-between px-3 py-2 border-b border-dev-border">
       <span
         className="text-xs text-dev-text-secondary truncate"
@@ -33,16 +40,18 @@ const TableSidebar: FC<TableSidebarProps> = ({
       <div className="flex items-center gap-0.5">
         <button
           type="button"
-          className="p-1 rounded hover:bg-dev-button transition-colors cursor-pointer text-dev-text-secondary"
+          className="inline-flex min-h-9 min-w-9 sm:min-h-0 sm:min-w-0 items-center justify-center p-1 rounded hover:bg-dev-button transition-colors cursor-pointer text-dev-text-secondary"
           onClick={onOpenFilePicker}
+          aria-label="Open a different database"
           title="Open a different database"
         >
           <Upload size={14} />
         </button>
         <button
           type="button"
-          className="p-1 rounded hover:bg-dev-button transition-colors cursor-pointer text-dev-text-secondary"
+          className="inline-flex min-h-9 min-w-9 sm:min-h-0 sm:min-w-0 items-center justify-center p-1 rounded hover:bg-dev-button transition-colors cursor-pointer text-dev-text-secondary"
           onClick={onCloseDb}
+          aria-label="Close database"
           title="Close database"
         >
           <X size={14} />
@@ -54,13 +63,13 @@ const TableSidebar: FC<TableSidebarProps> = ({
         Tables ({tables.length})
       </span>
     </div>
-    <div className="flex-1 overflow-auto">
+    <div className="flex-1 overflow-auto overscroll-contain">
       {tables.map((table) => (
         <button
           key={table.name}
           type="button"
           className={clsx(
-            "w-full text-left px-3 py-1.5 text-sm cursor-pointer transition-colors flex items-center justify-between gap-2",
+            "w-full min-h-10 sm:min-h-0 text-left px-3 py-2 sm:py-1.5 text-sm cursor-pointer transition-colors flex items-center justify-between gap-2",
             selectedTable === table.name
               ? "bg-dev-border text-dev-text"
               : "text-dev-text-secondary hover:text-dev-text hover:bg-dev-surface",

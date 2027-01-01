@@ -2,11 +2,12 @@
 
 import clsx from "clsx"
 import { AlignLeft, Eraser, Minimize2, Pilcrow, Unlink2 } from "lucide-react"
-import { type FC, useCallback, useMemo, useState } from "react"
+import { type FC, useCallback, useMemo, useRef, useState } from "react"
 import { match, P } from "ts-pattern"
 
 type JsonPrimitive = string | number | boolean | null
 type JsonValue = JsonPrimitive | JsonValue[] | { [key: string]: JsonValue }
+type MobilePane = "input" | "tree"
 
 function renderWhitespace(value: string): React.ReactNode {
   const tokens: React.ReactNode[] = []
@@ -159,6 +160,8 @@ const SAMPLE_JSON = JSON.stringify(
 const JsonViewer: FC = () => {
   const [input, setInput] = useState(SAMPLE_JSON)
   const [showWhitespace, setShowWhitespace] = useState(true)
+  const [mobilePane, setMobilePane] = useState<MobilePane>("input")
+  const whitespacePreviewRef = useRef<HTMLPreElement>(null)
 
   const { parsed, error } = useMemo(() => {
     if (!input.trim()) return { parsed: null, error: null }
@@ -220,9 +223,18 @@ const JsonViewer: FC = () => {
     setInput(JSON.stringify(result, null, 2))
   }, [parsed])
 
+  const handleInputScroll = useCallback(
+    (event: React.UIEvent<HTMLTextAreaElement>) => {
+      if (!whitespacePreviewRef.current) return
+      whitespacePreviewRef.current.scrollTop = event.currentTarget.scrollTop
+      whitespacePreviewRef.current.scrollLeft = event.currentTarget.scrollLeft
+    },
+    [],
+  )
+
   return (
     <div className="flex flex-col h-full bg-dev-canvas text-dev-text">
-      <div className="flex items-center justify-between gap-4 px-4 py-2 border-b border-dev-border">
+      <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-4 px-4 py-2.5 md:py-2 border-b border-dev-border">
         <div className="min-w-0 shrink">
           <h1 className="text-sm font-medium leading-relaxed text-dev-text truncate">
             JSON Viewer
@@ -232,68 +244,124 @@ const JsonViewer: FC = () => {
             inspect data in a collapsible tree.
           </p>
         </div>
-        <div className="flex gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar shrink-0">
           <button
             type="button"
+            aria-label="Toggle whitespace characters"
+            aria-pressed={showWhitespace}
+            title="Whitespace"
             className={clsx(
-              "p-1.5 sm:px-3 sm:py-1 text-sm rounded transition-colors cursor-pointer",
-              "inline-flex items-center gap-1.5",
+              "min-h-9 px-2.5 py-1.5 text-xs sm:min-h-0 sm:px-3 sm:py-1 sm:text-sm rounded transition-colors cursor-pointer",
+              "inline-flex items-center gap-1.5 whitespace-nowrap shrink-0",
               showWhitespace
                 ? "bg-dev-accent-blue text-white"
                 : "bg-dev-button hover:bg-dev-button-hover text-dev-text",
             )}
-            onClick={() => setShowWhitespace((v) => !v)}
+            onClick={() => setShowWhitespace((value) => !value)}
           >
             <Pilcrow size={14} />
-            <span className="hidden sm:inline">Whitespace</span>
+            <span>Whitespace</span>
           </button>
           <button
             type="button"
-            className="inline-flex items-center gap-1.5 p-1.5 sm:px-3 sm:py-1 text-sm rounded bg-dev-button hover:bg-dev-button-hover transition-colors cursor-pointer text-dev-text"
+            aria-label="Format JSON"
+            title="Format"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 min-h-9 px-2.5 py-1.5 text-xs sm:min-h-0 sm:px-3 sm:py-1 sm:text-sm rounded bg-dev-button hover:bg-dev-button-hover transition-colors cursor-pointer text-dev-text disabled:opacity-40 disabled:cursor-not-allowed"
             onClick={handleFormat}
             disabled={!parsed}
           >
             <AlignLeft size={14} />
-            <span className="hidden sm:inline">Format</span>
+            <span>Format</span>
           </button>
           <button
             type="button"
-            className="inline-flex items-center gap-1.5 p-1.5 sm:px-3 sm:py-1 text-sm rounded bg-dev-button hover:bg-dev-button-hover transition-colors cursor-pointer text-dev-text"
+            aria-label="Unescape JSON strings"
+            title="Unescape"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 min-h-9 px-2.5 py-1.5 text-xs sm:min-h-0 sm:px-3 sm:py-1 sm:text-sm rounded bg-dev-button hover:bg-dev-button-hover transition-colors cursor-pointer text-dev-text disabled:opacity-40 disabled:cursor-not-allowed"
             onClick={handleUnescape}
             disabled={!parsed}
           >
             <Unlink2 size={14} />
-            <span className="hidden sm:inline">Unescape</span>
+            <span>Unescape</span>
           </button>
           <button
             type="button"
-            className="inline-flex items-center gap-1.5 p-1.5 sm:px-3 sm:py-1 text-sm rounded bg-dev-button hover:bg-dev-button-hover transition-colors cursor-pointer text-dev-text"
+            aria-label="Minify JSON"
+            title="Minify"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 min-h-9 px-2.5 py-1.5 text-xs sm:min-h-0 sm:px-3 sm:py-1 sm:text-sm rounded bg-dev-button hover:bg-dev-button-hover transition-colors cursor-pointer text-dev-text disabled:opacity-40 disabled:cursor-not-allowed"
             onClick={handleMinify}
             disabled={!parsed}
           >
             <Minimize2 size={14} />
-            <span className="hidden sm:inline">Minify</span>
+            <span>Minify</span>
           </button>
           <button
             type="button"
-            className="inline-flex items-center gap-1.5 p-1.5 sm:px-3 sm:py-1 text-sm rounded bg-dev-button hover:bg-dev-button-hover transition-colors cursor-pointer text-dev-text"
+            aria-label="Clear JSON input"
+            title="Clear"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 min-h-9 px-2.5 py-1.5 text-xs sm:min-h-0 sm:px-3 sm:py-1 sm:text-sm rounded bg-dev-button hover:bg-dev-button-hover transition-colors cursor-pointer text-dev-text"
             onClick={handleClear}
           >
             <Eraser size={14} />
-            <span className="hidden sm:inline">Clear</span>
+            <span>Clear</span>
           </button>
         </div>
       </div>
+      <div
+        role="tablist"
+        aria-label="JSON Viewer panes"
+        className="grid grid-cols-2 border-b border-dev-border md:hidden"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobilePane === "input"}
+          onClick={() => setMobilePane("input")}
+          className={clsx(
+            "no-bounce min-h-10 px-3 py-2 text-xs font-medium uppercase tracking-wider transition-colors cursor-pointer",
+            mobilePane === "input"
+              ? "border-b-2 border-dev-accent-blue text-dev-text"
+              : "text-dev-text-secondary hover:text-dev-text",
+          )}
+        >
+          Input
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobilePane === "tree"}
+          onClick={() => setMobilePane("tree")}
+          className={clsx(
+            "no-bounce inline-flex min-h-10 items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium uppercase tracking-wider transition-colors cursor-pointer",
+            mobilePane === "tree"
+              ? "border-b-2 border-dev-accent-blue text-dev-text"
+              : "text-dev-text-secondary hover:text-dev-text",
+          )}
+        >
+          <span>Tree View</span>
+          {error ? (
+            <span
+              className="size-1.5 rounded-full bg-dev-accent-red"
+              aria-label="JSON syntax error"
+            />
+          ) : null}
+        </button>
+      </div>
       <div className="flex flex-1 overflow-hidden">
-        <div className="w-1/2 flex flex-col border-r border-dev-border">
-          <div className="px-3 py-2 text-xs text-dev-text-secondary uppercase tracking-wider border-b border-dev-border">
+        <div
+          className={clsx(
+            "w-full md:w-1/2 flex-col md:border-r border-dev-border",
+            mobilePane === "input" ? "flex" : "hidden md:flex",
+          )}
+        >
+          <div className="hidden md:block px-3 py-2 text-xs text-dev-text-secondary uppercase tracking-wider border-b border-dev-border">
             Input
           </div>
           <div className="relative flex-1 overflow-hidden">
             <textarea
               aria-label="JSON input"
               className={clsx(
-                "absolute inset-0 p-4 bg-transparent resize-none outline-none font-mono text-sm leading-relaxed w-full h-full z-10",
+                "absolute inset-0 p-4 bg-transparent resize-none outline-none font-mono text-base sm:text-sm leading-relaxed w-full h-full z-10",
                 error
                   ? "text-dev-accent-red"
                   : showWhitespace
@@ -301,14 +369,16 @@ const JsonViewer: FC = () => {
                     : "text-dev-text",
               )}
               value={input}
-              onChange={(e) => setInput(e.target.value)}
+              onChange={(event) => setInput(event.target.value)}
+              onScroll={handleInputScroll}
               placeholder="Paste your JSON here..."
               spellCheck={false}
             />
             {showWhitespace && (
               <pre
+                ref={whitespacePreviewRef}
                 className={clsx(
-                  "absolute inset-0 p-4 font-mono text-sm leading-relaxed whitespace-pre-wrap break-words overflow-auto w-full h-full pointer-events-none",
+                  "absolute inset-0 p-4 font-mono text-base sm:text-sm leading-relaxed whitespace-pre-wrap break-words overflow-hidden w-full h-full pointer-events-none",
                   error ? "text-dev-accent-red" : "text-dev-text",
                 )}
                 aria-hidden="true"
@@ -318,8 +388,13 @@ const JsonViewer: FC = () => {
             )}
           </div>
         </div>
-        <div className="w-1/2 flex flex-col overflow-hidden">
-          <div className="px-3 py-2 text-xs text-dev-text-secondary uppercase tracking-wider border-b border-dev-border">
+        <div
+          className={clsx(
+            "w-full md:w-1/2 flex-col overflow-hidden",
+            mobilePane === "tree" ? "flex" : "hidden md:flex",
+          )}
+        >
+          <div className="hidden md:block px-3 py-2 text-xs text-dev-text-secondary uppercase tracking-wider border-b border-dev-border">
             Tree View
           </div>
           <div className="flex-1 overflow-auto p-4 font-mono text-sm leading-relaxed">

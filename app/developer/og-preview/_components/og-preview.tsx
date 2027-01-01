@@ -364,7 +364,7 @@ const DiscordPreview: FC<{ data: OgData }> = ({ data }) => (
     ) : null}
     <div className="p-3 space-y-0.5">
       {data.siteName ? (
-        <p className="text-[11px] text-[#b5bac1]">{data.siteName}</p>
+        <p className="text-[11px] text-[#b5bac1] truncate">{data.siteName}</p>
       ) : null}
       <p className="text-[15px] font-semibold text-[#00a8fc] leading-snug line-clamp-2">
         {data.title ?? "No title"}
@@ -374,7 +374,9 @@ const DiscordPreview: FC<{ data: OgData }> = ({ data }) => (
           {data.description}
         </p>
       ) : null}
-      <p className="text-[11px] text-[#b5bac1] mt-1">{getHostname(data)}</p>
+      <p className="text-[11px] text-[#b5bac1] mt-1 truncate">
+        {getHostname(data)}
+      </p>
     </div>
   </div>
 )

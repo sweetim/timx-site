@@ -160,7 +160,7 @@ export default function LlmUsage({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => setInfoOpen(true)}
-              className="p-1.5 text-dev-text-secondary hover:text-dev-text transition-colors cursor-pointer"
+              className="inline-flex min-h-10 min-w-10 sm:min-h-0 sm:min-w-0 items-center justify-center p-1.5 text-dev-text-secondary hover:text-dev-text transition-colors cursor-pointer"
               aria-label="Show pricing info"
             >
               <Info size={18} />
@@ -283,10 +283,11 @@ export default function LlmUsage({ children }: { children: React.ReactNode }) {
                 aria-label="Sort models by"
                 value={sortKey}
                 onChange={(event) => {
-                  setSortKey(event.target.value as SortKey)
-                  setSortDirection("asc")
+                  const nextSortKey = event.target.value as SortKey
+                  setSortKey(nextSortKey)
+                  setSortDirection(nextSortKey === "created" ? "desc" : "asc")
                 }}
-                className="min-h-9 rounded-md border border-dev-border bg-dev-inset px-2.5 py-1 text-xs text-dev-text focus:border-dev-link focus:outline-none"
+                className="min-h-9 rounded-md border border-dev-border bg-dev-inset px-2.5 py-1 text-base sm:text-xs text-dev-text focus:border-dev-link focus:outline-none"
               >
                 <option value="created">Newest</option>
                 <option value="prompt">Prompt price</option>
@@ -361,7 +362,7 @@ export default function LlmUsage({ children }: { children: React.ReactNode }) {
                 type="button"
                 aria-label="Close pricing info"
                 onClick={() => setInfoOpen(false)}
-                className="p-1.5 text-dev-text-secondary hover:text-dev-text transition-colors cursor-pointer"
+                className="inline-flex min-h-10 min-w-10 sm:min-h-0 sm:min-w-0 items-center justify-center p-1.5 text-dev-text-secondary hover:text-dev-text transition-colors cursor-pointer"
               >
                 <X size={18} />
               </button>

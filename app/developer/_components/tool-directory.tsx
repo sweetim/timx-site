@@ -160,7 +160,7 @@ const ToolDirectory = ({
           href="https://github.com/sweetim/timx-site/tree/main/app/developer"
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 self-start sm:self-auto shrink-0 rounded-lg border border-dev-border bg-dev-surface px-3 py-2 sm:py-1.5 text-xs font-medium text-dev-text-secondary transition-colors hover:border-dev-border-muted hover:text-dev-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link"
+          className="inline-flex min-h-10 sm:min-h-0 items-center gap-1.5 self-start sm:self-auto shrink-0 rounded-lg border border-dev-border bg-dev-surface px-3 py-2 sm:py-1.5 text-xs font-medium text-dev-text-secondary transition-colors hover:border-dev-border-muted hover:text-dev-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link"
         >
           <SiGithub
             size={14}
@@ -195,7 +195,7 @@ const ToolDirectory = ({
             }}
             aria-label="Search developer tools"
             placeholder="Search tools..."
-            className="w-full rounded-lg border border-dev-border bg-dev-inset py-2.5 sm:py-2 pl-9 pr-10 sm:pr-9 text-base sm:text-sm text-dev-text placeholder:text-dev-text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link"
+            className="w-full rounded-lg border border-dev-border bg-dev-inset py-2.5 sm:py-2 pl-9 pr-10 sm:pr-9 text-base sm:text-sm text-dev-text placeholder:text-dev-text-secondary [&::-webkit-search-cancel-button]:appearance-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link"
           />
           {searchQuery ? (
             <button
@@ -218,7 +218,7 @@ const ToolDirectory = ({
 
         <fieldset
           aria-label="Filter tools by category"
-          className="m-0 -mx-4 flex flex-nowrap items-center gap-2 overflow-x-auto no-scrollbar border-0 px-4 pb-0.5 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0"
+          className="m-0 -mx-4 flex min-w-0 flex-nowrap items-center gap-2 overflow-x-auto no-scrollbar border-0 px-4 pb-0.5 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0"
         >
           {categoryFilters.map((category) => {
             const isSelected = selectedCategory === category
@@ -229,7 +229,7 @@ const ToolDirectory = ({
                 aria-pressed={isSelected}
                 onClick={() => setSelectedCategory(category)}
                 className={clsx(
-                  "shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 sm:px-3 sm:py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link",
+                  "shrink-0 whitespace-nowrap inline-flex min-h-10 sm:min-h-0 items-center gap-1.5 rounded-full border px-3.5 py-2 sm:px-3 sm:py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dev-link",
                   isSelected
                     ? "border-dev-link bg-dev-link/15 text-dev-text"
                     : "border-dev-border bg-dev-surface text-dev-text-secondary hover:border-dev-border-muted hover:text-dev-text",

@@ -375,12 +375,12 @@ function ImageEditor({ infoContent }: ImageEditorProps) {
   )
 
   return (
-    <div className="h-full min-h-full bg-dev-canvas text-dev-text lg:grid lg:grid-cols-[4.5rem_minmax(0,1fr)]">
+    <div className="h-full min-h-full bg-dev-canvas text-dev-text flex flex-col lg:grid lg:grid-cols-[4.5rem_minmax(0,1fr)]">
       <aside className="flex lg:flex-col items-center gap-2 border-b lg:border-b-0 lg:border-r border-dev-border bg-dev-inset px-3 py-2 lg:px-2 lg:py-4">
         <div className="hidden lg:flex size-9 items-center justify-center rounded-md border border-dev-border bg-dev-surface text-dev-text-secondary">
           <Layers className="size-4" />
         </div>
-        <div className="flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible">
+        <div className="flex min-w-0 flex-1 lg:flex-none lg:flex-col gap-1 overflow-x-auto no-scrollbar lg:overflow-visible">
           {TOOLS.map((item) => {
             const Icon = item.icon
             const isActive = item.id === activeTool
@@ -391,7 +391,7 @@ function ImageEditor({ infoContent }: ImageEditorProps) {
                 type="button"
                 onClick={() => handleToolSwitch(item.id)}
                 className={clsx(
-                  "flex lg:flex-col items-center justify-center gap-1 rounded-md px-3 py-2 lg:size-14 lg:px-0 text-xs font-medium transition-colors cursor-pointer",
+                  "flex shrink-0 min-h-10 lg:min-h-0 lg:flex-col items-center justify-center gap-1 rounded-md px-3 py-2 lg:size-14 lg:px-0 text-xs font-medium transition-colors cursor-pointer",
                   isActive
                     ? "bg-dev-accent-blue text-white"
                     : "text-dev-text-secondary hover:bg-dev-surface hover:text-dev-text",
@@ -407,22 +407,23 @@ function ImageEditor({ infoContent }: ImageEditorProps) {
         <button
           type="button"
           onClick={() => setShowInfo(true)}
-          className="ml-auto lg:ml-0 lg:mt-auto flex items-center justify-center size-14 rounded-md text-dev-text-secondary hover:bg-dev-surface hover:text-dev-text transition-colors cursor-pointer"
+          aria-label="About Image Editor"
+          className="ml-auto shrink-0 lg:ml-0 lg:mt-auto flex items-center justify-center size-10 lg:size-14 rounded-md text-dev-text-secondary hover:bg-dev-surface hover:text-dev-text transition-colors cursor-pointer"
           title="About Image Editor"
         >
           <Info className="size-4" />
         </button>
       </aside>
 
-      <div className="min-h-0 bg-dev-canvas lg:flex lg:flex-col relative">
+      <div className="min-h-0 flex-1 bg-dev-canvas lg:flex lg:flex-col relative">
         {showInfo ? (
-          <div className="absolute inset-0 z-50 flex flex-col bg-dev-canvas">
+          <div className="fixed inset-0 z-50 lg:absolute flex flex-col bg-dev-canvas">
             <div className="flex justify-end p-4 shrink-0">
               <button
                 type="button"
                 onClick={() => setShowInfo(false)}
                 aria-label="Close info panel"
-                className="flex items-center justify-center size-8 rounded-md text-dev-text-secondary hover:bg-dev-surface hover:text-dev-text transition-colors cursor-pointer"
+                className="flex items-center justify-center size-10 lg:size-8 rounded-md text-dev-text-secondary hover:bg-dev-surface hover:text-dev-text transition-colors cursor-pointer"
               >
                 <X className="size-4" />
               </button>
@@ -430,7 +431,7 @@ function ImageEditor({ infoContent }: ImageEditorProps) {
             <div className="flex-1 overflow-y-auto">{infoContent}</div>
           </div>
         ) : null}
-        <div className="min-h-155 lg:min-h-0 lg:flex-1 overflow-hidden">
+        <div className="flex-1 lg:min-h-0 overflow-visible lg:overflow-hidden">
           <div className={activeTool === "background" ? "h-full" : "hidden"}>
             <BackgroundRemover
               variant="panel"

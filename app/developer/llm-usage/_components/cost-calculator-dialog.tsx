@@ -140,7 +140,7 @@ export function CostCalculatorDialog({
             type="button"
             aria-label="Close cost calculator"
             onClick={onClose}
-            className="p-1.5 text-dev-text-secondary hover:text-dev-text transition-colors cursor-pointer"
+            className="inline-flex min-h-10 min-w-10 sm:min-h-0 sm:min-w-0 items-center justify-center p-1.5 text-dev-text-secondary hover:text-dev-text transition-colors cursor-pointer"
           >
             <X size={18} />
           </button>
@@ -270,7 +270,7 @@ export function CostCalculatorDialog({
               <button
                 type="button"
                 onClick={() => setSelectedIds(new Set())}
-                className="text-xs text-dev-link hover:underline self-start cursor-pointer"
+                className="inline-flex min-h-9 sm:min-h-0 items-center py-1 text-xs text-dev-link hover:underline self-start cursor-pointer"
               >
                 Clear selection ({selectedIds.size})
               </button>

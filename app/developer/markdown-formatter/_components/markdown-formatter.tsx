@@ -20,6 +20,7 @@ import { formatMarkdown } from "../_lib/format-markdown"
 import { SAMPLE_MARKDOWN } from "../_lib/sample-markdown"
 
 type View = "formatted" | "preview"
+type MobilePane = "input" | "formatted" | "preview"
 type CopiedKey = "markdown" | "html" | null
 
 type Stats = {
@@ -66,8 +67,10 @@ const ToolbarButton: FC<ToolbarButtonProps> = ({
 }) => (
   <button
     type="button"
+    aria-label={label}
+    title={label}
     className={clsx(
-      "inline-flex items-center gap-1.5 p-1.5 sm:px-3 sm:py-1 text-sm rounded transition-colors cursor-pointer",
+      "inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 min-h-9 px-2.5 py-1.5 text-xs sm:min-h-0 sm:px-3 sm:py-1 sm:text-sm rounded transition-colors cursor-pointer",
       active
         ? "bg-dev-accent-blue text-white"
         : "bg-dev-button hover:bg-dev-button-hover text-dev-text",
@@ -77,7 +80,7 @@ const ToolbarButton: FC<ToolbarButtonProps> = ({
     disabled={disabled}
   >
     <Icon size={14} />
-    <span className="hidden sm:inline">{children ?? label}</span>
+    <span>{children ?? label}</span>
   </button>
 )
 
@@ -86,6 +89,7 @@ const MarkdownFormatter: FC = () => {
   const [autoFormat, setAutoFormat] = useState(true)
   const [committed, setCommitted] = useState(() => formatMarkdown(SAMPLE_MARKDOWN))
   const [view, setView] = useState<View>("formatted")
+  const [mobilePane, setMobilePane] = useState<MobilePane>("input")
   const [copiedKey, setCopiedKey] = useState<CopiedKey>(null)
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const previewRef = useRef<HTMLDivElement>(null)
@@ -144,9 +148,16 @@ const MarkdownFormatter: FC = () => {
     setInput("")
   }, [])
 
+  const handleSelectMobilePane = useCallback((pane: MobilePane) => {
+    setMobilePane(pane)
+    if (pane === "formatted" || pane === "preview") {
+      setView(pane)
+    }
+  }, [])
+
   return (
     <div className="flex flex-col h-full bg-dev-canvas text-dev-text">
-      <div className="flex items-center justify-between gap-4 px-4 py-2 border-b border-dev-border">
+      <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-4 px-4 py-2.5 md:py-2 border-b border-dev-border">
         <div className="min-w-0 shrink">
           <h1 className="text-sm font-medium leading-relaxed text-dev-text truncate">
             Markdown Formatter
@@ -156,7 +167,7 @@ const MarkdownFormatter: FC = () => {
             rendered output.
           </p>
         </div>
-        <div className="flex gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar shrink-0">
           <ToolbarButton
             icon={Zap}
             label="Auto-format"
@@ -206,22 +217,62 @@ const MarkdownFormatter: FC = () => {
         </div>
       </div>
 
+      <div
+        role="tablist"
+        aria-label="Markdown Formatter panes"
+        className="grid grid-cols-3 border-b border-dev-border md:hidden"
+      >
+        {(
+          [
+            { id: "input", label: "Input" },
+            { id: "formatted", label: "Formatted" },
+            { id: "preview", label: "Preview" },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={mobilePane === tab.id}
+            onClick={() => handleSelectMobilePane(tab.id)}
+            className={clsx(
+              "no-bounce min-h-10 px-3 py-2 text-xs font-medium uppercase tracking-wider transition-colors cursor-pointer",
+              mobilePane === tab.id
+                ? "border-b-2 border-dev-accent-blue text-dev-text"
+                : "text-dev-text-secondary hover:text-dev-text",
+            )}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
       <div className="flex flex-1 overflow-hidden">
-        <div className="w-1/2 flex flex-col border-r border-dev-border">
-          <div className="px-3 py-2 text-xs text-dev-text-secondary uppercase tracking-wider border-b border-dev-border">
+        <div
+          className={clsx(
+            "w-full md:w-1/2 flex-col md:border-r border-dev-border",
+            mobilePane === "input" ? "flex" : "hidden md:flex",
+          )}
+        >
+          <div className="hidden md:block px-3 py-2 text-xs text-dev-text-secondary uppercase tracking-wider border-b border-dev-border">
             Input
           </div>
           <textarea
             aria-label="Markdown input"
-            className="flex-1 p-4 bg-transparent resize-none outline-none font-mono text-sm leading-relaxed text-dev-text"
+            className="flex-1 p-4 bg-transparent resize-none outline-none font-mono text-base sm:text-sm leading-relaxed text-dev-text"
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={(event) => setInput(event.target.value)}
             placeholder="Paste your markdown here..."
             spellCheck={false}
           />
         </div>
-        <div className="w-1/2 flex flex-col overflow-hidden">
-          <div className="flex items-center justify-between border-b border-dev-border">
+        <div
+          className={clsx(
+            "w-full md:w-1/2 flex-col overflow-hidden",
+            mobilePane === "input" ? "hidden md:flex" : "flex",
+          )}
+        >
+          <div className="hidden md:flex items-center justify-between border-b border-dev-border">
             <button
               type="button"
               className={clsx(
@@ -230,7 +281,7 @@ const MarkdownFormatter: FC = () => {
                   ? "text-dev-text border-b-2 border-dev-accent-blue"
                   : "text-dev-text-secondary hover:text-dev-text",
               )}
-              onClick={() => setView("formatted")}
+              onClick={() => handleSelectMobilePane("formatted")}
             >
               <FileCode
                 size={12}
@@ -246,7 +297,7 @@ const MarkdownFormatter: FC = () => {
                   ? "text-dev-text border-b-2 border-dev-accent-blue"
                   : "text-dev-text-secondary hover:text-dev-text",
               )}
-              onClick={() => setView("preview")}
+              onClick={() => handleSelectMobilePane("preview")}
             >
               <Eye
                 size={12}
@@ -254,7 +305,7 @@ const MarkdownFormatter: FC = () => {
               />
               Preview
             </button>
-            <div className="ml-auto px-3 text-xs text-dev-text-secondary">
+            <div className="ml-auto hidden lg:block px-3 text-xs text-dev-text-secondary">
               {match(view)
                 .with("formatted", () => "markdown source")
                 .with("preview", () => "rendered")
@@ -283,7 +334,7 @@ const MarkdownFormatter: FC = () => {
         </div>
       </div>
 
-      <div className="flex items-center gap-4 px-4 py-1.5 border-t border-dev-border text-xs text-dev-text-secondary">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-1.5 border-t border-dev-border text-xs text-dev-text-secondary">
         <span>{stats.words} words</span>
         <span>{stats.characters} chars</span>
         <span>{stats.lines} lines</span>
