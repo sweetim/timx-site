@@ -5,6 +5,7 @@
     "**/*.stories.ts",
     "**/*.stories.tsx",
     ".storybook",
-    ".next/dev/types"
+    ".next/dev/types",
+    ".agents"
   ]
 }

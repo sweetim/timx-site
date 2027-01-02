@@ -52,6 +52,7 @@
     "eslint": "^9.39.5",
     "eslint-config-next": "16.5.3",
     "eslint-plugin-storybook": "^11.1.2",
+    "playwright-core": "^1.66.1",
     "storybook": "^11.1.2",
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",

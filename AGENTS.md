@@ -86,7 +86,7 @@ The rule: every implementation change must include a corresponding doc change. D
 - Before starting any change, fetch the latest `origin/main` and create a new `git worktree` (e.g., `../timx-site-<short-name>`) on a new branch based on `origin/main`.
 - Open a pull request against `main` for every change (do not commit directly to `main`).
 - Include **screenshots** in the PR description for any UI change, and **GIFs** for any animation or motion change.
-- Host PR screenshots and GIFs on an orphan `pr-assets/<branch-name>` branch, and include a root `vercel.json` containing `{"git":{"deploymentEnabled":false}}` in the branch commit so Vercel skips creating a preview deployment (Vercel reads `vercel.json` from the pushed branch, not `main`).
+- Host PR screenshots and GIFs on an orphan `pr-assets/<branch-name>` branch, and include a root `vercel.json` containing `{"git":{"deploymentEnabled":false}}` in the branch commit so Vercel skips creating a preview deployment (Vercel reads `vercel.json` from the pushed branch, not `main`). Use `bun .agents/skills/verify/scripts/publish-pr-assets.ts` to publish assets and the `verify` skill (`.agents/skills/verify/scripts/capture.ts`) to capture screenshots and GIFs.
 
 # Coding Rules
 
