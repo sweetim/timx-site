@@ -23,6 +23,7 @@ timx-site is a personal portfolio and developer tools site built with Next.js 16
 | Background removal | @imgly/background-removal |
 | Linting | ESLint 9, Biome 2 |
 | Component dev | Storybook 11 |
+| Browser verification | playwright-core (devDependency, system Chromium) |
 
 ## Routing structure
 
@@ -207,7 +208,7 @@ All developer tool routes are static (no dynamic segments). The LLM Pricing tool
 | `next-env.d.ts` | Next.js generated type declarations |
 | `next.config.ts` | Next.js configuration (TypeScript build config with `ignoreBuildErrors` and `tsconfigPath`, image remote patterns, WASM content-type header) |
 | `tsconfig.json` | TypeScript configuration |
-| `tsconfig.build.json` | Production build TypeScript config extending `tsconfig.json`, excluding Storybook stories and `.next/dev/types` |
+| `tsconfig.build.json` | Production build TypeScript config extending `tsconfig.json`, excluding Storybook stories, `.next/dev/types`, and `.agents` |
 | `postcss.config.mjs` | PostCSS with Tailwind |
 | `eslint.config.mjs` | ESLint flat config with generated output ignores |
 | `biome.json` | Biome linter/formatter config |
@@ -219,7 +220,9 @@ All developer tool routes are static (no dynamic segments). The LLM Pricing tool
 | `.agents/skills/doc-sync/SKILL.md` | Agent skill for auditing and syncing architecture docs against source code |
 | `.agents/skills/impeccable/SKILL.md` | Vendored Impeccable frontend design skill suite (`pbakaus/impeccable` v4.13.22, commit `992e025`) with playbooks, agent configs, and helper scripts |
 | `.agents/skills/seo-audit/SKILL.md` | Agent skill for technical, on-page, and content SEO audits |
-| `.agents/skills/verify/SKILL.md` | Agent skill for verifying site changes in a real browser with Playwright |
+| `.agents/skills/verify/SKILL.md` | Agent skill for verifying site changes, capturing screenshots/GIFs, and publishing PR assets |
+| `.agents/skills/verify/scripts/capture.ts` | Reusable Playwright capture CLI and helper library for screenshots, Storybook snapshots, hardware/software WebGL, and ffmpeg GIF encoding |
+| `.agents/skills/verify/scripts/publish-pr-assets.ts` | Helper CLI that publishes PR screenshots/GIFs to an orphan `pr-assets/<branch-name>` branch with root `vercel.json` and prints raw GitHub Markdown links |
 
 Generated or dependency-managed directories such as `.next/`, `node_modules/`, `.git/`, and `tsconfig.tsbuildinfo` are intentionally omitted from the file map.
 
