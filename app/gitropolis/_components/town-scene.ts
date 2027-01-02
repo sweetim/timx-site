@@ -4,6 +4,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { match } from "ts-pattern"
 import { TownAudioController } from "../_lib/town-audio"
 import { DECK_TOP_Y, STORY_HEIGHT } from "../_lib/town-grammar"
+import { createSeededRandom } from "../_lib/town-grid"
 import {
   buildPackedTownMeshes,
   buildRowboatGeometry,
@@ -89,8 +90,8 @@ const DAWN_PRESET: LightingPreset = {
   hemiIntensity: 0.94,
   fillColor: new THREE.Color("#9db9e2"),
   fillIntensity: 0.62,
-  waterShallow: new THREE.Color("#3ebcb8"),
-  waterDeep: new THREE.Color("#105d84"),
+  waterShallow: new THREE.Color("#2dc4be"),
+  waterDeep: new THREE.Color("#0b5d8a"),
   foamColor: new THREE.Color("#fff3f5"),
   sunDiscColor: new THREE.Color("#ffe1ba"),
   fogDensity: 0.0092,
@@ -124,8 +125,8 @@ const LIGHTING_PRESETS: Record<TimeOfDayPreset, LightingPreset> = {
     hemiIntensity: 1.08,
     fillColor: new THREE.Color("#a8cef5"),
     fillIntensity: 0.62,
-    waterShallow: new THREE.Color("#4dd6c9"),
-    waterDeep: new THREE.Color("#0c7296"),
+    waterShallow: new THREE.Color("#2cd0c6"),
+    waterDeep: new THREE.Color("#08618f"),
     foamColor: new THREE.Color("#ffffff"),
     sunDiscColor: new THREE.Color("#fff9e6"),
     fogDensity: 0.0085,
@@ -144,9 +145,9 @@ const LIGHTING_PRESETS: Record<TimeOfDayPreset, LightingPreset> = {
     hemiIntensity: 0.92,
     fillColor: new THREE.Color("#9fb4e0"),
     fillIntensity: 0.68,
-    waterShallow: new THREE.Color("#4ac4ba"),
-    waterDeep: new THREE.Color("#0e5f85"),
-    foamColor: new THREE.Color("#fff6ea"),
+    waterShallow: new THREE.Color("#31bdb5"),
+    waterDeep: new THREE.Color("#0c5580"),
+    foamColor: new THREE.Color("#fff5e8"),
     sunDiscColor: new THREE.Color("#ffe0a3"),
     fogDensity: 0.0095,
     twilightAmount: 0.46,
@@ -164,9 +165,9 @@ const LIGHTING_PRESETS: Record<TimeOfDayPreset, LightingPreset> = {
     hemiIntensity: 0.78,
     fillColor: new THREE.Color("#8a9dd1"),
     fillIntensity: 0.56,
-    waterShallow: new THREE.Color("#1f7a8c"),
-    waterDeep: new THREE.Color("#0b2d4a"),
-    foamColor: new THREE.Color("#b5d8e8"),
+    waterShallow: new THREE.Color("#14546b"),
+    waterDeep: new THREE.Color("#07213b"),
+    foamColor: new THREE.Color("#b0d4e6"),
     sunDiscColor: new THREE.Color("#dde8ff"),
     fogDensity: 0.011,
     twilightAmount: 1.0,
@@ -190,15 +191,15 @@ const STYLE_MODE_VALUES: Record<TownBuildingStyle, number> = {
   "neo-harbor": 2,
 }
 
-const KYOTO_WATER_SHALLOW_DAY = new THREE.Color("#38b5a2")
-const KYOTO_WATER_SHALLOW_NIGHT = new THREE.Color("#225663")
-const KYOTO_WATER_DEEP_DAY = new THREE.Color("#105469")
-const KYOTO_WATER_DEEP_NIGHT = new THREE.Color("#122a3d")
+const KYOTO_WATER_SHALLOW_DAY = new THREE.Color("#2da693")
+const KYOTO_WATER_SHALLOW_NIGHT = new THREE.Color("#13424f")
+const KYOTO_WATER_DEEP_DAY = new THREE.Color("#0c4559")
+const KYOTO_WATER_DEEP_NIGHT = new THREE.Color("#081c2e")
 
-const NEO_WATER_SHALLOW_DAY = new THREE.Color("#156c82")
-const NEO_WATER_SHALLOW_NIGHT = new THREE.Color("#11374d")
-const NEO_WATER_DEEP_DAY = new THREE.Color("#081e36")
-const NEO_WATER_DEEP_NIGHT = new THREE.Color("#091326")
+const NEO_WATER_SHALLOW_DAY = new THREE.Color("#135e73")
+const NEO_WATER_SHALLOW_NIGHT = new THREE.Color("#0a2a3f")
+const NEO_WATER_DEEP_DAY = new THREE.Color("#071b31")
+const NEO_WATER_DEEP_NIGHT = new THREE.Color("#050d1c")
 const NEO_SKY_ZENITH_DAY = new THREE.Color("#243b63")
 const NEO_SKY_ZENITH_NIGHT = new THREE.Color("#0d1429")
 const NEO_SKY_HORIZON_DAY = new THREE.Color("#b6ccd9")
@@ -301,12 +302,125 @@ void main() {
 
 const MAX_BOAT_WAKES = 24
 const WATER_RADIUS = 480
-const WATER_INNER_RADIUS = 28
+const WATER_INNER_RADIUS = 40
+
+function evaluateBathymetryOffset(worldX: number, worldZ: number): number {
+  const waveOne = Math.sin(worldX * 0.17 + worldZ * 0.13) * 0.24
+  const waveTwo = Math.cos(worldX * -0.23 + worldZ * 0.29 + 1.4) * 0.18
+  const waveThree = Math.sin(worldX * 0.41 - worldZ * 0.37 + 2.7) * 0.1
+  const waveFour = Math.cos(worldX * 0.09 + worldZ * 0.11 - 0.8) * 0.16
+  return waveOne + waveTwo + waveThree + waveFour
+}
+
+function evaluateSeabedDepth(
+  openDistance: number,
+  worldX: number,
+  worldZ: number,
+  waterReveal: number,
+): number {
+  const shelfFraction = smoothstepRange(0.0, 7.8, openDistance)
+  const midDrop = 1.0 - Math.exp(-openDistance * 0.26)
+  const baseDepth =
+    0.32 + (3.35 - 0.32) * (midDrop * 0.78 + shelfFraction * 0.22)
+  const undulationScale =
+    0.1 + (0.55 - 0.1) * smoothstepRange(0.2, 3.2, openDistance)
+  const revealedDepth = Math.max(
+    0.18,
+    Math.min(
+      4.2,
+      baseDepth - evaluateBathymetryOffset(worldX, worldZ) * undulationScale,
+    ),
+  )
+  return 3.6 + (revealedDepth - 3.6) * waterReveal
+}
+
+function sampleCoastlineSignedDistanceFieldCpu(
+  rgba: Uint8Array,
+  resolution: number,
+  worldHalfExtent: number,
+  maxDistanceWorld: number,
+  fineMinWorld: number,
+  fineMaxWorld: number,
+  worldX: number,
+  worldZ: number,
+): { signedDistance: number; revealOrder: number } {
+  const worldSpan = worldHalfExtent * 2
+  const normalizedU = (worldX + worldHalfExtent) / worldSpan
+  const normalizedV = (worldZ + worldHalfExtent) / worldSpan
+  if (
+    normalizedU < 0
+    || normalizedU > 1
+    || normalizedV < 0
+    || normalizedV > 1
+  ) {
+    return { signedDistance: maxDistanceWorld, revealOrder: 1 }
+  }
+  const pixelX = Math.max(
+    0,
+    Math.min(resolution - 1, Math.floor(normalizedU * resolution)),
+  )
+  const pixelZ = Math.max(
+    0,
+    Math.min(resolution - 1, Math.floor(normalizedV * resolution)),
+  )
+  const pixelOffset = (pixelZ * resolution + pixelX) * 4
+  const fineNormalized = rgba[pixelOffset] / 255
+  const wideNormalized = rgba[pixelOffset + 1] / 255
+  const revealOrder = rgba[pixelOffset + 2] / 255
+  const fineDistance =
+    fineMinWorld + (fineMaxWorld - fineMinWorld) * fineNormalized
+  const wideDistance = (wideNormalized - 0.5) * (2 * maxDistanceWorld)
+  const blend = smoothstepRange(2.0, 2.75, wideDistance)
+  const signedDistance = fineDistance + (wideDistance - fineDistance) * blend
+  return { signedDistance, revealOrder }
+}
+
+function createCoastalBoulderGeometry(seed: number): THREE.BufferGeometry {
+  const random = createSeededRandom(seed)
+  const geometry = new THREE.IcosahedronGeometry(0.45, 2)
+  const positions = geometry.getAttribute("position") as THREE.BufferAttribute
+  const phaseA = random() * Math.PI * 2
+  const phaseB = random() * Math.PI * 2
+  const phaseC = random() * Math.PI * 2
+  for (let index = 0; index < positions.count; index++) {
+    const x = positions.getX(index)
+    const y = positions.getY(index)
+    const z = positions.getZ(index)
+    const crag =
+      1.0
+      + Math.sin(x * 4.8 + phaseA) * 0.14
+      + Math.cos(z * 5.2 + phaseB) * 0.13
+      + Math.sin(y * 5.7 + x * 2.1 + phaseC) * 0.11
+    const flattenedY = y < 0 ? y * 0.52 : y * 0.86
+    positions.setXYZ(index, x * crag * 1.12, flattenedY * crag, z * crag * 0.94)
+  }
+  positions.needsUpdate = true
+  geometry.computeVertexNormals()
+  geometry.computeBoundingSphere()
+  return geometry
+}
+
+function createSeabedFloraClusterGeometry(): THREE.BufferGeometry {
+  const lobeOne = new THREE.IcosahedronGeometry(0.14, 1)
+  lobeOne.scale(1.15, 0.62, 1.0)
+  lobeOne.translate(0, 0.055, 0)
+
+  const lobeTwo = new THREE.IcosahedronGeometry(0.105, 1)
+  lobeTwo.scale(1.0, 0.72, 1.15)
+  lobeTwo.translate(0.085, 0.045, 0.04)
+
+  const lobeThree = new THREE.IcosahedronGeometry(0.095, 1)
+  lobeThree.scale(1.1, 0.58, 0.95)
+  lobeThree.translate(-0.075, 0.04, -0.055)
+
+  return mergeNormalizedParts([lobeOne, lobeTwo, lobeThree])
+}
 
 function createRadialWaterGeometry(
   maxRadius = WATER_RADIUS,
   angularSegments = 64,
   radialRings = 52,
+  innerRadius = WATER_INNER_RADIUS,
 ): THREE.BufferGeometry {
   const vertexCount = 1 + radialRings * angularSegments
   const positions = new Float32Array(vertexCount * 3)
@@ -324,9 +438,7 @@ function createRadialWaterGeometry(
   let writeVertex = 1
   for (let ring = 1; ring <= radialRings; ring++) {
     const t = ring / radialRings
-    const radius =
-      WATER_INNER_RADIUS * t
-      + (maxRadius - WATER_INNER_RADIUS) * t ** 3.2
+    const radius = innerRadius * t + (maxRadius - innerRadius) * t ** 3.2
     for (let segment = 0; segment < angularSegments; segment++) {
       const angle = (segment / angularSegments) * Math.PI * 2
       const x = Math.cos(angle) * radius
@@ -436,6 +548,260 @@ function evaluateWaterSwell(
   return { height, slopeX, slopeZ }
 }
 
+const BATHYMETRY_GLSL = /* glsl */ `
+float evaluateBathymetryOffset(vec2 worldXZ) {
+  float waveOne = sin(worldXZ.x * 0.17 + worldXZ.y * 0.13) * 0.24;
+  float waveTwo = cos(worldXZ.x * -0.23 + worldXZ.y * 0.29 + 1.4) * 0.18;
+  float waveThree = sin(worldXZ.x * 0.41 - worldXZ.y * 0.37 + 2.7) * 0.10;
+  float waveFour = cos(worldXZ.x * 0.09 + worldXZ.y * 0.11 - 0.8) * 0.16;
+  return waveOne + waveTwo + waveThree + waveFour;
+}
+
+vec2 evaluateBathymetryGradient(vec2 worldXZ) {
+  float dWaveOne = cos(worldXZ.x * 0.17 + worldXZ.y * 0.13) * 0.24;
+  float dWaveTwo = -sin(worldXZ.x * -0.23 + worldXZ.y * 0.29 + 1.4) * 0.18;
+  float dWaveThree = cos(worldXZ.x * 0.41 - worldXZ.y * 0.37 + 2.7) * 0.10;
+  float dWaveFour = -sin(worldXZ.x * 0.09 + worldXZ.y * 0.11 - 0.8) * 0.16;
+  float slopeX = dWaveOne * 0.17 + dWaveTwo * -0.23 + dWaveThree * 0.41 + dWaveFour * 0.09;
+  float slopeZ = dWaveOne * 0.13 + dWaveTwo * 0.29 + dWaveThree * -0.37 + dWaveFour * 0.11;
+  return vec2(slopeX, slopeZ);
+}
+
+float evaluateSeabedDepth(float openDistance, vec2 worldXZ, float waterReveal) {
+  float shelfFraction = smoothstep(0.0, 7.8, openDistance);
+  float midDrop = 1.0 - exp(-openDistance * 0.26);
+  float baseDepth = mix(0.32, 3.35, midDrop * 0.78 + shelfFraction * 0.22);
+  float undulationScale = mix(0.10, 0.55, smoothstep(0.2, 3.2, openDistance));
+  float revealedDepth = clamp(
+    baseDepth - evaluateBathymetryOffset(worldXZ) * undulationScale,
+    0.18,
+    4.2
+  );
+  return mix(3.6, revealedDepth, waterReveal);
+}
+`
+
+const SEABED_VERTEX_SHADER = /* glsl */ `
+#include <common>
+#include <shadowmap_pars_vertex>
+
+uniform sampler2D uCoastSignedDistanceField;
+uniform float uWorldHalfExtent;
+uniform float uMaxDistanceWorld;
+uniform float uFineMinWorld;
+uniform float uFineMaxWorld;
+uniform float uBuildTime;
+uniform float uStyleMode;
+uniform float uUseVertexSignedDistanceField;
+
+varying vec3 vWorldPosition;
+varying vec3 vSeabedNormal;
+varying float vSeabedDepth;
+
+${BATHYMETRY_GLSL}
+
+void main() {
+  vec3 baseWorld = (modelMatrix * vec4(position, 1.0)).xyz;
+  float seabedDepth = 2.4;
+  vec3 seabedNormal = vec3(0.0, 1.0, 0.0);
+
+  if (uUseVertexSignedDistanceField > 0.5) {
+    bool isNeoHarbor = uStyleMode > 1.5;
+    vec2 sdfUv = baseWorld.xz / (2.0 * uWorldHalfExtent) + 0.5;
+    vec2 sdfEdgeDist = min(sdfUv, 1.0 - sdfUv);
+    float sdfValid = smoothstep(0.0, 0.08, min(sdfEdgeDist.x, sdfEdgeDist.y));
+    vec4 sdfSample = texture2D(uCoastSignedDistanceField, clamp(sdfUv, 0.0, 1.0));
+    float fineDist = mix(uFineMinWorld, uFineMaxWorld, sdfSample.r);
+    float wideDist = (sdfSample.g - 0.5) * (2.0 * uMaxDistanceWorld);
+    float blendedDist = mix(fineDist, wideDist, smoothstep(2.0, 2.75, wideDist));
+    float rawSignedDistance = mix(uMaxDistanceWorld, blendedDist, sdfValid);
+    float seawallOffset = isNeoHarbor ? 0.02 : 0.04;
+    float openDist = max(rawSignedDistance - seawallOffset, 0.0);
+
+    float offshoreRevealDelay = sdfSample.a * ${REVEAL_WAVE_SECONDS.toFixed(1)};
+    float offshoreLocalTime = uBuildTime - offshoreRevealDelay;
+    float waterReveal = smoothstep(0.02 + openDist * 0.06, 0.44 + openDist * 0.06, offshoreLocalTime);
+    seabedDepth = evaluateSeabedDepth(openDist, baseWorld.xz, waterReveal);
+
+    float undulationScale = mix(0.10, 0.55, smoothstep(0.2, 3.2, openDist)) * waterReveal;
+    vec2 slope = evaluateBathymetryGradient(baseWorld.xz) * undulationScale;
+    seabedNormal = normalize(vec3(-slope.x, 1.0, -slope.y));
+  }
+
+  vec3 transformed = position;
+  transformed.y = -seabedDepth;
+  vec3 transformedNormal = normalMatrix * seabedNormal;
+
+  vec4 worldPosition = modelMatrix * vec4(transformed, 1.0);
+  vec4 mvPosition = viewMatrix * worldPosition;
+
+  #include <shadowmap_vertex>
+
+  vWorldPosition = worldPosition.xyz;
+  vSeabedNormal = seabedNormal;
+  vSeabedDepth = seabedDepth;
+  gl_Position = projectionMatrix * mvPosition;
+}
+`
+
+const SEABED_FRAGMENT_SHADER = /* glsl */ `
+#include <common>
+#include <packing>
+#include <bsdfs>
+#include <lights_pars_begin>
+#include <shadowmap_pars_fragment>
+#include <shadowmask_pars_fragment>
+
+uniform sampler2D uCoastSignedDistanceField;
+uniform sampler2D uWaterDetailMap;
+uniform float uWorldHalfExtent;
+uniform float uMaxDistanceWorld;
+uniform float uFineMinWorld;
+uniform float uFineMaxWorld;
+uniform float uTime;
+uniform float uBuildTime;
+uniform float uStyleMode;
+uniform float uTwilightAmount;
+uniform vec3 uSunDirection;
+uniform vec3 uSunColor;
+uniform vec3 uHemiSky;
+uniform vec3 uHemiGround;
+
+varying vec3 vWorldPosition;
+varying vec3 vSeabedNormal;
+varying float vSeabedDepth;
+
+${BATHYMETRY_GLSL}
+
+float seabedHash(vec2 point) {
+  return fract(sin(dot(point, vec2(127.1, 311.7))) * 43758.5453123);
+}
+
+float seabedValueNoise(vec2 point) {
+  vec2 cell = floor(point);
+  vec2 local = fract(point);
+  vec2 smoothLocal = local * local * (3.0 - 2.0 * local);
+  float a = seabedHash(cell);
+  float b = seabedHash(cell + vec2(1.0, 0.0));
+  float c = seabedHash(cell + vec2(0.0, 1.0));
+  float d = seabedHash(cell + vec2(1.0, 1.0));
+  return mix(mix(a, b, smoothLocal.x), mix(c, d, smoothLocal.x), smoothLocal.y);
+}
+
+void main() {
+  bool isNeoHarbor = uStyleMode > 1.5;
+  bool isKyoto = uStyleMode > 0.5 && uStyleMode <= 1.5;
+
+  vec2 sdfUv = vWorldPosition.xz / (2.0 * uWorldHalfExtent) + 0.5;
+  vec2 sdfEdgeDist = min(sdfUv, 1.0 - sdfUv);
+  float sdfValid = smoothstep(0.0, 0.08, min(sdfEdgeDist.x, sdfEdgeDist.y));
+  vec4 sdfSample = texture2D(uCoastSignedDistanceField, clamp(sdfUv, 0.0, 1.0));
+  float fineDist = mix(uFineMinWorld, uFineMaxWorld, sdfSample.r);
+  float wideDist = (sdfSample.g - 0.5) * (2.0 * uMaxDistanceWorld);
+  float blendedDist = mix(fineDist, wideDist, smoothstep(2.0, 2.75, wideDist));
+  float rawSignedDistance = mix(uMaxDistanceWorld, blendedDist, sdfValid);
+  float seawallOffset = isNeoHarbor ? 0.02 : 0.04;
+  float shoreDist = rawSignedDistance - seawallOffset;
+  float openDist = max(shoreDist, 0.0);
+
+  float shoreRevealDelay = sdfSample.b * ${REVEAL_WAVE_SECONDS.toFixed(1)};
+  float offshoreRevealDelay = sdfSample.a * ${REVEAL_WAVE_SECONDS.toFixed(1)};
+  float shoreReveal = smoothstep(0.02, 0.36, uBuildTime - shoreRevealDelay);
+  float waterReveal = smoothstep(
+    0.02 + openDist * 0.06,
+    0.44 + openDist * 0.06,
+    uBuildTime - offshoreRevealDelay
+  );
+  float seabedDepth = evaluateSeabedDepth(openDist, vWorldPosition.xz, waterReveal);
+
+  // Dual-scale rotated sand ripples & reef pebbles reusing mipmapped water detail A
+  mat2 rot37 = mat2(0.7986, -0.6018, 0.6018, 0.7986);
+  float detailNear = texture2D(uWaterDetailMap, vWorldPosition.xz * 0.16).a;
+  float detailFar = texture2D(uWaterDetailMap, (rot37 * vWorldPosition.xz) * 0.075 + vec2(0.31, 0.17)).a;
+  float bedDetail = mix(detailNear, detailFar, 0.42);
+  float organicPatch = seabedValueNoise(vWorldPosition.xz * 0.42 + vec2(3.1, 7.4));
+  float finePebble = seabedValueNoise(vWorldPosition.xz * 5.2 + vec2(11.3, 4.7));
+  float darkSpeckle = smoothstep(0.76, 0.90, finePebble);
+  float shellSpeckle = smoothstep(0.84, 0.95, seabedValueNoise(vWorldPosition.xz * 6.8 + vec2(2.4, 9.1)));
+
+  vec3 baseAlbedo;
+  if (isNeoHarbor) {
+    vec3 slateLight = vec3(0.17, 0.21, 0.26);
+    vec3 slateDark = vec3(0.105, 0.135, 0.18);
+    baseAlbedo = mix(slateDark, slateLight, smoothstep(0.24, 0.78, bedDetail));
+    baseAlbedo = mix(baseAlbedo, vec3(0.08, 0.10, 0.13), darkSpeckle * 0.45);
+  } else if (isKyoto) {
+    vec3 siltWarm = vec3(0.69, 0.64, 0.55);
+    vec3 cobbleDark = vec3(0.39, 0.41, 0.38);
+    vec3 mossTint = vec3(0.26, 0.44, 0.34);
+    baseAlbedo = mix(cobbleDark, siltWarm, smoothstep(0.22, 0.78, bedDetail));
+    float mossMask = smoothstep(0.58, 0.84, organicPatch) * (1.0 - smoothstep(1.8, 5.2, openDist));
+    baseAlbedo = mix(baseAlbedo, mossTint, mossMask * 0.34);
+    baseAlbedo = mix(baseAlbedo, vec3(0.25, 0.26, 0.24), darkSpeckle * 0.42);
+  } else {
+    vec3 sandBright = vec3(0.94, 0.865, 0.70);
+    vec3 sandMid = vec3(0.84, 0.735, 0.535);
+    vec3 sandDeep = vec3(0.60, 0.505, 0.355);
+    float deepTone = smoothstep(0.55, 3.1, seabedDepth);
+    baseAlbedo = mix(sandMid, sandBright, smoothstep(0.26, 0.80, bedDetail));
+    baseAlbedo = mix(baseAlbedo, sandDeep, deepTone * 0.58);
+    float algaeMask = smoothstep(0.60, 0.86, organicPatch) * smoothstep(0.35, 1.4, openDist) * (1.0 - smoothstep(4.2, 7.6, openDist));
+    baseAlbedo = mix(baseAlbedo, vec3(0.34, 0.46, 0.32), algaeMask * 0.28);
+    baseAlbedo = mix(baseAlbedo, vec3(0.28, 0.26, 0.22), darkSpeckle * 0.38);
+    baseAlbedo = mix(baseAlbedo, vec3(0.96, 0.92, 0.82), shellSpeckle * 0.24);
+  }
+
+  // Wet-sand contact darkening right next to battered stone seawalls
+  float wallContact = mix(1.0, smoothstep(0.0, 0.75, openDist), shoreReveal);
+  baseAlbedo *= mix(0.64, 1.0, wallContact);
+
+  // Direct sunlight + hemisphere sky bounce + real directional shadows
+  vec3 sunDir = normalize(uSunDirection);
+  vec3 bedNormal = normalize(vSeabedNormal);
+  float sunShadow = getShadowMask();
+  float sunDiffuse = max(dot(bedNormal, sunDir), 0.0);
+  vec3 hemiBounce = mix(uHemiGround, uHemiSky, bedNormal.y * 0.5 + 0.5);
+  float sunColumnTransmit = exp(-seabedDepth / max(sunDir.y, 0.25) * 0.22);
+  vec3 ambientLight = hemiBounce * 0.56;
+  vec3 directLight = uSunColor * sunDiffuse * sunShadow * sunColumnTransmit * 0.88;
+  vec3 litColor = baseAlbedo * (ambientLight + directLight);
+
+  // Sun-refracted dual-layer Voronoi caustics with subtle RGB dispersion in shallows
+  float speedScale = isNeoHarbor ? 1.12 : (isKyoto ? 0.62 : 1.0);
+  float distanceToCamera = length(cameraPosition - vWorldPosition);
+  float causticFadeDist = 1.0 - smoothstep(80.0, 200.0, distanceToCamera);
+  float causticDepthMask = smoothstep(0.04, 0.26, seabedDepth) * exp(-seabedDepth * 0.34);
+  float sunElevation = smoothstep(0.06, 0.38, sunDir.y);
+  float moonElevation = uTwilightAmount * 0.09;
+  float causticStyle = isNeoHarbor ? 0.18 : (isKyoto ? 0.44 : 0.78);
+  float causticWeight = max(sunElevation, moonElevation) * causticStyle * mix(0.14, 1.0, sunShadow) * causticFadeDist * causticDepthMask * waterReveal;
+
+  if (causticWeight > 0.004) {
+    vec2 refractedCausticXZ = vWorldPosition.xz - sunDir.xz / max(sunDir.y, 0.28) * seabedDepth * 0.55;
+    vec2 uvA = refractedCausticXZ * 0.22 + vec2(uTime * 0.026 * speedScale, -uTime * 0.020 * speedScale);
+    vec2 uvB = (rot37 * refractedCausticXZ) * 0.34 + vec2(-uTime * 0.022 * speedScale, uTime * 0.028 * speedScale) + vec2(0.37, 0.61);
+    vec2 dispersionOffset = normalize(sunDir.xz + vec2(1e-4)) * 0.006 * smoothstep(2.6, 0.4, seabedDepth);
+
+    float cAR = texture2D(uWaterDetailMap, uvA + dispersionOffset).g;
+    float cAG = texture2D(uWaterDetailMap, uvA).g;
+    float cAB = texture2D(uWaterDetailMap, uvA - dispersionOffset).g;
+    float cB = texture2D(uWaterDetailMap, uvB).g;
+
+    vec3 causticNet = vec3(
+      clamp(pow((cAR + cB) * 0.64, 1.55) + cAR * cB * 1.9, 0.0, 1.35),
+      clamp(pow((cAG + cB) * 0.64, 1.55) + cAG * cB * 1.9, 0.0, 1.35),
+      clamp(pow((cAB + cB) * 0.64, 1.55) + cAB * cB * 1.9, 0.0, 1.35)
+    );
+    vec3 causticColor = mix(vec3(0.76, 1.0, 0.96), uSunColor * 1.08, 0.34);
+    litColor += causticNet * causticColor * causticWeight;
+  }
+
+  gl_FragColor = vec4(litColor, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`
+
 const WATER_VERTEX_SHADER = /* glsl */ `
 #include <common>
 #include <shadowmap_pars_vertex>
@@ -446,6 +812,8 @@ uniform vec2 uIslandCenter;
 uniform mat4 uReflectionMatrix;
 
 varying vec3 vWorldPosition;
+varying vec3 vViewPosition;
+varying vec4 vClipPosition;
 varying vec4 vReflectionCoord;
 
 vec3 evaluateMacroSwell(vec2 worldXZ, float time, float styleMode, vec2 center) {
@@ -478,8 +846,10 @@ void main() {
   #include <shadowmap_vertex>
 
   vWorldPosition = worldPosition.xyz;
+  vViewPosition = mvPosition.xyz;
+  vClipPosition = projectionMatrix * mvPosition;
   vReflectionCoord = uReflectionMatrix * vec4(worldPosition.x, 0.0, worldPosition.z, 1.0);
-  gl_Position = projectionMatrix * mvPosition;
+  gl_Position = vClipPosition;
 }
 `
 
@@ -493,7 +863,13 @@ const WATER_FRAGMENT_SHADER = /* glsl */ `
 
 uniform sampler2D uCoastSignedDistanceField;
 uniform sampler2D uReflectionMap;
+uniform sampler2D uRefractionMap;
+uniform sampler2D uRefractionDepth;
 uniform sampler2D uWaterDetailMap;
+uniform float uCameraNear;
+uniform float uCameraFar;
+uniform float uUseDepthRefraction;
+uniform float uWaterFogStart;
 uniform float uWorldHalfExtent;
 uniform float uMaxDistanceWorld;
 uniform float uFineMinWorld;
@@ -518,6 +894,8 @@ uniform vec4 uBoatWakes[${MAX_BOAT_WAKES}];
 uniform float uBoatWakeRevealDelays[${MAX_BOAT_WAKES}];
 
 varying vec3 vWorldPosition;
+varying vec3 vViewPosition;
+varying vec4 vClipPosition;
 varying vec4 vReflectionCoord;
 
 float waterHash(vec2 point) {
@@ -573,80 +951,46 @@ vec3 evaluateWaterWaves(
 ) {
   float scaledTime = time * speedScale;
 
-  // Mildly domain-warp so sweeping swells stay organic across open ocean
+  // Stronger organic domain warp so open ocean never reads as parallel zebra bands
   vec2 warp = vec2(
-    waterValueNoise(worldXZ * 0.14 + vec2(scaledTime * 0.05, 0.0)) - 0.5,
-    waterValueNoise(worldXZ * 0.14 + vec2(7.4, -scaledTime * 0.04)) - 0.5
-  ) * 0.75;
+    waterValueNoise(worldXZ * 0.13 + vec2(scaledTime * 0.05, 0.0)) - 0.5,
+    waterValueNoise(worldXZ * 0.13 + vec2(7.4, -scaledTime * 0.04)) - 0.5
+  ) * 1.55;
+  warp += vec2(
+    waterValueNoise(worldXZ * 0.27 + vec2(-scaledTime * 0.04, 3.9)) - 0.5,
+    waterValueNoise(worldXZ * 0.27 + vec2(12.1, scaledTime * 0.03)) - 0.5
+  ) * 0.55;
   vec2 p = worldXZ + warp;
 
   float height = 0.0;
   vec2 grad = vec2(0.0);
 
-  // 4 sweeping glassy 2nd-order Stokes swells with screen-space footprint AA
-  accumulateWave(p, normalize(vec2(0.82, 0.57)), 0.42, 0.88, 0.082, 0.22, scaledTime, octaveFade(0.42, pixelFootprint), height, grad);
-  accumulateWave(p, normalize(vec2(-0.46, 0.89)), 0.76, -1.12, 0.056, 0.24, scaledTime, octaveFade(0.76, pixelFootprint), height, grad);
-  accumulateWave(p, normalize(vec2(0.58, -0.81)), 1.32, 1.42, 0.036, 0.26, scaledTime, octaveFade(1.32, pixelFootprint), height, grad);
-  accumulateWave(p, normalize(vec2(0.94, -0.34)), 2.35, -1.85, 0.018, 0.22, scaledTime, octaveFade(2.35, pixelFootprint) * chopScale, height, grad);
+  // 4 balanced cross-directional 2nd-order Stokes swells with footprint AA
+  accumulateWave(p, normalize(vec2(0.78, 0.62)), 0.46, 0.88, 0.058, 0.20, scaledTime, octaveFade(0.46, pixelFootprint), height, grad);
+  accumulateWave(p, normalize(vec2(-0.62, 0.78)), 0.71, -1.08, 0.052, 0.22, scaledTime, octaveFade(0.71, pixelFootprint), height, grad);
+  accumulateWave(p, normalize(vec2(0.28, -0.96)), 1.24, 1.38, 0.036, 0.24, scaledTime, octaveFade(1.24, pixelFootprint), height, grad);
+  accumulateWave(p, normalize(vec2(0.95, -0.31)), 2.15, -1.78, 0.022, 0.22, scaledTime, octaveFade(2.15, pixelFootprint) * chopScale, height, grad);
 
   return vec3(height, grad.x, grad.y);
 }
 
 vec2 evaluateMicroGradient(vec2 worldXZ, float time, float speedScale, float pixelFootprint) {
-  if (pixelFootprint > 0.16) return vec2(0.0);
+  if (pixelFootprint > 0.24) return vec2(0.0);
   float scaledTime = time * speedScale;
+  // Organic domain warp breaks up regular interference dot-matrix grids in specular glitter
+  vec2 warp = vec2(
+    waterValueNoise(worldXZ * 0.62 + vec2(scaledTime * 0.14, 1.7)) - 0.5,
+    waterValueNoise(worldXZ * 0.62 + vec2(8.3, -scaledTime * 0.11)) - 0.5
+  ) * 1.45;
+  vec2 p = worldXZ + warp;
   vec2 gradient = vec2(0.0);
-  vec2 m1 = normalize(vec2(0.76, 0.65));
-  gradient += m1 * (cos(dot(worldXZ, m1) * 7.8 + scaledTime * 2.8) * 0.048 * octaveFade(7.8, pixelFootprint));
-  vec2 m2 = normalize(vec2(-0.68, 0.73));
-  gradient += m2 * (cos(dot(worldXZ, m2) * 12.6 - scaledTime * 3.5) * 0.034 * octaveFade(12.6, pixelFootprint));
+  vec2 m1 = normalize(vec2(0.79, 0.61));
+  gradient += m1 * (cos(dot(p, m1) * 5.7 + scaledTime * 2.5) * 0.042 * octaveFade(5.7, pixelFootprint));
+  vec2 m2 = normalize(vec2(-0.64, 0.77));
+  gradient += m2 * (cos(dot(p, m2) * 9.3 - scaledTime * 3.1) * 0.032 * octaveFade(9.3, pixelFootprint));
+  vec2 m3 = normalize(vec2(0.19, -0.98));
+  gradient += m3 * (cos(dot(p, m3) * 14.1 + scaledTime * 3.7) * 0.022 * octaveFade(14.1, pixelFootprint));
   return gradient;
-}
-
-vec2 evaluateSurfWave(
-  float phase,
-  float openDist,
-  float shoreDist,
-  float foamLace,
-  float bubbleDots,
-  float aa
-) {
-  float p = fract(phase);
-  float lipEdge = smoothstep(0.0, 0.011 + aa * 0.45, p)
-    * (1.0 - smoothstep(0.016, 0.042 + aa * 0.65, p));
-  lipEdge *= smoothstep(0.16, 0.44, foamLace + bubbleDots * 0.40);
-
-  float crestBand = smoothstep(0.010, 0.036, p)
-    * (1.0 - smoothstep(0.075, 0.21, p));
-  float denseFroth = smoothstep(0.36, 0.62, foamLace * 0.74 + bubbleDots * 0.48)
-    * crestBand;
-
-  float wakeProgress = clamp((p - 0.06) / 0.54, 0.0, 1.0);
-  float wakeEnvelope = smoothstep(0.04, 0.11, p) * pow(1.0 - wakeProgress, 1.75);
-  float laceErode = smoothstep(
-    mix(0.42, 0.84, wakeProgress),
-    mix(0.62, 0.95, wakeProgress),
-    foamLace
-  );
-  float speckleErode = smoothstep(
-    mix(0.46, 0.86, wakeProgress),
-    mix(0.66, 0.96, wakeProgress),
-    bubbleDots * 0.80 + foamLace * 0.30
-  );
-  float trailingWake = max(laceErode * 0.78, speckleErode * 0.92) * wakeEnvelope;
-
-  float coastalEnvelope = exp(-openDist * 0.42)
-    * smoothstep(-0.04, 0.05, shoreDist)
-    * (1.0 - smoothstep(4.2, 5.8, openDist));
-  float totalFoam = clamp(
-    lipEdge * 1.0 + denseFroth * 0.92 + trailingWake * 0.84,
-    0.0,
-    1.0
-  ) * coastalEnvelope;
-  float underShadow = smoothstep(0.0, 0.035, p)
-    * (1.0 - smoothstep(0.035, 0.12, p))
-    * coastalEnvelope;
-  return vec2(totalFoam, underShadow);
 }
 
 vec3 sampleAnalyticalSky(vec3 direction, float time) {
@@ -731,9 +1075,9 @@ void main() {
   float pixelFootprint = max(length(fwidth(vWorldPosition.xz)), 0.001);
   float horizonCalm = 1.0 - smoothstep(140.0, 340.0, distanceToCamera) * 0.75;
   float speedScale = isNeoHarbor ? 1.12 : (isKyoto ? 0.62 : 1.0);
-  float normalScale = isNeoHarbor ? 1.15 : (isKyoto ? 0.52 : 0.88);
-  float chopScale = isNeoHarbor ? 1.05 : (isKyoto ? 0.40 : 0.85);
-  float coveCalm = mix(1.0, mix(0.70, 1.0, smoothstep(0.0, 1.8, openDist)), waterReveal);
+  float normalScale = isNeoHarbor ? 1.18 : (isKyoto ? 0.56 : 1.05);
+  float chopScale = isNeoHarbor ? 1.08 : (isKyoto ? 0.44 : 0.90);
+  float coveCalm = mix(1.0, mix(0.72, 1.0, smoothstep(0.0, 1.8, openDist)), waterReveal);
 
   vec3 waveData = evaluateWaterWaves(vWorldPosition.xz, uTime, speedScale, pixelFootprint, chopScale);
   float waveHeightNorm = clamp((waveData.x * coveCalm * horizonCalm * (isKyoto ? 0.65 : 1.0)) / 0.14, -1.0, 1.0);
@@ -742,7 +1086,7 @@ void main() {
 
   vec3 waterNormal = normalize(vec3(-waveGrad.x, 1.0, -waveGrad.y));
   vec3 skyReflNormal = normalize(vec3(-waveGrad.x * 0.92, 1.0, -waveGrad.y * 0.92));
-  vec3 microNormal = normalize(vec3(-(waveGrad.x + microGrad.x * 1.4), 1.0, -(waveGrad.y + microGrad.y * 1.4)));
+  vec3 microNormal = normalize(vec3(-(waveGrad.x + microGrad.x * 1.45), 1.0, -(waveGrad.y + microGrad.y * 1.45)));
 
   // Soft, wave-perturbed directional shadows attenuated on open water at grazing sun angles
   float rawSunShadow = getWaterShadowMask(waveGrad);
@@ -751,74 +1095,97 @@ void main() {
   float waterShadowFactor = mix(1.0, rawSunShadow, openShadowFade);
   float wallShadow = mix(1.0, smoothstep(0.0, 0.50, openDist), shoreReveal);
 
-  // Refracted translucent seabed with dual-scale sand/pebble detail & Voronoi caustics
   vec3 sunDir = normalize(uSunDirection);
   vec3 viewDir = normalize(cameraPosition - vWorldPosition);
+  vec3 rayDir = -viewDir;
   float sunElevation = smoothstep(0.06, 0.45, sunDir.y);
-
-  float opticalDepth = mix(uMaxDistanceWorld, max(0.0, openDist + waveHeightNorm * 0.30), waterReveal);
-  vec2 refractedXZ = vWorldPosition.xz - waveGrad * (0.42 + min(opticalDepth, 6.0) * 0.14);
   mat2 rot37 = mat2(0.7986, -0.6018, 0.6018, 0.7986);
-  float bedSampleA = texture2D(uWaterDetailMap, refractedXZ * 0.17).a;
-  float bedSampleB = texture2D(uWaterDetailMap, (rot37 * refractedXZ) * 0.085 + vec2(0.31, 0.17)).a;
-  float seabedDetail = mix(bedSampleA, bedSampleB, 0.45);
 
-  vec3 shallowBedLight = isNeoHarbor
-    ? vec3(0.18, 0.28, 0.36)
-    : (isKyoto ? vec3(0.56, 0.62, 0.52) : vec3(0.92, 0.84, 0.60));
-  vec3 shallowBedDark = isNeoHarbor
-    ? vec3(0.08, 0.14, 0.22)
-    : (isKyoto ? vec3(0.18, 0.32, 0.30) : vec3(0.16, 0.42, 0.44));
-  vec3 seabedColor = mix(shallowBedDark, shallowBedLight, smoothstep(0.18, 0.78, seabedDetail));
-  vec3 bedSunTint = mix(vec3(1.0), uSunColor * 1.06, 0.35) * mix(1.0, 0.32, uTwilightAmount);
-  seabedColor *= bedSunTint;
-
-  // Dual-layer counter-drifting Voronoi caustics projected onto the seabed
-  vec2 causticUvA = refractedXZ * 0.22 + vec2(uTime * 0.028 * speedScale, -uTime * 0.022 * speedScale);
-  vec2 causticUvB = (rot37 * refractedXZ) * 0.31 + vec2(-uTime * 0.024 * speedScale, uTime * 0.030 * speedScale) + vec2(0.37, 0.61);
-  float c1 = texture2D(uWaterDetailMap, causticUvA).g;
-  float c2 = texture2D(uWaterDetailMap, causticUvB).g;
-  float causticWeb = clamp(pow((c1 + c2) * 0.66, 1.55) + c1 * c2 * 2.1, 0.0, 1.4);
-  float causticFadeDist = 1.0 - smoothstep(65.0, 175.0, distanceToCamera);
-  float causticDepthMask = exp(-opticalDepth * 0.24);
-  float causticStyle = isCoastal ? 1.0 : (isKyoto ? 0.55 : 0.20);
-  float causticWeight = sunElevation * causticStyle * rawSunShadow * causticFadeDist * causticDepthMask * waterReveal;
-  seabedColor += mix(vec3(0.82, 1.0, 0.96), uSunColor, 0.38) * causticWeb * causticWeight * 0.74;
-
-  // Underwater shadows & seawall contact darkening on the seabed
-  vec3 bedShadowTint = mix(isNeoHarbor ? vec3(0.45, 0.56, 0.72) : vec3(0.42, 0.60, 0.74), vec3(1.0), waterShadowFactor);
-  seabedColor *= bedShadowTint * mix(0.68, 1.0, wallShadow);
-
-  // True RGB Beer-Lambert optical absorption (red absorbs first -> crystal aqua -> deep cerulean)
+  // Depth-guarded optical refraction over the 3D seabed, boulders, flora & seawalls
   vec3 absorption = isNeoHarbor
-    ? vec3(0.95, 0.52, 0.36)
-    : (isKyoto ? vec3(0.68, 0.32, 0.28) : vec3(0.72, 0.28, 0.19));
-  vec3 transmittance = exp(-opticalDepth * absorption);
-  float deepMix = 1.0 - exp(-opticalDepth * 0.32);
-  vec3 scatteredBody = mix(uWaterShallow, uWaterDeep, smoothstep(0.0, 0.90, deepMix));
-  // Subtle deep seabed mottling and offshore caustic shimmer keep open channels luminous
-  scatteredBody *= mix(0.93, 1.08, bedSampleB);
-  scatteredBody += mix(uWaterShallow, vec3(0.75, 1.0, 0.98), 0.45) * causticWeb * sunElevation * causticStyle * causticFadeDist * 0.14;
-  scatteredBody *= mix(vec3(0.80, 0.88, 0.96), vec3(1.0), waterShadowFactor);
+    ? vec3(0.90, 0.42, 0.32)
+    : (isKyoto ? vec3(0.70, 0.25, 0.22) : vec3(0.70, 0.22, 0.12));
+  vec3 refractedScene;
+  float opticalPathLength;
+  float verticalDepth;
 
-  vec3 waterColor = scatteredBody * (1.0 - transmittance) + seabedColor * transmittance;
+  if (uUseDepthRefraction > 0.5) {
+    vec2 screenUv = clamp((vClipPosition.xy / max(vClipPosition.w, 1e-5)) * 0.5 + 0.5, 0.001, 0.999);
+    float surfaceLinearDepth = max(-vViewPosition.z, uCameraNear);
+    float viewRayScale = length(vViewPosition) / surfaceLinearDepth;
+    float downCos = max(-rayDir.y, 0.08);
 
-  // Gentle sculptural swell shading and emerald-aqua crest subsurface scattering
+    float rawDepthBase = texture2D(uRefractionDepth, screenUv).x;
+    float baseUnderwaterLinearDepth = rawDepthBase >= 0.9999
+      ? surfaceLinearDepth + 12.0
+      : -perspectiveDepthToViewZ(rawDepthBase, uCameraNear, uCameraFar);
+    float baseOpticalLength = max(0.0, baseUnderwaterLinearDepth - surfaceLinearDepth) * viewRayScale;
+    float baseVerticalDepth = baseOpticalLength * downCos;
+
+    float refractFade = smoothstep(0.0, 0.35, baseVerticalDepth);
+    float refractStrength = isKyoto ? 0.018 : (isNeoHarbor ? 0.022 : 0.026);
+    vec2 refractUv = clamp(screenUv + waveGrad * refractStrength * refractFade, 0.001, 0.999);
+
+    float rawDepthRefracted = texture2D(uRefractionDepth, refractUv).x;
+    float refractedLinearDepth = rawDepthRefracted >= 0.9999
+      ? surfaceLinearDepth + 12.0
+      : -perspectiveDepthToViewZ(rawDepthRefracted, uCameraNear, uCameraFar);
+    float validRefract = smoothstep(0.01, 0.14, refractedLinearDepth - surfaceLinearDepth);
+
+    vec2 finalRefractUv = mix(screenUv, refractUv, validRefract);
+    float finalLinearDepth = mix(baseUnderwaterLinearDepth, refractedLinearDepth, validRefract);
+    opticalPathLength = max(0.0, finalLinearDepth - surfaceLinearDepth) * viewRayScale;
+    verticalDepth = opticalPathLength * downCos;
+    refractedScene = texture2D(uRefractionMap, finalRefractUv).rgb;
+  } else {
+    // Fallback analytical seabed path when WebGL2 depth textures are unavailable
+    opticalPathLength = mix(uMaxDistanceWorld, max(0.0, openDist + waveHeightNorm * 0.25), waterReveal);
+    verticalDepth = opticalPathLength * 0.55;
+    vec2 refractedXZ = vWorldPosition.xz - waveGrad * (0.42 + min(opticalPathLength, 6.0) * 0.14);
+    float bedSampleA = texture2D(uWaterDetailMap, refractedXZ * 0.17).a;
+    float bedSampleB = texture2D(uWaterDetailMap, (rot37 * refractedXZ) * 0.085 + vec2(0.31, 0.17)).a;
+    float seabedDetail = mix(bedSampleA, bedSampleB, 0.45);
+    vec3 shallowBedLight = isNeoHarbor
+      ? vec3(0.18, 0.26, 0.34)
+      : (isKyoto ? vec3(0.56, 0.62, 0.52) : vec3(0.92, 0.84, 0.62));
+    vec3 shallowBedDark = isNeoHarbor
+      ? vec3(0.08, 0.14, 0.22)
+      : (isKyoto ? vec3(0.18, 0.32, 0.30) : vec3(0.16, 0.42, 0.44));
+    refractedScene = mix(shallowBedDark, shallowBedLight, smoothstep(0.18, 0.78, seabedDetail));
+    refractedScene *= mix(vec3(1.0), uSunColor * 1.06, 0.35) * mix(1.0, 0.32, uTwilightAmount);
+    vec2 causticUvA = refractedXZ * 0.22 + vec2(uTime * 0.028 * speedScale, -uTime * 0.022 * speedScale);
+    vec2 causticUvB = (rot37 * refractedXZ) * 0.31 + vec2(-uTime * 0.024 * speedScale, uTime * 0.030 * speedScale) + vec2(0.37, 0.61);
+    float c1 = texture2D(uWaterDetailMap, causticUvA).g;
+    float c2 = texture2D(uWaterDetailMap, causticUvB).g;
+    float causticWeb = clamp(pow((c1 + c2) * 0.66, 1.55) + c1 * c2 * 2.1, 0.0, 1.4);
+    float causticStyle = isCoastal ? 1.0 : (isKyoto ? 0.55 : 0.20);
+    refractedScene += mix(vec3(0.82, 1.0, 0.96), uSunColor, 0.38) * causticWeb * sunElevation * causticStyle * rawSunShadow * exp(-opticalPathLength * 0.24) * 0.7;
+    refractedScene *= mix(vec3(0.45, 0.60, 0.74), vec3(1.0), waterShadowFactor) * mix(0.68, 1.0, wallShadow);
+  }
+
+  // True Beer-Lambert RGB absorption blending refracted seabed into luminous volume scatter
+  vec3 transmittance = exp(-opticalPathLength * absorption);
+  float scatterDepthMix = 1.0 - exp(-verticalDepth * 0.58);
+  vec3 volumeScatter = mix(uWaterShallow, uWaterDeep, smoothstep(0.0, 1.0, scatterDepthMix));
+  volumeScatter *= mix(vec3(0.74, 0.84, 0.94), vec3(1.0), waterShadowFactor);
+  vec3 waterColor = refractedScene * transmittance + volumeScatter * (1.0 - transmittance);
+
+  // Subtle sculptural swell shading and emerald-aqua crest subsurface scattering
   float sunSlope = clamp(dot(waterNormal.xz, sunDir.xz) * 1.9, -1.0, 1.0);
-  float slopeShade = mix(0.92, 1.07, sunSlope * 0.5 + 0.5);
+  float slopeShade = mix(0.92, 1.08, sunSlope * 0.5 + 0.5);
   float heightShade = mix(0.95, 1.06, waveHeightNorm * 0.5 + 0.5);
   waterColor *= slopeShade * heightShade;
 
   float crestMask = smoothstep(0.05, 0.88, waveHeightNorm);
   float viewAgainstSun = pow(clamp(dot(-viewDir, sunDir) * 0.5 + 0.5, 0.0, 1.0), 2.2);
-  float sssStyle = isNeoHarbor ? 0.28 : (isKyoto ? 0.48 : 0.92);
+  float sssStyle = isNeoHarbor ? 0.26 : (isKyoto ? 0.44 : 0.85);
   float sssAmount = crestMask * (0.34 + 0.66 * viewAgainstSun) * sunElevation * sssStyle * mix(0.35, 1.0, rawSunShadow);
-  vec3 sssTint = mix(uWaterShallow, vec3(0.32, 0.96, 0.90), 0.46);
-  waterColor += sssTint * sssAmount * 0.20;
+  vec3 sssTint = mix(uWaterShallow, vec3(0.26, 0.95, 0.90), 0.46);
+  waterColor += sssTint * sssAmount * 0.18;
 
   // Sample cellular sea-foam lace & micro-bubble spray before reflections/surf
-  vec2 foamUvA = vWorldPosition.xz * 0.24 + vec2(uTime * 0.018 * speedScale, -uTime * 0.014 * speedScale);
-  vec2 foamUvB = (rot37 * vWorldPosition.xz) * 0.46 + vec2(-uTime * 0.024 * speedScale, uTime * 0.020 * speedScale) + vec2(0.43, 0.27);
+  vec2 foamUvA = vWorldPosition.xz * 0.28 + vec2(uTime * 0.016 * speedScale, -uTime * 0.013 * speedScale);
+  vec2 foamUvB = (rot37 * vWorldPosition.xz) * 0.52 + vec2(-uTime * 0.022 * speedScale, uTime * 0.018 * speedScale) + vec2(0.43, 0.27);
   vec4 detailA = texture2D(uWaterDetailMap, foamUvA);
   vec4 detailB = texture2D(uWaterDetailMap, foamUvB);
   float foamLace = clamp(detailA.r * 0.64 + detailB.r * 0.52, 0.0, 1.0);
@@ -872,7 +1239,6 @@ void main() {
 
     if (alphaSum > 0.001) {
       planarColor = colorSum / alphaSum;
-      // Gently boost bright reflected neon/lanterns in Neo-Harbor & Kyoto
       float refLuma = dot(planarColor, vec3(0.2126, 0.7152, 0.0722));
       float glowBoost = isNeoHarbor
         ? (1.0 + smoothstep(0.6, 1.8, refLuma) * 0.55)
@@ -883,56 +1249,49 @@ void main() {
     reflectionColor = mix(skyReflect, planarColor, refAlpha);
   }
 
-  // Restrained glassy Schlick Fresnel so clear jewel water stays vivid without milky washout
+  // Physically-grounded Schlick Fresnel keeps overhead views clear and far water rich blue
   float cosTheta = clamp(dot(waterNormal, viewDir), 0.0, 1.0);
-  float fresnelCurve = pow(1.0 - cosTheta, 3.6);
+  float fresnelCurve = pow(1.0 - cosTheta, 5.0);
   float skyFresnel = isNeoHarbor
-    ? mix(0.14, 0.78, fresnelCurve)
-    : (isKyoto ? mix(0.10, 0.62, fresnelCurve) : mix(0.04, 0.38, fresnelCurve));
-  float waveBreak = mix(0.55, 1.15, clamp(fresnelCurve * 1.9 + 0.25, 0.0, 1.0));
-  float reflFade = mix(1.0, 0.60, smoothstep(1.5, 10.0, revealedOpenDist));
-  float buildingReflWeight = refAlpha * waveBreak * reflFade * (isNeoHarbor ? 0.68 : (isKyoto ? 0.56 : 0.42));
-  float finalFresnel = clamp(max(skyFresnel, buildingReflWeight), 0.0, 0.88);
-  vec3 integratedReflection = mix(reflectionColor, waterColor * 1.12, isCoastal ? 0.12 : (isKyoto ? 0.09 : 0.07));
-  waterColor = mix(waterColor, integratedReflection, finalFresnel);
+    ? mix(0.10, 0.72, fresnelCurve)
+    : (isKyoto ? mix(0.06, 0.56, fresnelCurve) : mix(0.025, 0.42, fresnelCurve));
+  float waveBreak = mix(0.58, 1.15, clamp(fresnelCurve * 1.9 + 0.25, 0.0, 1.0));
+  float reflFade = mix(1.0, 0.62, smoothstep(1.5, 10.0, revealedOpenDist));
+  float buildingReflWeight = refAlpha * waveBreak * reflFade * (isNeoHarbor ? 0.68 : (isKyoto ? 0.54 : 0.40));
+  float finalFresnel = clamp(max(skyFresnel, buildingReflWeight), 0.0, 0.85);
+  waterColor = mix(waterColor, reflectionColor, finalFresnel);
 
-  // Crisp diamond sun glitter + broad sheen + subtle sky catchlight
+  // Organic sun glitter + broad sheen + subtle sky catchlight
   vec3 halfVector = normalize(sunDir + viewDir);
   float sunVis = mix(0.22, 1.0, rawSunShadow) * smoothstep(0.03, 0.22, sunDir.y);
-  float specBroad = pow(max(dot(waterNormal, halfVector), 0.0), 58.0);
-  float specGlitter = pow(max(dot(microNormal, halfVector), 0.0), 260.0) * (0.55 + 0.75 * bubbleDots);
-  float broadStrength = isNeoHarbor ? 0.24 : (isKyoto ? 0.16 : 0.20);
-  float glitterStrength = isNeoHarbor ? 0.72 : (isKyoto ? 0.56 : 0.82);
+  float specBroad = pow(max(dot(waterNormal, halfVector), 0.0), 64.0);
+  float sparkleMask = smoothstep(0.28, 0.82, detailB.b * 0.65 + detailA.r * 0.35 + waterValueNoise(vWorldPosition.xz * 2.4 + vec2(uTime * 0.4, -uTime * 0.3)) * 0.35);
+  float specGlitter = pow(max(dot(microNormal, halfVector), 0.0), 220.0) * (0.28 + 0.95 * sparkleMask);
+  float broadStrength = isNeoHarbor ? 0.22 : (isKyoto ? 0.14 : 0.18);
+  float glitterStrength = isNeoHarbor ? 0.62 : (isKyoto ? 0.48 : 0.72);
   waterColor += uSunColor * (specBroad * broadStrength + specGlitter * glitterStrength) * sunVis;
 
   vec3 skyKeyDir = normalize(vec3(-sunDir.x * 0.45, 0.86, -sunDir.z * 0.45));
   vec3 skyHalfVector = normalize(skyKeyDir + viewDir);
-  float skySpec = pow(max(dot(waterNormal, skyHalfVector), 0.0), 28.0);
-  float skySpecStrength = isNeoHarbor ? 0.10 : (isKyoto ? 0.06 : 0.07);
+  float skySpec = pow(max(dot(waterNormal, skyHalfVector), 0.0), 32.0);
+  float skySpecStrength = isNeoHarbor ? 0.09 : (isKyoto ? 0.05 : 0.06);
   waterColor += mix(uSkyMid, uSkyZenith, 0.35) * skySpec * skySpecStrength;
 
-  // Sandcastle-style inward-surging coastal waves with crisp white lips & bubbly cellular wakes
-  float aa = max(fwidth(shoreDist), 0.008);
-  float dirBias = dot(normalize(vWorldPosition.xz + vec2(1e-5)), vec2(0.72, 0.69)) * 0.18;
-  float organicWarp = (waterValueNoise(vWorldPosition.xz * 0.34 + vec2(uTime * 0.05 * speedScale, -uTime * 0.04 * speedScale)) - 0.5) * 0.62
-    + (detailA.r - 0.5) * 0.18;
-  float surfCoord = openDist * 0.46 + dirBias + organicWarp;
-  float phaseA = surfCoord + uTime * 0.28 * speedScale;
-  float phaseB = surfCoord + uTime * 0.28 * speedScale + 0.5 + (waterValueNoise(vWorldPosition.xz * 0.19) - 0.5) * 0.18;
+  // Soft lacy contact froth pooling organically in coves & around emerging rocks
+  float shoreContactGate = mix(shoreReveal, 1.0, smoothstep(0.08, 0.55, openDist));
+  float contactBand = 1.0 - smoothstep(0.0, 0.22 + foamLace * 0.18, verticalDepth);
+  float foamCarve = smoothstep(0.32, 0.72, foamLace * 0.65 + bubbleDots * 0.55);
+  float tightRim = (1.0 - smoothstep(0.0, 0.045, verticalDepth)) * 0.35;
+  float depthContact = contactBand * clamp(foamCarve + tightRim, 0.0, 1.0) * shoreContactGate;
 
-  vec2 waveA = evaluateSurfWave(phaseA, openDist, shoreDist, foamLace, bubbleDots, aa);
-  vec2 waveB = evaluateSurfWave(phaseB, openDist, shoreDist, foamLace, bubbleDots, aa);
-  float coastalSurf = max(waveA.x, waveB.x) * waveReveal;
-  float lipShadow = max(waveA.y, waveB.y) * waveReveal;
-  waterColor *= 1.0 - lipShadow * 0.12;
-
-  // Bubbly wave-surging seawall splash collar
-  float surgePulse = 0.5 + 0.5 * sin(uTime * 1.75 * speedScale + vWorldPosition.x * 0.65 + vWorldPosition.z * 0.52);
-  float lapWidth = 0.055 + surgePulse * 0.045 + foamLace * 0.04 + max(waveHeightNorm, 0.0) * 0.025;
-  float shoreHug = (1.0 - smoothstep(lapWidth - aa * 1.4, lapWidth + 0.045 + aa * 1.6, openDist))
-    * smoothstep(-0.08, 0.02, shoreDist)
-    * smoothstep(0.16, 0.54, foamLace * 0.65 + bubbleDots * 0.55 + (1.0 - smoothstep(0.0, 0.055, openDist)) * 0.72)
-    * shoreReveal;
+  // Subtle wispy shoreline lapping surf strictly near the coast
+  float lapWave = sin(openDist * 4.4 + uTime * 1.35 * speedScale + (detailA.r - 0.5) * 3.1);
+  float lapBand = smoothstep(0.38, 0.94, lapWave)
+    * exp(-openDist * 1.85)
+    * smoothstep(-0.04, 0.06, shoreDist);
+  float shoreLapping = lapBand
+    * smoothstep(0.38, 0.78, foamLace * 0.64 + bubbleDots * 0.50)
+    * waveReveal;
 
   // Delicate concentric wakes around active moored boats
   float boatWake = 0.0;
@@ -952,27 +1311,19 @@ void main() {
     }
   }
 
-  // Delicate airy swell-crest wisps on open ocean water
-  float openWispScale = isCoastal ? 0.20 : (isKyoto ? 0.05 : 0.09);
-  float openWisps = smoothstep(0.54, 0.92, waveHeightNorm)
-    * smoothstep(0.48, 0.80, foamLace * 0.55 + bubbleDots * 0.55)
-    * smoothstep(2.0, 5.2, revealedOpenDist)
-    * openWispScale;
-
   float foamMask = isNeoHarbor
-    ? (shoreHug * 0.44 + coastalSurf * 0.40 + boatWake * 0.26 + openWisps)
+    ? (depthContact * 0.28 + shoreLapping * 0.14 + boatWake * 0.22)
     : (isKyoto
-      ? (shoreHug * 0.52 + coastalSurf * 0.46 + boatWake * 0.30 + openWisps)
-      : (shoreHug * 0.90 + coastalSurf * 0.95 + boatWake * 0.38 + openWisps));
+      ? (depthContact * 0.32 + shoreLapping * 0.18 + boatWake * 0.24)
+      : (depthContact * 0.48 + shoreLapping * 0.34 + boatWake * 0.28));
   foamMask = clamp(foamMask, 0.0, 1.0);
 
-  // Subtle ambient shadow modulation on foam so cast tower shadows look continuous
   vec3 shadedFoam = uFoamColor * mix(0.84, 1.0, waterShadowFactor);
   vec3 finalColor = mix(waterColor, shadedFoam, foamMask);
 
-  // Delayed horizon fog so surrounding crystal water stays vivid and crisp
-  float fogDist = max(0.0, distanceToCamera - 34.0);
-  float fogAmount = 1.0 - exp(-pow(fogDist * uFogDensity * 0.78, 2.0));
+  // Delayed horizon fog scaled to town size so lagoon & channel water stays vivid
+  float fogDist = max(0.0, distanceToCamera - uWaterFogStart);
+  float fogAmount = 1.0 - exp(-pow(fogDist * uFogDensity * 0.76, 2.0));
   finalColor = mix(finalColor, uHorizonColor, clamp(fogAmount, 0.0, 1.0));
 
   gl_FragColor = vec4(finalColor, 1.0);
@@ -1660,6 +2011,131 @@ if (vIsLamp >= 1.8) {
         : "town-standard-popin-v2"
 }
 
+type PropShaderUniforms = {
+  uBuildTime: { value: number }
+  uTime: { value: number }
+  uSunDirection: { value: THREE.Vector3 }
+  uSunColor: { value: THREE.Color }
+  uWaterDetailMap: { value: THREE.Texture }
+  uTwilightAmount: { value: number }
+  uStyleMode: { value: number }
+}
+
+function attachPropRevealAndCaustics(
+  material: THREE.MeshStandardMaterial,
+  propUniforms: PropShaderUniforms,
+  options: {
+    cacheKey: string
+    wetBaseDarkening: boolean
+    submergedCaustics: boolean
+    sway: boolean
+  },
+) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uBuildTime = propUniforms.uBuildTime
+    shader.uniforms.uTime = propUniforms.uTime
+    shader.uniforms.uSunDirection = propUniforms.uSunDirection
+    shader.uniforms.uSunColor = propUniforms.uSunColor
+    shader.uniforms.uWaterDetailMap = propUniforms.uWaterDetailMap
+    shader.uniforms.uTwilightAmount = propUniforms.uTwilightAmount
+    shader.uniforms.uStyleMode = propUniforms.uStyleMode
+
+    shader.vertexShader = shader.vertexShader.replace(
+      "#include <common>",
+      `#include <common>
+attribute float aRevealDelay;
+uniform float uBuildTime;
+uniform float uTime;
+varying vec3 vPropWorldPosition;
+varying vec3 vPropWorldNormal;`,
+    )
+
+    const swayCode = options.sway
+      ? `float swayHeight = max(transformed.y, 0.0);
+vec3 swayOrigin = vec3(0.0);
+#ifdef USE_INSTANCING
+  swayOrigin = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+#endif
+transformed.x += sin(uTime * 1.45 + swayOrigin.x * 0.9 + swayOrigin.z * 0.7) * swayHeight * 0.14;
+transformed.z += cos(uTime * 1.2 + swayOrigin.z * 0.8 + swayOrigin.x * 0.6) * swayHeight * 0.11;`
+      : ""
+
+    shader.vertexShader = shader.vertexShader.replace(
+      "#include <begin_vertex>",
+      `#include <begin_vertex>
+float propLocalTime = uBuildTime - aRevealDelay;
+if (propLocalTime <= 0.0) {
+  transformed = vec3(0.0, -24.0, 0.0);
+} else {
+  float propScale = smoothstep(0.0, 0.35, propLocalTime);
+  transformed *= propScale;
+  ${swayCode}
+}`,
+    )
+
+    shader.vertexShader = shader.vertexShader.replace(
+      "#include <project_vertex>",
+      `#include <project_vertex>
+{
+  vec4 propWorldPos = vec4(transformed, 1.0);
+  vec3 propNormal = objectNormal;
+  #ifdef USE_INSTANCING
+    propWorldPos = instanceMatrix * propWorldPos;
+    propNormal = mat3(instanceMatrix) * propNormal;
+  #endif
+  propWorldPos = modelMatrix * propWorldPos;
+  vPropWorldPosition = propWorldPos.xyz;
+  vPropWorldNormal = normalize(mat3(modelMatrix) * propNormal);
+}`,
+    )
+
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <common>",
+      `#include <common>
+uniform float uTime;
+uniform vec3 uSunDirection;
+uniform vec3 uSunColor;
+uniform sampler2D uWaterDetailMap;
+uniform float uTwilightAmount;
+uniform float uStyleMode;
+varying vec3 vPropWorldPosition;
+varying vec3 vPropWorldNormal;`,
+    )
+
+    if (options.wetBaseDarkening) {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+float wetFactor = smoothstep(-0.02, 0.16, vPropWorldPosition.y);
+diffuseColor.rgb *= mix(0.54, 1.0, wetFactor);`,
+      )
+    }
+
+    if (options.submergedCaustics) {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <emissivemap_fragment>",
+        `#include <emissivemap_fragment>
+if (vPropWorldPosition.y < -0.10) {
+  vec3 propSunDir = normalize(uSunDirection);
+  float propDepth = max(0.0, -vPropWorldPosition.y);
+  float propSpeed = uStyleMode > 1.5 ? 1.12 : (uStyleMode > 0.5 ? 0.62 : 1.0);
+  float propCausticStyle = uStyleMode > 1.5 ? 0.14 : (uStyleMode > 0.5 ? 0.32 : 0.62);
+  float propSunVis = max(smoothstep(0.06, 0.38, propSunDir.y), uTwilightAmount * 0.08);
+  float propUpMask = max(normalize(vPropWorldNormal).y, 0.0);
+  float propDepthMask = smoothstep(0.08, 0.28, propDepth) * exp(-propDepth * 0.48);
+  mat2 propRot = mat2(0.7986, -0.6018, 0.6018, 0.7986);
+  vec2 propXZ = vPropWorldPosition.xz - propSunDir.xz / max(propSunDir.y, 0.28) * propDepth * 0.5;
+  float pc1 = texture2D(uWaterDetailMap, propXZ * 0.22 + vec2(uTime * 0.026 * propSpeed, -uTime * 0.020 * propSpeed)).g;
+  float pc2 = texture2D(uWaterDetailMap, (propRot * propXZ) * 0.34 + vec2(-uTime * 0.022 * propSpeed, uTime * 0.028 * propSpeed) + vec2(0.37, 0.61)).g;
+  float propCaustic = clamp(pow((pc1 + pc2) * 0.60, 1.8) + pc1 * pc2 * 1.1, 0.0, 0.9);
+  totalEmissiveRadiance += mix(vec3(0.72, 1.0, 0.95), uSunColor, 0.35) * propCaustic * propUpMask * propDepthMask * propSunVis * propCausticStyle * 0.16;
+}`,
+      )
+    }
+  }
+  material.customProgramCacheKey = () => options.cacheKey
+}
+
 export class TownSceneController {
   private container: HTMLElement
   private renderer: THREE.WebGLRenderer
@@ -1708,12 +2184,23 @@ export class TownSceneController {
 
   private skyDome: THREE.Mesh
   private skyMaterial: THREE.ShaderMaterial
+  private seabedMesh: THREE.Mesh
+  private seabedMaterial: THREE.ShaderMaterial
   private waterMaterial: THREE.ShaderMaterial
   private waterMesh: THREE.Mesh
   private waterDetailTexture: THREE.DataTexture
   private placeholderSdfTexture: THREE.DataTexture
   private placeholderReflectionTexture: THREE.DataTexture
+  private placeholderRefractionColorTexture: THREE.DataTexture
+  private placeholderRefractionDepthTexture: THREE.DataTexture
   private reflectionRenderTarget: THREE.WebGLRenderTarget | null = null
+  private refractionRenderTarget: THREE.WebGLRenderTarget | null = null
+  private refractionClearColor = new THREE.Color()
+  private propUniforms: PropShaderUniforms | null = null
+  private submergedBouldersMesh: THREE.InstancedMesh | null = null
+  private emergingBouldersMesh: THREE.InstancedMesh | null = null
+  private submergedFloraMesh: THREE.InstancedMesh | null = null
+  private propMaterials: THREE.Material[] = []
   private reflectionCamera = new THREE.PerspectiveCamera()
   private reflectionTextureMatrix = new THREE.Matrix4()
   private reflectionBiasMatrix = new THREE.Matrix4().set(
@@ -2000,7 +2487,7 @@ export class TownSceneController {
       })
     }
 
-    // Dual-range coastline SDF + planar reflection + shadow-receiving radial water
+    // Dual-range coastline SDF + planar reflection + depth refraction + 3D seabed
     const placeholderData = new Uint8Array([255, 255, 255, 255])
     this.placeholderSdfTexture = new THREE.DataTexture(
       placeholderData,
@@ -2017,10 +2504,84 @@ export class TownSceneController {
       THREE.RGBAFormat,
     )
     this.placeholderReflectionTexture.needsUpdate = true
+    const placeholderRefractColorData = new Uint8Array([7, 78, 118, 255])
+    this.placeholderRefractionColorTexture = new THREE.DataTexture(
+      placeholderRefractColorData,
+      1,
+      1,
+      THREE.RGBAFormat,
+    )
+    this.placeholderRefractionColorTexture.needsUpdate = true
+    const placeholderRefractDepthData = new Uint8Array([255, 255, 255, 255])
+    this.placeholderRefractionDepthTexture = new THREE.DataTexture(
+      placeholderRefractDepthData,
+      1,
+      1,
+      THREE.RGBAFormat,
+    )
+    this.placeholderRefractionDepthTexture.needsUpdate = true
+
+    const canSampleVertexTextures =
+      this.renderer.capabilities.maxVertexTextures > 0
+
+    const customSeabedUniforms = {
+      uCoastSignedDistanceField: { value: this.placeholderSdfTexture },
+      uWaterDetailMap: { value: this.waterDetailTexture },
+      uWorldHalfExtent: { value: 22.0 },
+      uMaxDistanceWorld: { value: 9.0 },
+      uFineMinWorld: { value: -1.5 },
+      uFineMaxWorld: { value: 3.0 },
+      uTime: { value: 0 },
+      uBuildTime: { value: 0 },
+      uStyleMode: { value: 0 },
+      uTwilightAmount: { value: this.currentPreset.twilightAmount },
+      uUseVertexSignedDistanceField: {
+        value: canSampleVertexTextures ? 1.0 : 0.0,
+      },
+      uSunDirection: { value: this.currentPreset.sunDirection.clone() },
+      uSunColor: { value: this.currentPreset.sunColor.clone() },
+      uHemiSky: { value: this.currentPreset.hemiSky.clone() },
+      uHemiGround: { value: this.currentPreset.hemiGround.clone() },
+    }
+    this.seabedMaterial = new THREE.ShaderMaterial({
+      vertexShader: SEABED_VERTEX_SHADER,
+      fragmentShader: SEABED_FRAGMENT_SHADER,
+      lights: true,
+      toneMapped: true,
+      uniforms: THREE.UniformsUtils.merge([
+        THREE.UniformsLib.lights,
+        customSeabedUniforms,
+      ]),
+    })
+    this.seabedMaterial.uniforms.uBuildTime = this.sharedUniforms.uBuildTime
+    this.seabedMesh = new THREE.Mesh(
+      createRadialWaterGeometry(WATER_RADIUS, 96, 72, 42),
+      this.seabedMaterial,
+    )
+    this.seabedMesh.receiveShadow = true
+    this.seabedMesh.visible = false
+    this.seabedMesh.position.set(0, 0, 0)
+    this.scene.add(this.seabedMesh)
+
+    this.propUniforms = {
+      uBuildTime: this.sharedUniforms.uBuildTime,
+      uTime: this.sharedUniforms.uTime,
+      uSunDirection: { value: this.currentPreset.sunDirection.clone() },
+      uSunColor: { value: this.currentPreset.sunColor.clone() },
+      uWaterDetailMap: { value: this.waterDetailTexture },
+      uTwilightAmount: this.sharedUniforms.uTwilightAmount,
+      uStyleMode: this.sharedUniforms.uStyleMode,
+    }
 
     const customWaterUniforms = {
       uCoastSignedDistanceField: { value: this.placeholderSdfTexture },
       uReflectionMap: { value: this.placeholderReflectionTexture },
+      uRefractionMap: { value: this.placeholderRefractionColorTexture },
+      uRefractionDepth: { value: this.placeholderRefractionDepthTexture },
+      uCameraNear: { value: this.camera.near },
+      uCameraFar: { value: this.camera.far },
+      uUseDepthRefraction: { value: 0.0 },
+      uWaterFogStart: { value: 55.0 },
       uWaterDetailMap: { value: this.waterDetailTexture },
       uReflectionMatrix: { value: this.reflectionTextureMatrix.clone() },
       uWorldHalfExtent: { value: 22.0 },
@@ -2060,7 +2621,7 @@ export class TownSceneController {
     // Share the live uniform object after UniformsUtils.merge (which clones entries)
     this.waterMaterial.uniforms.uBuildTime = this.sharedUniforms.uBuildTime
     this.waterMesh = new THREE.Mesh(
-      createRadialWaterGeometry(),
+      createRadialWaterGeometry(WATER_RADIUS, 72, 56, 40),
       this.waterMaterial,
     )
     this.waterMesh.receiveShadow = true
@@ -2073,6 +2634,7 @@ export class TownSceneController {
     this.scene.add(this.ambientGroup)
 
     this.initPlanarReflection(width, height)
+    this.initUnderwaterRefraction(width, height)
     this.initContactAo(width, height)
     this.initPopInEffectPools()
     this.initSeagulls()
@@ -2154,6 +2716,51 @@ export class TownSceneController {
       this.reflectionRenderTarget = null
       this.waterMaterial.uniforms.uReflectionMap.value =
         this.placeholderReflectionTexture
+    }
+  }
+
+  private initUnderwaterRefraction(width: number, height: number) {
+    try {
+      if (!this.renderer.capabilities.isWebGL2) {
+        this.refractionRenderTarget = null
+        this.waterMaterial.uniforms.uUseDepthRefraction.value = 0.0
+        return
+      }
+      const pixelRatio = this.renderer.getPixelRatio()
+      const targetWidth = Math.max(1, Math.floor(width * pixelRatio))
+      const targetHeight = Math.max(1, Math.floor(height * pixelRatio))
+
+      const depthTexture = new THREE.DepthTexture(targetWidth, targetHeight)
+      depthTexture.type = THREE.UnsignedIntType
+      depthTexture.format = THREE.DepthFormat
+      depthTexture.minFilter = THREE.NearestFilter
+      depthTexture.magFilter = THREE.NearestFilter
+
+      this.refractionRenderTarget = new THREE.WebGLRenderTarget(
+        targetWidth,
+        targetHeight,
+        {
+          type: THREE.HalfFloatType,
+          format: THREE.RGBAFormat,
+          minFilter: THREE.LinearFilter,
+          magFilter: THREE.LinearFilter,
+          depthBuffer: true,
+          stencilBuffer: false,
+          depthTexture,
+          samples: 0,
+        },
+      )
+      this.waterMaterial.uniforms.uRefractionMap.value =
+        this.refractionRenderTarget.texture
+      this.waterMaterial.uniforms.uRefractionDepth.value = depthTexture
+      this.waterMaterial.uniforms.uUseDepthRefraction.value = 1.0
+    } catch {
+      this.refractionRenderTarget = null
+      this.waterMaterial.uniforms.uRefractionMap.value =
+        this.placeholderRefractionColorTexture
+      this.waterMaterial.uniforms.uRefractionDepth.value =
+        this.placeholderRefractionDepthTexture
+      this.waterMaterial.uniforms.uUseDepthRefraction.value = 0.0
     }
   }
 
@@ -2574,6 +3181,507 @@ export class TownSceneController {
       this.smokeMaterial = null
     }
     this.smokeAlphaAttribute = null
+
+    if (this.submergedBouldersMesh) {
+      this.submergedBouldersMesh.geometry.dispose()
+      this.ambientGroup.remove(this.submergedBouldersMesh)
+      this.submergedBouldersMesh = null
+    }
+    if (this.emergingBouldersMesh) {
+      this.emergingBouldersMesh.geometry.dispose()
+      this.ambientGroup.remove(this.emergingBouldersMesh)
+      this.emergingBouldersMesh = null
+    }
+    if (this.submergedFloraMesh) {
+      this.submergedFloraMesh.geometry.dispose()
+      this.ambientGroup.remove(this.submergedFloraMesh)
+      this.submergedFloraMesh = null
+    }
+    for (const material of this.propMaterials) {
+      material.dispose()
+    }
+    this.propMaterials = []
+  }
+
+  private populateSeabedProps(
+    model: TownModel,
+    packedSignedDistanceField: PackedTownBuildResult["coastlineSignedDistanceField"],
+  ) {
+    if (!this.propUniforms) return
+    const {
+      rgba,
+      resolution,
+      worldHalfExtent,
+      maxDistanceWorld,
+      fineMinWorld,
+      fineMaxWorld,
+    } = packedSignedDistanceField
+
+    const seed =
+      (Math.imul(model.cells.length, 73856093)
+        ^ Math.imul(model.totalContributions, 19349663)
+        ^ Math.imul(model.years[0] ?? 0, 83492791))
+      >>> 0
+    const random = createSeededRandom(seed)
+    const isNearObstacle = (
+      x: number,
+      z: number,
+      boatClearance: number,
+      bridgeClearance: number,
+    ): boolean => {
+      for (const boat of model.boats) {
+        if (
+          Math.hypot(x - boat.position.x, z - boat.position.z) < boatClearance
+        ) {
+          return true
+        }
+      }
+      for (const bridge of model.bridges) {
+        if (
+          Math.hypot(x - bridge.quad.center.x, z - bridge.quad.center.z)
+          < bridgeClearance
+        ) {
+          return true
+        }
+      }
+      return false
+    }
+
+    const span = Math.max(12, worldHalfExtent * 2 - 5)
+    const minCoord = -worldHalfExtent + 2.5
+    const maxCoord = worldHalfExtent - 2.5
+
+    type PropCandidate = {
+      x: number
+      z: number
+      shoreDistance: number
+      seabedY: number
+      revealDelay: number
+    }
+
+    const shuffle = <T>(items: T[]) => {
+      for (let index = items.length - 1; index > 0; index--) {
+        const swapIndex = Math.floor(random() * (index + 1))
+        const temp = items[index]
+        items[index] = items[swapIndex]
+        items[swapIndex] = temp
+      }
+    }
+
+    // Gather boulder candidates
+    const boulderCandidates: PropCandidate[] = []
+    const boulderSpacing = Math.max(2.1, span / 20)
+    for (let z = minCoord; z <= maxCoord; z += boulderSpacing) {
+      for (let x = minCoord; x <= maxCoord; x += boulderSpacing) {
+        const px = x + (random() - 0.5) * boulderSpacing * 0.85
+        const pz = z + (random() - 0.5) * boulderSpacing * 0.85
+        const { signedDistance, revealOrder } =
+          sampleCoastlineSignedDistanceFieldCpu(
+            rgba,
+            resolution,
+            worldHalfExtent,
+            maxDistanceWorld,
+            fineMinWorld,
+            fineMaxWorld,
+            px,
+            pz,
+          )
+        const seawallOffset = model.buildingStyle === "neo-harbor" ? 0.02 : 0.04
+        const shoreDistance = signedDistance - seawallOffset
+        if (shoreDistance < 0.85 || shoreDistance > 8.2) continue
+        if (isNearObstacle(px, pz, 1.5, 1.6)) continue
+        const seabedY = -evaluateSeabedDepth(shoreDistance, px, pz, 1.0)
+        boulderCandidates.push({
+          x: px,
+          z: pz,
+          shoreDistance,
+          seabedY,
+          revealDelay: revealOrder * REVEAL_WAVE_SECONDS,
+        })
+      }
+    }
+    shuffle(boulderCandidates)
+
+    const maxEmergingBoulders =
+      model.buildingStyle === "neo-harbor"
+        ? 0
+        : Math.min(11, Math.max(5, Math.round(model.boundsRadius * 0.38)))
+    const maxSubmergedBoulders = Math.min(
+      64,
+      Math.max(24, Math.round(model.boundsRadius * 2.1)),
+    )
+
+    const emergingPlacements: {
+      matrix: THREE.Matrix4
+      color: THREE.Color
+      revealDelay: number
+    }[] = []
+    const submergedPlacements: {
+      matrix: THREE.Matrix4
+      color: THREE.Color
+      revealDelay: number
+    }[] = []
+
+    const emergingColors = match(model.buildingStyle)
+      .with("coastal", () => [
+        new THREE.Color("#6d6b63"),
+        new THREE.Color("#5d5c58"),
+        new THREE.Color("#787266"),
+        new THREE.Color("#4f5456"),
+      ])
+      .with("kyoto", () => [
+        new THREE.Color("#585a56"),
+        new THREE.Color("#4b4f4d"),
+        new THREE.Color("#64625c"),
+      ])
+      .with("neo-harbor", () => [new THREE.Color("#2a3340")])
+      .exhaustive()
+
+    const submergedColors = match(model.buildingStyle)
+      .with("coastal", () => [
+        new THREE.Color("#4b5358"),
+        new THREE.Color("#5a5850"),
+        new THREE.Color("#3e484c"),
+        new THREE.Color("#666157"),
+      ])
+      .with("kyoto", () => [
+        new THREE.Color("#464b48"),
+        new THREE.Color("#3d4341"),
+        new THREE.Color("#51524c"),
+      ])
+      .with("neo-harbor", () => [
+        new THREE.Color("#262f3b"),
+        new THREE.Color("#303a47"),
+      ])
+      .exhaustive()
+
+    for (const candidate of boulderCandidates) {
+      if (
+        emergingPlacements.length < maxEmergingBoulders
+        && candidate.shoreDistance >= 1.55
+        && candidate.shoreDistance <= 4.4
+        && candidate.seabedY <= -0.35
+      ) {
+        const targetTopY = 0.08 + random() * 0.14
+        const scaleY = Math.max(
+          0.45,
+          Math.min(1.22, (targetTopY - (candidate.seabedY - 0.18)) / 0.84),
+        )
+        const scaleXZ = Math.max(
+          0.48,
+          Math.min(1.18, scaleY * (0.76 + random() * 0.36)),
+        )
+        const centerY = targetTopY - 0.52 * scaleY
+        this.tempPosition.set(candidate.x, centerY, candidate.z)
+        this.tempEuler.set(
+          (random() - 0.5) * 0.18,
+          random() * Math.PI * 2,
+          (random() - 0.5) * 0.18,
+        )
+        this.tempScale.set(
+          scaleXZ * (0.85 + random() * 0.3),
+          scaleY,
+          scaleXZ * (0.85 + random() * 0.3),
+        )
+        const matrix = new THREE.Matrix4().compose(
+          this.tempPosition,
+          this.tempQuaternion.setFromEuler(this.tempEuler),
+          this.tempScale,
+        )
+        emergingPlacements.push({
+          matrix,
+          color:
+            emergingColors[Math.floor(random() * emergingColors.length)].clone(),
+          revealDelay: candidate.revealDelay,
+        })
+        continue
+      }
+
+      if (submergedPlacements.length < maxSubmergedBoulders) {
+        if (candidate.seabedY >= -0.26) continue
+        const maxScaleY = Math.max(0.28, (-0.12 - candidate.seabedY) / 0.62)
+        const scaleY = Math.min(maxScaleY, 0.38 + random() * 0.72)
+        const scaleXZ = scaleY * (0.9 + random() * 0.65)
+        const centerY = candidate.seabedY + scaleY * 0.12
+        if (centerY + scaleY * 0.44 > -0.12) continue
+        this.tempPosition.set(candidate.x, centerY, candidate.z)
+        this.tempEuler.set(
+          (random() - 0.5) * 0.25,
+          random() * Math.PI * 2,
+          (random() - 0.5) * 0.25,
+        )
+        this.tempScale.set(
+          scaleXZ * (0.85 + random() * 0.35),
+          scaleY,
+          scaleXZ * (0.85 + random() * 0.35),
+        )
+        const matrix = new THREE.Matrix4().compose(
+          this.tempPosition,
+          this.tempQuaternion.setFromEuler(this.tempEuler),
+          this.tempScale,
+        )
+        submergedPlacements.push({
+          matrix,
+          color:
+            submergedColors[
+              Math.floor(random() * submergedColors.length)
+            ].clone(),
+          revealDelay: candidate.revealDelay,
+        })
+      }
+    }
+
+    if (submergedPlacements.length > 0) {
+      const geometry = createCoastalBoulderGeometry(1013)
+      const delays = new Float32Array(submergedPlacements.length)
+      const material = new THREE.MeshStandardMaterial({
+        color: "#ffffff",
+        roughness: 0.92,
+        metalness: 0.0,
+        bumpMap: this.limestoneBump,
+        bumpScale: 0.045,
+      })
+      attachPropRevealAndCaustics(material, this.propUniforms, {
+        cacheKey: "gitropolis-submerged-boulder-v1",
+        wetBaseDarkening: false,
+        submergedCaustics: true,
+        sway: false,
+      })
+      this.propMaterials.push(material)
+      const mesh = new THREE.InstancedMesh(
+        geometry,
+        material,
+        submergedPlacements.length,
+      )
+      for (let index = 0; index < submergedPlacements.length; index++) {
+        mesh.setMatrixAt(index, submergedPlacements[index].matrix)
+        mesh.setColorAt(index, submergedPlacements[index].color)
+        delays[index] = submergedPlacements[index].revealDelay
+      }
+      geometry.setAttribute(
+        "aRevealDelay",
+        new THREE.InstancedBufferAttribute(delays, 1),
+      )
+      mesh.instanceMatrix.needsUpdate = true
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+      mesh.receiveShadow = true
+      mesh.castShadow = false
+      mesh.frustumCulled = false
+      mesh.visible = false
+      this.submergedBouldersMesh = mesh
+      this.ambientGroup.add(mesh)
+    }
+
+    if (emergingPlacements.length > 0) {
+      const geometry = createCoastalBoulderGeometry(2027)
+      const delays = new Float32Array(emergingPlacements.length)
+      const material = new THREE.MeshStandardMaterial({
+        color: "#ffffff",
+        roughness: 0.88,
+        metalness: 0.02,
+        bumpMap: this.limestoneBump,
+        bumpScale: 0.05,
+      })
+      attachPropRevealAndCaustics(material, this.propUniforms, {
+        cacheKey: "gitropolis-emerging-boulder-v1",
+        wetBaseDarkening: true,
+        submergedCaustics: true,
+        sway: false,
+      })
+      this.propMaterials.push(material)
+      const mesh = new THREE.InstancedMesh(
+        geometry,
+        material,
+        emergingPlacements.length,
+      )
+      for (let index = 0; index < emergingPlacements.length; index++) {
+        mesh.setMatrixAt(index, emergingPlacements[index].matrix)
+        mesh.setColorAt(index, emergingPlacements[index].color)
+        delays[index] = emergingPlacements[index].revealDelay
+      }
+      geometry.setAttribute(
+        "aRevealDelay",
+        new THREE.InstancedBufferAttribute(delays, 1),
+      )
+      mesh.instanceMatrix.needsUpdate = true
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+      mesh.castShadow = true
+      mesh.receiveShadow = true
+      mesh.frustumCulled = false
+      this.emergingBouldersMesh = mesh
+      this.ambientGroup.add(mesh)
+    }
+
+    // Gather submerged flora / moss / coral-pebble / rubble clusters
+    const floraCandidates: PropCandidate[] = []
+    const floraSpacing = Math.max(1.05, span / 34)
+    for (let z = minCoord; z <= maxCoord; z += floraSpacing) {
+      for (let x = minCoord; x <= maxCoord; x += floraSpacing) {
+        const px = x + (random() - 0.5) * floraSpacing * 0.9
+        const pz = z + (random() - 0.5) * floraSpacing * 0.9
+        const { signedDistance, revealOrder } =
+          sampleCoastlineSignedDistanceFieldCpu(
+            rgba,
+            resolution,
+            worldHalfExtent,
+            maxDistanceWorld,
+            fineMinWorld,
+            fineMaxWorld,
+            px,
+            pz,
+          )
+        const seawallOffset = model.buildingStyle === "neo-harbor" ? 0.02 : 0.04
+        const shoreDistance = signedDistance - seawallOffset
+        if (shoreDistance < 0.65 || shoreDistance > 8.2) continue
+        if (isNearObstacle(px, pz, 1.5, 1.6)) continue
+        const seabedY = -evaluateSeabedDepth(shoreDistance, px, pz, 1.0)
+        if (seabedY >= -0.26) continue
+        floraCandidates.push({
+          x: px,
+          z: pz,
+          shoreDistance,
+          seabedY,
+          revealDelay: revealOrder * REVEAL_WAVE_SECONDS,
+        })
+      }
+    }
+    shuffle(floraCandidates)
+
+    const maxFlora =
+      model.buildingStyle === "neo-harbor"
+        ? Math.min(90, Math.max(40, Math.round(model.boundsRadius * 2.8)))
+        : Math.min(420, Math.max(200, Math.round(model.boundsRadius * 14)))
+
+    const coastalKelpColors = [
+      new THREE.Color("#2c5b3d"),
+      new THREE.Color("#3d6f44"),
+      new THREE.Color("#4c7a49"),
+      new THREE.Color("#234b39"),
+    ]
+    const coastalStoneColors = [
+      new THREE.Color("#364044"),
+      new THREE.Color("#4a4b44"),
+    ]
+    const coastalCoralColors = [
+      new THREE.Color("#c2694d"),
+      new THREE.Color("#cf8456"),
+      new THREE.Color("#d89d6b"),
+    ]
+    const kyotoCobbleColors = [
+      new THREE.Color("#444946"),
+      new THREE.Color("#535650"),
+      new THREE.Color("#3a3f3c"),
+    ]
+    const kyotoMossColors = [
+      new THREE.Color("#315b42"),
+      new THREE.Color("#3e6d4a"),
+    ]
+    const neoRubbleColors = [
+      new THREE.Color("#222a35"),
+      new THREE.Color("#2c3542"),
+    ]
+
+    const floraPlacements: {
+      matrix: THREE.Matrix4
+      color: THREE.Color
+      revealDelay: number
+    }[] = []
+    for (const candidate of floraCandidates) {
+      if (floraPlacements.length >= maxFlora) break
+      const scaleXZ = 0.95 + random() * 1.45
+      const maxScaleY = Math.max(0.4, (-0.14 - candidate.seabedY) / 0.14)
+      const scaleY = Math.min(maxScaleY, 0.85 + random() * 1.25)
+      const centerY = candidate.seabedY - 0.015
+      if (centerY + 0.14 * scaleY > -0.14) continue
+
+      const colorRoll = random()
+      const color = match(model.buildingStyle)
+        .with("coastal", () => {
+          if (colorRoll < 0.6) {
+            return coastalKelpColors[
+              Math.floor(random() * coastalKelpColors.length)
+            ].clone()
+          }
+          if (colorRoll < 0.82) {
+            return coastalStoneColors[
+              Math.floor(random() * coastalStoneColors.length)
+            ].clone()
+          }
+          return coastalCoralColors[
+            Math.floor(random() * coastalCoralColors.length)
+          ].clone()
+        })
+        .with("kyoto", () =>
+          colorRoll < 0.68
+            ? kyotoCobbleColors[
+                Math.floor(random() * kyotoCobbleColors.length)
+              ].clone()
+            : kyotoMossColors[
+                Math.floor(random() * kyotoMossColors.length)
+              ].clone(),
+        )
+        .with("neo-harbor", () =>
+          neoRubbleColors[
+            Math.floor(random() * neoRubbleColors.length)
+          ].clone(),
+        )
+        .exhaustive()
+
+      this.tempPosition.set(candidate.x, centerY, candidate.z)
+      this.tempEuler.set(0, random() * Math.PI * 2, 0)
+      this.tempScale.set(scaleXZ, scaleY, scaleXZ * (0.85 + random() * 0.3))
+      floraPlacements.push({
+        matrix: new THREE.Matrix4().compose(
+          this.tempPosition,
+          this.tempQuaternion.setFromEuler(this.tempEuler),
+          this.tempScale,
+        ),
+        color,
+        revealDelay: candidate.revealDelay,
+      })
+    }
+
+    if (floraPlacements.length > 0) {
+      const geometry = createSeabedFloraClusterGeometry()
+      const delays = new Float32Array(floraPlacements.length)
+      const material = new THREE.MeshStandardMaterial({
+        color: "#ffffff",
+        roughness: 0.94,
+        metalness: 0.0,
+      })
+      attachPropRevealAndCaustics(material, this.propUniforms, {
+        cacheKey:
+          model.buildingStyle === "neo-harbor"
+            ? "gitropolis-submerged-rubble-v1"
+            : "gitropolis-submerged-flora-v1",
+        wetBaseDarkening: false,
+        submergedCaustics: true,
+        sway: model.buildingStyle !== "neo-harbor",
+      })
+      this.propMaterials.push(material)
+      const mesh = new THREE.InstancedMesh(
+        geometry,
+        material,
+        floraPlacements.length,
+      )
+      for (let index = 0; index < floraPlacements.length; index++) {
+        mesh.setMatrixAt(index, floraPlacements[index].matrix)
+        mesh.setColorAt(index, floraPlacements[index].color)
+        delays[index] = floraPlacements[index].revealDelay
+      }
+      geometry.setAttribute(
+        "aRevealDelay",
+        new THREE.InstancedBufferAttribute(delays, 1),
+      )
+      mesh.instanceMatrix.needsUpdate = true
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+      mesh.receiveShadow = true
+      mesh.castShadow = false
+      mesh.frustumCulled = false
+      mesh.visible = false
+      this.submergedFloraMesh = mesh
+      this.ambientGroup.add(mesh)
+    }
   }
 
   setTownModel(model: TownModel, options?: { preserveCamera?: boolean }) {
@@ -2668,7 +3776,7 @@ export class TownSceneController {
       this.townGroup.add(mesh)
     }
 
-    // Coastline SDF texture for lacy shoreline foam shader
+    // Coastline SDF texture for 3D seabed displacement, refraction & contact foam
     this.sdfData = createCoastlineSignedDistanceFieldTexture(
       packed.coastlineSignedDistanceField,
     )
@@ -2687,6 +3795,20 @@ export class TownSceneController {
       model.islandCenter.z,
     )
     this.waterMesh.position.set(model.islandCenter.x, 0, model.islandCenter.z)
+
+    this.seabedMaterial.uniforms.uCoastSignedDistanceField.value =
+      this.sdfData.texture
+    this.seabedMaterial.uniforms.uWorldHalfExtent.value =
+      this.sdfData.worldHalfExtent
+    this.seabedMaterial.uniforms.uMaxDistanceWorld.value =
+      this.sdfData.maxDistanceWorld
+    this.seabedMaterial.uniforms.uFineMinWorld.value = this.sdfData.fineMinWorld
+    this.seabedMaterial.uniforms.uFineMaxWorld.value = this.sdfData.fineMaxWorld
+    this.seabedMaterial.uniforms.uStyleMode.value =
+      STYLE_MODE_VALUES[model.buildingStyle]
+    this.seabedMesh.position.set(model.islandCenter.x, 0, model.islandCenter.z)
+
+    this.populateSeabedProps(model, packed.coastlineSignedDistanceField)
 
     // Bobbing moored boats / punts / harbor skiffs + wake uniforms
     const wakeVectors = this.waterMaterial.uniforms.uBoatWakes
@@ -2850,6 +3972,10 @@ export class TownSceneController {
     const shadowHalf = radius + Math.max(2.5, model.maxHeight * 0.45)
     this.sunDistance = Math.max(34, radius * 1.65)
     this.fogDistanceScale = Math.min(1, 20 / Math.max(20, radius))
+    this.waterMaterial.uniforms.uWaterFogStart.value = Math.max(
+      55,
+      radius * 2.4,
+    )
     this.sunLight.shadow.camera.near = Math.max(
       4,
       this.sunDistance - shadowHalf - 10,
@@ -2972,6 +4098,15 @@ export class TownSceneController {
     this.waterMaterial.uniforms.uSunDiscColor.value.copy(preset.sunDiscColor)
     this.waterMaterial.uniforms.uFogDensity.value = scaledFogDensity
     this.waterMaterial.uniforms.uTwilightAmount.value = preset.twilightAmount
+    this.seabedMaterial.uniforms.uSunDirection.value.copy(preset.sunDirection)
+    this.seabedMaterial.uniforms.uSunColor.value.copy(preset.sunColor)
+    this.seabedMaterial.uniforms.uHemiSky.value.copy(preset.hemiSky)
+    this.seabedMaterial.uniforms.uHemiGround.value.copy(preset.hemiGround)
+    this.seabedMaterial.uniforms.uTwilightAmount.value = preset.twilightAmount
+    if (this.propUniforms) {
+      this.propUniforms.uSunDirection.value.copy(preset.sunDirection)
+      this.propUniforms.uSunColor.value.copy(preset.sunColor)
+    }
     if (this.rippleMaterial) {
       this.rippleMaterial.uniforms.uColor.value.copy(preset.foamColor)
     }
@@ -3283,6 +4418,11 @@ export class TownSceneController {
     projection.elements[14] = this.reflectionClipPlane.w
 
     const previousWaterVisible = this.waterMesh.visible
+    const previousSeabedVisible = this.seabedMesh.visible
+    const previousSubmergedBouldersVisible =
+      this.submergedBouldersMesh?.visible ?? false
+    const previousSubmergedFloraVisible =
+      this.submergedFloraMesh?.visible ?? false
     const previousSkyVisible = this.skyDome.visible
     const previousRippleVisible = this.rippleMesh?.visible ?? false
     const previousPoofVisible = this.poofMesh?.visible ?? false
@@ -3294,13 +4434,16 @@ export class TownSceneController {
     const previousShadowAutoUpdate = this.renderer.shadowMap.autoUpdate
 
     this.waterMesh.visible = false
+    this.seabedMesh.visible = false
+    if (this.submergedBouldersMesh) this.submergedBouldersMesh.visible = false
+    if (this.submergedFloraMesh) this.submergedFloraMesh.visible = false
     this.skyDome.visible = false
     if (this.rippleMesh) this.rippleMesh.visible = false
     if (this.poofMesh) this.poofMesh.visible = false
     this.scene.background = null
     this.fog.density = 0
 
-    // Compute shadow map once on the reflection pass and reuse it for the main pass
+    // Compute shadow map once on the reflection pass and reuse it for refraction & main passes
     this.renderer.shadowMap.autoUpdate = true
     this.renderer.setRenderTarget(this.reflectionRenderTarget)
     this.renderer.setClearColor(0x000000, 0)
@@ -3309,6 +4452,13 @@ export class TownSceneController {
     this.renderer.render(this.scene, this.reflectionCamera)
 
     this.waterMesh.visible = previousWaterVisible
+    this.seabedMesh.visible = previousSeabedVisible
+    if (this.submergedBouldersMesh) {
+      this.submergedBouldersMesh.visible = previousSubmergedBouldersVisible
+    }
+    if (this.submergedFloraMesh) {
+      this.submergedFloraMesh.visible = previousSubmergedFloraVisible
+    }
     this.skyDome.visible = previousSkyVisible
     if (this.rippleMesh) this.rippleMesh.visible = previousRippleVisible
     if (this.poofMesh) this.poofMesh.visible = previousPoofVisible
@@ -3320,12 +4470,93 @@ export class TownSceneController {
     return true
   }
 
+  private updateUnderwaterRefraction(shouldUpdateShadows: boolean): boolean {
+    if (!this.refractionRenderTarget) return false
+
+    const previousWaterVisible = this.waterMesh.visible
+    const previousSeabedVisible = this.seabedMesh.visible
+    const previousSubmergedBouldersVisible =
+      this.submergedBouldersMesh?.visible ?? false
+    const previousSubmergedFloraVisible =
+      this.submergedFloraMesh?.visible ?? false
+    const previousSkyVisible = this.skyDome.visible
+    const previousRippleVisible = this.rippleMesh?.visible ?? false
+    const previousPoofVisible = this.poofMesh?.visible ?? false
+    const previousSmokeVisible = this.smokeMesh?.visible ?? false
+    const previousGullVisibility = this.seagulls.map(
+      (gull) => gull.group.visible,
+    )
+    const previousBackground = this.scene.background
+    const previousFogDensity = this.fog.density
+    const previousTarget = this.renderer.getRenderTarget()
+    const previousClearAlpha = this.renderer.getClearAlpha()
+    this.renderer.getClearColor(this.refractionClearColor)
+    const previousShadowAutoUpdate = this.renderer.shadowMap.autoUpdate
+
+    this.waterMesh.visible = false
+    this.skyDome.visible = false
+    if (this.rippleMesh) this.rippleMesh.visible = false
+    if (this.poofMesh) this.poofMesh.visible = false
+    if (this.smokeMesh) this.smokeMesh.visible = false
+    for (const gull of this.seagulls) gull.group.visible = false
+    this.seabedMesh.visible = true
+    if (this.submergedBouldersMesh) this.submergedBouldersMesh.visible = true
+    if (this.submergedFloraMesh) this.submergedFloraMesh.visible = true
+    this.scene.background = null
+    this.fog.density = 0
+
+    this.renderer.shadowMap.autoUpdate = shouldUpdateShadows
+    this.renderer.setRenderTarget(this.refractionRenderTarget)
+    this.renderer.setClearColor(this.tempWaterDeep, 1.0)
+    this.renderer.state.buffers.depth.setMask(true)
+    this.renderer.clear(true, true, false)
+    this.renderer.render(this.scene, this.camera)
+
+    this.waterMesh.visible = previousWaterVisible
+    this.seabedMesh.visible = previousSeabedVisible
+    if (this.submergedBouldersMesh) {
+      this.submergedBouldersMesh.visible = previousSubmergedBouldersVisible
+    }
+    if (this.submergedFloraMesh) {
+      this.submergedFloraMesh.visible = previousSubmergedFloraVisible
+    }
+    this.skyDome.visible = previousSkyVisible
+    if (this.rippleMesh) this.rippleMesh.visible = previousRippleVisible
+    if (this.poofMesh) this.poofMesh.visible = previousPoofVisible
+    if (this.smokeMesh) this.smokeMesh.visible = previousSmokeVisible
+    for (let index = 0; index < this.seagulls.length; index++) {
+      this.seagulls[index].group.visible = previousGullVisibility[index]
+    }
+    this.scene.background = previousBackground
+    this.fog.density = previousFogDensity
+    this.renderer.setClearColor(this.refractionClearColor, previousClearAlpha)
+    this.renderer.setRenderTarget(previousTarget)
+    this.renderer.shadowMap.autoUpdate = previousShadowAutoUpdate
+    return true
+  }
+
   private renderFrame() {
+    this.waterMaterial.uniforms.uCameraNear.value = this.camera.near
+    this.waterMaterial.uniforms.uCameraFar.value = this.camera.far
+
     const updatedReflection = this.updatePlanarReflection()
     const previousShadowAutoUpdate = this.renderer.shadowMap.autoUpdate
     if (updatedReflection) {
       this.renderer.shadowMap.autoUpdate = false
     }
+    const updatedRefraction = this.updateUnderwaterRefraction(
+      !updatedReflection,
+    )
+    this.waterMaterial.uniforms.uUseDepthRefraction.value = updatedRefraction
+      ? 1.0
+      : 0.0
+    if (updatedRefraction && !updatedReflection) {
+      this.renderer.shadowMap.autoUpdate = false
+    }
+
+    this.seabedMesh.visible = false
+    if (this.submergedBouldersMesh) this.submergedBouldersMesh.visible = false
+    if (this.submergedFloraMesh) this.submergedFloraMesh.visible = false
 
     if (
       this.useContactAo
@@ -3365,6 +4596,7 @@ export class TownSceneController {
     this.sharedUniforms.uBounceTime.value += deltaSeconds
     this.skyMaterial.uniforms.uTime.value = this.sharedUniforms.uTime.value
     this.waterMaterial.uniforms.uTime.value = this.sharedUniforms.uTime.value
+    this.seabedMaterial.uniforms.uTime.value = this.sharedUniforms.uTime.value
 
     // Continuous automatic day-night cycle (or smooth blend when static/reduced motion)
     if (!this.staticTimeOfDay && !this.reducedMotion) {
@@ -3543,6 +4775,12 @@ export class TownSceneController {
       this.reflectionRenderTarget.setSize(refWidth, refHeight)
     }
 
+    if (this.refractionRenderTarget) {
+      const refractWidth = Math.max(1, Math.floor(width * pixelRatio))
+      const refractHeight = Math.max(1, Math.floor(height * pixelRatio))
+      this.refractionRenderTarget.setSize(refractWidth, refractHeight)
+    }
+
     if (this.sceneRenderTarget && this.aoMaterial) {
       const targetWidth = Math.max(1, Math.floor(width * pixelRatio))
       const targetHeight = Math.max(1, Math.floor(height * pixelRatio))
@@ -3605,12 +4843,18 @@ export class TownSceneController {
     }
     this.sharedDepthMaterial.dispose()
     this.skyMaterial.dispose()
+    this.seabedMaterial.dispose()
     this.waterMaterial.dispose()
     this.rippleMaterial?.dispose()
+    this.seabedMesh.geometry.dispose()
     this.waterMesh.geometry.dispose()
     this.placeholderSdfTexture.dispose()
     this.placeholderReflectionTexture.dispose()
+    this.placeholderRefractionColorTexture.dispose()
+    this.placeholderRefractionDepthTexture.dispose()
     this.reflectionRenderTarget?.dispose()
+    this.refractionRenderTarget?.depthTexture?.dispose()
+    this.refractionRenderTarget?.dispose()
     this.sceneRenderTarget?.dispose()
     this.aoMaterial?.dispose()
     this.renderer.dispose()

@@ -662,7 +662,7 @@ export function computeCoastlineSignedDistanceFieldData(
   model: TownModel,
   resolution = 384,
 ): PackedCoastlineSignedDistanceField {
-  const worldHalfExtent = Math.ceil(model.boundsRadius + 6.5)
+  const worldHalfExtent = Math.ceil(model.boundsRadius + 9.5)
   const worldSpan = worldHalfExtent * 2
   const cellWorldSize = worldSpan / resolution
   const landMask = new Uint8Array(resolution * resolution)
