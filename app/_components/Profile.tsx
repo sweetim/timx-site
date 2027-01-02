@@ -133,9 +133,9 @@ const Profile: FC<ProfileProps> = ({
               <Image
                 src="/timx-logo.png"
                 alt="timx"
-                width={40}
-                height={40}
-                className="size-9 sm:size-10"
+                width={80}
+                height={80}
+                className="size-18 sm:size-20"
               />
             </Link>
 
