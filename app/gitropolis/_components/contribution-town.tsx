@@ -677,7 +677,7 @@ export function ContributionTown({
           <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-wrap items-start justify-between gap-2 p-3 sm:p-4">
             <div
               className={clsx(
-                "pointer-events-auto flex flex-wrap items-center gap-2.5 rounded-2xl border px-3 py-2 shadow-sm backdrop-blur-md transition-colors duration-700",
+                "pointer-events-auto flex min-h-11 flex-wrap items-center gap-2.5 rounded-2xl border px-3 py-1.5 shadow-sm backdrop-blur-md transition-colors duration-700",
                 glassSurfaceClass,
               )}
             >
@@ -739,7 +739,7 @@ export function ContributionTown({
                     )
                   }
                   className={clsx(
-                    "cursor-pointer rounded-lg border px-2 py-1 text-xs font-semibold outline-none transition-colors duration-700 focus-visible:ring-2 focus-visible:ring-[#d94b2b]",
+                    "h-7.5 cursor-pointer rounded-lg border px-2 text-xs font-semibold outline-none transition-colors duration-700 focus-visible:ring-2 focus-visible:ring-[#d94b2b]",
                     isDarkHud
                       ? "border-white/20 bg-slate-900/80 text-slate-100"
                       : "border-[#122033]/15 bg-white/80 text-[#122033]",
@@ -784,7 +784,7 @@ export function ContributionTown({
                 <fieldset
                   aria-label="Building style"
                   className={clsx(
-                    "flex items-center gap-0.5 rounded-full border p-1 shadow-sm backdrop-blur-md transition-colors duration-700",
+                    "flex h-11 items-center gap-0.5 rounded-full border p-1.5 shadow-sm backdrop-blur-md transition-colors duration-700",
                     glassSurfaceClass,
                   )}
                 >
@@ -798,7 +798,7 @@ export function ContributionTown({
                         aria-pressed={isActive}
                         title={option.description}
                         className={clsx(
-                          "cursor-pointer rounded-full px-2.5 py-1 text-xs font-semibold transition-colors duration-700",
+                          "inline-flex h-7.5 cursor-pointer items-center rounded-full px-2.5 text-xs font-semibold transition-colors duration-700",
                           isActive
                             ? isDarkHud
                               ? "bg-amber-300 text-slate-950"
@@ -819,7 +819,7 @@ export function ContributionTown({
                 <fieldset
                   aria-label="Combine all years mode"
                   className={clsx(
-                    "flex items-center gap-0.5 rounded-full border p-1 shadow-sm backdrop-blur-md transition-colors duration-700",
+                    "flex h-11 items-center gap-0.5 rounded-full border p-1.5 shadow-sm backdrop-blur-md transition-colors duration-700",
                     glassSurfaceClass,
                   )}
                 >
@@ -833,7 +833,7 @@ export function ContributionTown({
                         aria-pressed={isActive}
                         title={option.description}
                         className={clsx(
-                          "cursor-pointer rounded-full px-2.5 py-1 text-xs font-semibold transition-colors duration-700",
+                          "inline-flex h-7.5 cursor-pointer items-center rounded-full px-2.5 text-xs font-semibold transition-colors duration-700",
                           isActive
                             ? isDarkHud
                               ? "bg-amber-300 text-slate-950"
@@ -852,7 +852,7 @@ export function ContributionTown({
 
               <div
                 className={clsx(
-                  "flex items-center gap-1 rounded-full border p-1 shadow-sm backdrop-blur-md transition-colors duration-700",
+                  "flex h-11 items-center gap-1 rounded-full border p-1.5 shadow-sm backdrop-blur-md transition-colors duration-700",
                   glassSurfaceClass,
                 )}
               >
@@ -863,7 +863,7 @@ export function ContributionTown({
                     aria-label="Switch to heatmap view"
                     title="View heatmap"
                     className={clsx(
-                      "flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition-colors",
+                      "flex h-7.5 cursor-pointer items-center gap-1 rounded-full px-2.5 text-xs font-semibold transition-colors",
                       isDarkHud ? "hover:bg-white/10" : "hover:bg-[#122033]/8",
                     )}
                   >
@@ -883,7 +883,7 @@ export function ContributionTown({
                   }
                   title={muted ? "Enable cozy plop sound" : "Mute sound"}
                   className={clsx(
-                    "flex size-7 cursor-pointer items-center justify-center rounded-full transition-colors",
+                    "flex size-7.5 cursor-pointer items-center justify-center rounded-full transition-colors",
                     isDarkHud ? "hover:bg-white/10" : "hover:bg-[#122033]/8",
                   )}
                 >
@@ -906,7 +906,7 @@ export function ContributionTown({
                   aria-label="Replay town build animation"
                   title="Replay build animation"
                   className={clsx(
-                    "flex size-7 cursor-pointer items-center justify-center rounded-full transition-colors",
+                    "flex size-7.5 cursor-pointer items-center justify-center rounded-full transition-colors",
                     isDarkHud ? "hover:bg-white/10" : "hover:bg-[#122033]/8",
                   )}
                 >
@@ -922,7 +922,7 @@ export function ContributionTown({
                   aria-label="Export town as PNG"
                   title="Save PNG snapshot"
                   className={clsx(
-                    "flex size-7 cursor-pointer items-center justify-center rounded-full transition-colors",
+                    "flex size-7.5 cursor-pointer items-center justify-center rounded-full transition-colors",
                     isDarkHud ? "hover:bg-white/10" : "hover:bg-[#122033]/8",
                   )}
                 >
@@ -940,7 +940,7 @@ export function ContributionTown({
                   }
                   title={shareCopied ? "Copied!" : "Copy share link"}
                   className={clsx(
-                    "flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition-colors",
+                    "flex h-7.5 cursor-pointer items-center gap-1 rounded-full px-2.5 text-xs font-semibold transition-colors",
                     shareCopied
                       ? isDarkHud
                         ? "bg-emerald-400/20 text-emerald-200"
@@ -976,7 +976,7 @@ export function ContributionTown({
                     aria-label="Sign out"
                     title="Sign out"
                     className={clsx(
-                      "flex size-7 cursor-pointer items-center justify-center rounded-full transition-colors",
+                      "flex size-7.5 cursor-pointer items-center justify-center rounded-full transition-colors",
                       isDarkHud ? "hover:bg-white/10" : "hover:bg-[#122033]/8",
                     )}
                   >
