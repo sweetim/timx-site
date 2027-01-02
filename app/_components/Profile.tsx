@@ -307,6 +307,7 @@ const Profile: FC<ProfileProps> = ({
               >
                 <Link
                   href={spotlightWork.href}
+                  data-coastal-obstacle=""
                   className="group block rounded-2xl border border-[#122033]/12 bg-[#fffdf8] shadow-[0_1px_2px_rgba(18,32,51,0.04),0_12px_30px_-16px_rgba(18,32,51,0.11)] transition-[border-color,box-shadow] duration-200 hover:border-[#d94b2b]/35 hover:shadow-[0_2px_6px_rgba(18,32,51,0.06),0_18px_36px_-16px_rgba(18,32,51,0.15)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b] focus-visible:ring-offset-2 focus-visible:ring-offset-[#f2ece1]"
                 >
                   <div className="grid gap-8 p-6 sm:p-10 md:grid-cols-12 md:items-center">
@@ -383,6 +384,7 @@ const Profile: FC<ProfileProps> = ({
                       href={application.href}
                       target="_blank"
                       rel="noopener noreferrer"
+                      data-coastal-obstacle=""
                       className="group flex h-full flex-col justify-between rounded-2xl border border-[#122033]/12 bg-[#fffdf8] p-6 shadow-[0_1px_2px_rgba(18,32,51,0.04),0_12px_30px_-16px_rgba(18,32,51,0.11)] transition-[border-color,box-shadow] duration-200 hover:border-[#d94b2b]/35 hover:shadow-[0_2px_6px_rgba(18,32,51,0.06),0_18px_36px_-16px_rgba(18,32,51,0.15)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b] focus-visible:ring-offset-2 focus-visible:ring-offset-[#f2ece1] sm:p-7"
                     >
                       <div>

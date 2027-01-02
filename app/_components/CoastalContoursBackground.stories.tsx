@@ -19,7 +19,10 @@ function CoastalContoursPreview(properties: CoastalContoursBackgroundProps) {
           </p>
         </div>
 
-        <div className="rounded-2xl border border-[#122033]/12 bg-[#fffdf8] p-6 shadow-[0_1px_2px_rgba(18,32,51,0.04),0_12px_30px_-16px_rgba(18,32,51,0.11)] sm:p-10">
+        <div
+          data-coastal-obstacle=""
+          className="rounded-2xl border border-[#122033]/12 bg-[#fffdf8] p-6 shadow-[0_1px_2px_rgba(18,32,51,0.04),0_12px_30px_-16px_rgba(18,32,51,0.11)] sm:p-10"
+        >
           <p className="font-display text-2xl font-bold tracking-[-0.02em] text-[#122033]">
             Gitropolis
           </p>
@@ -30,7 +33,10 @@ function CoastalContoursPreview(properties: CoastalContoursBackgroundProps) {
         </div>
 
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          <div className="rounded-2xl border border-[#122033]/12 bg-[#fffdf8] p-6 shadow-[0_1px_2px_rgba(18,32,51,0.04),0_12px_30px_-16px_rgba(18,32,51,0.11)]">
+          <div
+            data-coastal-obstacle=""
+            className="rounded-2xl border border-[#122033]/12 bg-[#fffdf8] p-6 shadow-[0_1px_2px_rgba(18,32,51,0.04),0_12px_30px_-16px_rgba(18,32,51,0.11)]"
+          >
             <p className="font-display text-xl font-bold text-[#122033]">
               Catania Board Game
             </p>
@@ -39,7 +45,10 @@ function CoastalContoursPreview(properties: CoastalContoursBackgroundProps) {
               pass-and-play, and shared-table QR multiplayer.
             </p>
           </div>
-          <div className="rounded-2xl border border-[#122033]/12 bg-[#fffdf8] p-6 shadow-[0_1px_2px_rgba(18,32,51,0.04),0_12px_30px_-16px_rgba(18,32,51,0.11)]">
+          <div
+            data-coastal-obstacle=""
+            className="rounded-2xl border border-[#122033]/12 bg-[#fffdf8] p-6 shadow-[0_1px_2px_rgba(18,32,51,0.04),0_12px_30px_-16px_rgba(18,32,51,0.11)]"
+          >
             <p className="font-display text-xl font-bold text-[#122033]">
               Vispark - Summarize Video
             </p>

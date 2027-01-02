@@ -19,6 +19,9 @@ type UniformLocations = {
   scrollOffsetPixels: WebGLUniformLocation | null
   pointerPositionCss: WebGLUniformLocation | null
   pointerStrength: WebGLUniformLocation | null
+  obstacleCount: WebGLUniformLocation | null
+  obstacleBounds: WebGLUniformLocation | null
+  obstacleRadii: WebGLUniformLocation | null
 }
 
 type PointerState = {
@@ -34,6 +37,9 @@ const DEFAULT_STATIC_TIME_SECONDS = 6.4
 const MAXIMUM_DEVICE_PIXEL_RATIO = 2
 const MAXIMUM_BACKING_DIMENSION = 4096
 const MAXIMUM_FRAME_DELTA_SECONDS = 0.05
+const MAXIMUM_OBSTACLE_COUNT = 8
+const OBSTACLE_ATTRIBUTE_SELECTOR = "[data-coastal-obstacle]"
+const DEFAULT_OBSTACLE_RADIUS_PIXELS = 16
 const INTERSECTION_ROOT_MARGIN = "120px 0px"
 const POINTER_POSITION_SMOOTHING = 10
 const POINTER_STRENGTH_RISE_RATE = 7
@@ -54,12 +60,17 @@ precision highp float;
 
 out vec4 fragmentColor;
 
+const int MAXIMUM_OBSTACLE_COUNT = 8;
+
 uniform vec2 uCanvasPixelSize;
 uniform vec2 uStageSize;
 uniform float uElapsedSeconds;
 uniform float uScrollOffsetPixels;
 uniform vec2 uPointerPositionCss;
 uniform float uPointerStrength;
+uniform int uObstacleCount;
+uniform vec4 uObstacleBounds[8];
+uniform float uObstacleRadii[8];
 
 vec3 permutePolynomial(vec3 values) {
   return mod(((values * 34.0) + 1.0) * values, 289.0);
@@ -126,11 +137,64 @@ float evaluateGaussianLobe(vec2 point, vec2 center, vec2 radii) {
   return exp(-dot(delta, delta));
 }
 
-float evaluateCoastalHeight(vec2 screenPositionCss, vec2 screenNormalized) {
-  // Aspect-invariant world coordinates prevent contour stretching across breakpoints.
-  vec2 worldPosition = (screenPositionCss + vec2(0.0, uScrollOffsetPixels * 0.08)) / 440.0;
+float signedDistanceRoundedBox(
+  vec2 samplePoint,
+  vec2 boxCenter,
+  vec2 halfExtents,
+  float cornerRadius
+) {
+  vec2 shiftedDistance = abs(samplePoint - boxCenter) - halfExtents + vec2(cornerRadius);
+  return length(max(shiftedDistance, vec2(0.0)))
+    + min(max(shiftedDistance.x, shiftedDistance.y), 0.0)
+    - cornerRadius;
+}
 
-  vec2 primaryDrift = vec2(uElapsedSeconds * 0.024, -uElapsedSeconds * 0.017);
+float smoothMinimumPolynomial(
+  float firstDistance,
+  float secondDistance,
+  float blendRadius
+) {
+  float interpolation = clamp(
+    0.5 + 0.5 * (secondDistance - firstDistance) / blendRadius,
+    0.0,
+    1.0
+  );
+  return mix(secondDistance, firstDistance, interpolation)
+    - blendRadius * interpolation * (1.0 - interpolation);
+}
+
+vec2 evaluateObstacleDistances(vec2 screenPositionCss) {
+  float nearestDistance = 100000.0;
+  float blendedDistance = 100000.0;
+
+  for (int obstacleIndex = 0; obstacleIndex < MAXIMUM_OBSTACLE_COUNT; obstacleIndex++) {
+    if (obstacleIndex >= uObstacleCount) break;
+    vec4 bounds = uObstacleBounds[obstacleIndex];
+    float distanceToBox = signedDistanceRoundedBox(
+      screenPositionCss,
+      bounds.xy,
+      bounds.zw,
+      uObstacleRadii[obstacleIndex]
+    );
+    if (obstacleIndex == 0) {
+      nearestDistance = distanceToBox;
+      blendedDistance = distanceToBox;
+    } else {
+      nearestDistance = min(nearestDistance, distanceToBox);
+      blendedDistance = smoothMinimumPolynomial(blendedDistance, distanceToBox, 28.0);
+    }
+  }
+
+  return vec2(nearestDistance, blendedDistance);
+}
+
+float evaluateCoastalHeight(
+  vec2 screenPositionCss,
+  vec2 screenNormalized,
+  vec2 worldPosition,
+  vec2 primaryDrift,
+  float blendedObstacleDistance
+) {
   vec2 secondaryDrift = vec2(-uElapsedSeconds * 0.019, uElapsedSeconds * 0.027);
 
   float warpHorizontal = simplexNoiseTwoDimensional(worldPosition * 0.52 + primaryDrift);
@@ -149,7 +213,17 @@ float evaluateCoastalHeight(vec2 screenPositionCss, vec2 screenNormalized) {
   float rightHeadland = evaluateGaussianLobe(aspectPoint, vec2(0.44 * stageAspect, 0.58), vec2(0.34, 0.29)) * 0.38;
   float upperRightShoal = evaluateGaussianLobe(aspectPoint, vec2(0.34 * stageAspect, 0.14), vec2(0.28, 0.18)) * 0.26;
   float lowerLeftHeadland = evaluateGaussianLobe(aspectPoint, vec2(-0.38 * stageAspect, 0.80), vec2(0.30, 0.22)) * 0.28;
-  float centralBasin = evaluateGaussianLobe(aspectPoint, vec2(0.0, 0.44), vec2(0.48, 0.34)) * -0.22;
+  float centralBasin = evaluateGaussianLobe(aspectPoint, vec2(0.0, 0.44), vec2(0.48, 0.34)) * -0.28;
+
+  // Raise an organic coastal shelf around marked cards so contours bend around them.
+  float obstacleIslandShelf = 0.0;
+  if (uObstacleCount > 0) {
+    float shelfNoiseWarp =
+      simplexNoiseTwoDimensional(worldPosition * 2.1 + primaryDrift * 1.4)
+      * 14.0
+      * smoothstep(0.0, 42.0, max(blendedObstacleDistance, 0.0));
+    obstacleIslandShelf = exp(-max(blendedObstacleDistance + shelfNoiseWarp, 0.0) / 78.0) * 0.44;
+  }
 
   float tidalShift =
     sin(uElapsedSeconds * 0.42) * 0.065
@@ -168,6 +242,7 @@ float evaluateCoastalHeight(vec2 screenPositionCss, vec2 screenNormalized) {
     + upperRightShoal
     + lowerLeftHeadland
     + centralBasin
+    + obstacleIslandShelf
     + tidalShift
     + pointerDeflection;
 }
@@ -177,7 +252,22 @@ void main() {
   vec2 screenNormalized = vec2(normalizedWebgl.x, 1.0 - normalizedWebgl.y);
   vec2 screenPositionCss = screenNormalized * uStageSize;
 
-  float coastalHeight = evaluateCoastalHeight(screenPositionCss, screenNormalized);
+  // Aspect-invariant world coordinates prevent contour stretching across breakpoints.
+  vec2 worldPosition = (screenPositionCss + vec2(0.0, uScrollOffsetPixels * 0.08)) / 440.0;
+  vec2 primaryDrift = vec2(uElapsedSeconds * 0.024, -uElapsedSeconds * 0.017);
+
+  vec2 obstacleDistances = evaluateObstacleDistances(screenPositionCss);
+  float nearestObstacleDistance = obstacleDistances.x;
+  float blendedObstacleDistance = obstacleDistances.y;
+  float outsideObstacleDistance = max(nearestObstacleDistance, 0.0);
+
+  float coastalHeight = evaluateCoastalHeight(
+    screenPositionCss,
+    screenNormalized,
+    worldPosition,
+    primaryDrift,
+    blendedObstacleDistance
+  );
   float heightDerivative = max(fwidth(coastalHeight), 0.00025);
 
   const float shorelineLevel = 0.04;
@@ -199,12 +289,17 @@ void main() {
   float bottomFeather = smoothstep(1.0, 0.89, screenNormalized.y);
   float verticalFeather = topFeather * bottomFeather;
 
-  // Gentle readability attenuation across the central card column on wider viewports.
+  // Gentle readability attenuation across the central card column on wider viewports,
+  // lifted near card borders so breaking waves stay crisp in the channels.
   float desktopFactor = smoothstep(680.0, 1024.0, uStageSize.x);
   float centerBand =
     smoothstep(0.14, 0.30, screenNormalized.x)
     * (1.0 - smoothstep(0.70, 0.86, screenNormalized.x));
   float centerAttenuation = 1.0 - (centerBand * 0.26 * desktopFactor);
+  if (uObstacleCount > 0) {
+    float obstaclePresence = 1.0 - smoothstep(20.0, 145.0, outsideObstacleDistance);
+    centerAttenuation = mix(centerAttenuation, 1.0, obstaclePresence);
+  }
   float lineVisibility = verticalFeather * centerAttenuation;
 
   // Subtle bathymetric cerulean wash in sea troughs and soft warm dune tint on high ridges.
@@ -272,6 +367,63 @@ void main() {
   float foamHighlight = exp(-(foamPixelOffset * foamPixelOffset) / 1.8) * 0.46 * lineVisibility;
   surfaceColor = mix(surfaceColor, vec3(0.992, 0.988, 0.976), foamHighlight);
   surfaceColor = mix(surfaceColor, shorelineCerulean, shorelineAlpha);
+
+  // Radiating breaking tidelines and surf foam dispersing outward from obstacle cards.
+  if (uObstacleCount > 0) {
+    float outsideMask = smoothstep(-1.5, 2.0, nearestObstacleDistance);
+    float surfWashMask = exp(-outsideObstacleDistance / 42.0) * outsideMask * verticalFeather;
+    vec3 surfWashColor = vec3(0.7255, 0.8667, 0.9569); // #b9ddf4
+    surfaceColor = mix(surfaceColor, surfWashColor, surfWashMask * 0.26);
+
+    float edgeOrganicPhase =
+      simplexNoiseTwoDimensional(worldPosition * 2.2 + vec2(uElapsedSeconds * 0.07, -uElapsedSeconds * 0.05)) * 0.42
+      + simplexNoiseTwoDimensional(worldPosition * 4.5 + vec2(-uElapsedSeconds * 0.09, uElapsedSeconds * 0.06)) * 0.18;
+
+    float waveDistancePixels = max(
+      outsideObstacleDistance + edgeOrganicPhase * 13.0 * smoothstep(0.0, 32.0, outsideObstacleDistance),
+      0.0
+    );
+
+    float stretchedDistance = pow(max(waveDistancePixels / 128.0, 0.0001), 0.86) * 3.8;
+    float wavePhase = stretchedDistance - uElapsedSeconds * 0.34 + edgeOrganicPhase * 0.55;
+    float wavePhaseDerivative = max(fwidth(wavePhase), 0.0005);
+
+    float crestSignedPixels = (fract(wavePhase + 0.5) - 0.5) / wavePhaseDerivative;
+    float primaryCrestLine = smoothstep(1.35, 0.18, abs(crestSignedPixels));
+
+    float secondarySignedPixels = (fract(wavePhase + 0.82) - 0.5) / wavePhaseDerivative;
+    float secondaryRippleLine = smoothstep(0.95, 0.15, abs(secondarySignedPixels));
+
+    float radialEnvelope =
+      smoothstep(0.0, 5.0, outsideObstacleDistance)
+      * pow(max(1.0 - smoothstep(4.0, 128.0, waveDistancePixels), 0.0001), 1.45)
+      * outsideMask
+      * lineVisibility;
+    float organicCadence = 0.70 + 0.30 * sin(uElapsedSeconds * 0.85 + edgeOrganicPhase * 5.0);
+    float breakingWaveStrength = radialEnvelope * organicCadence;
+
+    // Soft ivory surf foam just seaward of each advancing breaking crest.
+    float crestFoamOffset = crestSignedPixels - 1.5;
+    float crestFoamHighlight =
+      exp(-(crestFoamOffset * crestFoamOffset) / 2.2) * breakingWaveStrength * 0.42;
+    surfaceColor = mix(surfaceColor, vec3(0.992, 0.984, 0.965), crestFoamHighlight);
+
+    vec3 breakingCerulean = vec3(0.15, 0.47, 0.74);
+    float breakingCrestAlpha = primaryCrestLine * breakingWaveStrength * 0.26;
+    float trailingRippleAlpha = secondaryRippleLine * breakingWaveStrength * 0.13;
+    surfaceColor = mix(surfaceColor, breakingCerulean, max(breakingCrestAlpha, trailingRippleAlpha));
+
+    // Delicate surf-foam collar hugging the rounded edge of each card.
+    float collarDistance =
+      outsideObstacleDistance + edgeOrganicPhase * 2.2 * smoothstep(0.0, 12.0, outsideObstacleDistance);
+    float collarSwell = 0.72 + 0.28 * sin(uElapsedSeconds * 0.92 + edgeOrganicPhase * 5.2);
+    float foamCollarMask =
+      smoothstep(0.0, 2.0, outsideObstacleDistance)
+      * (1.0 - smoothstep(2.0, 13.0, collarDistance))
+      * collarSwell
+      * verticalFeather;
+    surfaceColor = mix(surfaceColor, vec3(0.992, 0.984, 0.965), foamCollarMask * 0.44);
+  }
 
   // Single fine terracotta contour accent along an upper terrain ridge.
   float ridgeDistancePixels = abs(coastalHeight - 0.36) / heightDerivative;
@@ -539,6 +691,18 @@ export default function CoastalContoursBackground({
         shaderProgram,
         "uPointerStrength",
       ),
+      obstacleCount: webglContext.getUniformLocation(
+        shaderProgram,
+        "uObstacleCount",
+      ),
+      obstacleBounds: webglContext.getUniformLocation(
+        shaderProgram,
+        "uObstacleBounds[0]",
+      ),
+      obstacleRadii: webglContext.getUniformLocation(
+        shaderProgram,
+        "uObstacleRadii[0]",
+      ),
     }
 
     const reportedRenderbufferLimit = Number(
@@ -563,6 +727,94 @@ export default function CoastalContoursBackground({
     let isVisibleInViewport = true
     let isContextLost = false
     let isDisposed = false
+    let obstacleCount = 0
+
+    const obstacleBoundsArray = new Float32Array(MAXIMUM_OBSTACLE_COUNT * 4)
+    const obstacleRadiiArray = new Float32Array(MAXIMUM_OBSTACLE_COUNT)
+    const interactionSurface = containerElement.parentElement
+    const obstacleElements = interactionSurface
+      ? Array.from(
+          interactionSurface.querySelectorAll<HTMLElement>(
+            OBSTACLE_ATTRIBUTE_SELECTOR,
+          ),
+        ).slice(0, MAXIMUM_OBSTACLE_COUNT)
+      : []
+
+    const measureObstacles = () => {
+      if (!interactionSurface || obstacleElements.length === 0) {
+        obstacleCount = 0
+        return
+      }
+
+      obstacleBoundsArray.fill(0)
+      obstacleRadiiArray.fill(0)
+
+      const containerRectangle = containerElement.getBoundingClientRect()
+      let measuredCount = 0
+
+      for (const obstacleElement of obstacleElements) {
+        // Walk offsetParent chain to stay locked to settled layout coordinates even while
+        // CinematicBandReveal animates CSS transforms on ancestor wrappers.
+        let offsetHorizontal = 0
+        let offsetVertical = 0
+        let currentElement: HTMLElement | null = obstacleElement
+        let reachedSurface = false
+
+        while (currentElement) {
+          if (currentElement === interactionSurface) {
+            reachedSurface = true
+            break
+          }
+          offsetHorizontal += currentElement.offsetLeft
+          offsetVertical += currentElement.offsetTop
+          const parentElement: Element | null = currentElement.offsetParent
+          if (!(parentElement instanceof HTMLElement)) break
+          if (parentElement !== interactionSurface) {
+            offsetHorizontal += parentElement.clientLeft
+            offsetVertical += parentElement.clientTop
+          }
+          currentElement = parentElement
+        }
+
+        let boxLeft = offsetHorizontal
+        let boxTop = offsetVertical
+        let boxWidth = obstacleElement.offsetWidth
+        let boxHeight = obstacleElement.offsetHeight
+
+        if (!reachedSurface) {
+          const obstacleRectangle = obstacleElement.getBoundingClientRect()
+          boxLeft = obstacleRectangle.left - containerRectangle.left
+          boxTop = obstacleRectangle.top - containerRectangle.top
+          boxWidth = obstacleRectangle.width
+          boxHeight = obstacleRectangle.height
+        }
+
+        if (boxWidth <= 0 || boxHeight <= 0) continue
+
+        const halfWidth = boxWidth * 0.5
+        const halfHeight = boxHeight * 0.5
+        const computedBorderRadius = Number.parseFloat(
+          window.getComputedStyle(obstacleElement).borderTopLeftRadius,
+        )
+        const resolvedRadius = Number.isFinite(computedBorderRadius)
+          ? computedBorderRadius
+          : DEFAULT_OBSTACLE_RADIUS_PIXELS
+        const clampedRadius = Math.max(
+          0,
+          Math.min(resolvedRadius, halfWidth, halfHeight),
+        )
+
+        const baseOffset = measuredCount * 4
+        obstacleBoundsArray[baseOffset] = boxLeft + halfWidth
+        obstacleBoundsArray[baseOffset + 1] = boxTop + halfHeight
+        obstacleBoundsArray[baseOffset + 2] = halfWidth
+        obstacleBoundsArray[baseOffset + 3] = halfHeight
+        obstacleRadiiArray[measuredCount] = clampedRadius
+        measuredCount += 1
+      }
+
+      obstacleCount = measuredCount
+    }
 
     const pointerState: PointerState = {
       targetHorizontal: 0,
@@ -607,6 +859,15 @@ export default function CoastalContoursBackground({
         uniformLocations.pointerStrength,
         shouldRenderStatic ? 0 : pointerState.strength,
       )
+      webglContext.uniform1i(uniformLocations.obstacleCount, obstacleCount)
+      webglContext.uniform4fv(
+        uniformLocations.obstacleBounds,
+        obstacleBoundsArray,
+      )
+      webglContext.uniform1fv(
+        uniformLocations.obstacleRadii,
+        obstacleRadiiArray,
+      )
 
       webglContext.drawArrays(webglContext.TRIANGLES, 0, 3)
     }
@@ -636,6 +897,7 @@ export default function CoastalContoursBackground({
         canvasElement.width = backingPixelWidth
         canvasElement.height = backingPixelHeight
       }
+      measureObstacles()
       renderFrame()
     }
 
@@ -709,6 +971,15 @@ export default function CoastalContoursBackground({
       updateCanvasSize()
     })
     resizeObserver.observe(containerElement)
+    for (const obstacleElement of obstacleElements) {
+      resizeObserver.observe(obstacleElement)
+    }
+
+    document.fonts?.ready.then(() => {
+      if (isDisposed || isContextLost) return
+      measureObstacles()
+      renderFrame()
+    })
 
     const intersectionObserver = new IntersectionObserver(
       (entries) => {
@@ -716,6 +987,7 @@ export default function CoastalContoursBackground({
         if (!entry) return
         isVisibleInViewport = entry.isIntersecting
         if (isVisibleInViewport) {
+          measureObstacles()
           renderFrame()
           startAnimationIfAllowed()
         } else {
@@ -725,8 +997,6 @@ export default function CoastalContoursBackground({
       { threshold: 0, rootMargin: INTERSECTION_ROOT_MARGIN },
     )
     intersectionObserver.observe(containerElement)
-
-    const interactionSurface = containerElement.parentElement
 
     const handlePointerMove = (pointerEvent: PointerEvent) => {
       if (shouldRenderStatic || pointerEvent.pointerType !== "mouse") return
