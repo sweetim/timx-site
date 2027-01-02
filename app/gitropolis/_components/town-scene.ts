@@ -25,6 +25,7 @@ import {
   createLimestoneBumpTexture,
   createRoofTileBumpTexture,
   createStuccoBumpTexture,
+  createWaterDetailTexture,
 } from "../_lib/town-textures"
 import type {
   Point2D,
@@ -88,9 +89,9 @@ const DAWN_PRESET: LightingPreset = {
   hemiIntensity: 0.94,
   fillColor: new THREE.Color("#9db9e2"),
   fillIntensity: 0.62,
-  waterShallow: new THREE.Color("#4ba8b4"),
-  waterDeep: new THREE.Color("#256e92"),
-  foamColor: new THREE.Color("#faeef0"),
+  waterShallow: new THREE.Color("#3ebcb8"),
+  waterDeep: new THREE.Color("#105d84"),
+  foamColor: new THREE.Color("#fff3f5"),
   sunDiscColor: new THREE.Color("#ffe1ba"),
   fogDensity: 0.0092,
   twilightAmount: 0.32,
@@ -123,9 +124,9 @@ const LIGHTING_PRESETS: Record<TimeOfDayPreset, LightingPreset> = {
     hemiIntensity: 1.08,
     fillColor: new THREE.Color("#a8cef5"),
     fillIntensity: 0.62,
-    waterShallow: new THREE.Color("#5bc1c4"),
-    waterDeep: new THREE.Color("#2b82a8"),
-    foamColor: new THREE.Color("#f5fbfc"),
+    waterShallow: new THREE.Color("#4dd6c9"),
+    waterDeep: new THREE.Color("#0c7296"),
+    foamColor: new THREE.Color("#ffffff"),
     sunDiscColor: new THREE.Color("#fff9e6"),
     fogDensity: 0.0085,
     twilightAmount: 0.0,
@@ -143,9 +144,9 @@ const LIGHTING_PRESETS: Record<TimeOfDayPreset, LightingPreset> = {
     hemiIntensity: 0.92,
     fillColor: new THREE.Color("#9fb4e0"),
     fillIntensity: 0.68,
-    waterShallow: new THREE.Color("#5ca9ad"),
-    waterDeep: new THREE.Color("#2e6a8e"),
-    foamColor: new THREE.Color("#fff0de"),
+    waterShallow: new THREE.Color("#4ac4ba"),
+    waterDeep: new THREE.Color("#0e5f85"),
+    foamColor: new THREE.Color("#fff6ea"),
     sunDiscColor: new THREE.Color("#ffe0a3"),
     fogDensity: 0.0095,
     twilightAmount: 0.46,
@@ -163,9 +164,9 @@ const LIGHTING_PRESETS: Record<TimeOfDayPreset, LightingPreset> = {
     hemiIntensity: 0.78,
     fillColor: new THREE.Color("#8a9dd1"),
     fillIntensity: 0.56,
-    waterShallow: new THREE.Color("#2b6e82"),
-    waterDeep: new THREE.Color("#163854"),
-    foamColor: new THREE.Color("#9ec0d4"),
+    waterShallow: new THREE.Color("#1f7a8c"),
+    waterDeep: new THREE.Color("#0b2d4a"),
+    foamColor: new THREE.Color("#b5d8e8"),
     sunDiscColor: new THREE.Color("#dde8ff"),
     fogDensity: 0.011,
     twilightAmount: 1.0,
@@ -189,14 +190,14 @@ const STYLE_MODE_VALUES: Record<TownBuildingStyle, number> = {
   "neo-harbor": 2,
 }
 
-const KYOTO_WATER_SHALLOW_DAY = new THREE.Color("#48a59b")
+const KYOTO_WATER_SHALLOW_DAY = new THREE.Color("#38b5a2")
 const KYOTO_WATER_SHALLOW_NIGHT = new THREE.Color("#225663")
-const KYOTO_WATER_DEEP_DAY = new THREE.Color("#1f5c73")
+const KYOTO_WATER_DEEP_DAY = new THREE.Color("#105469")
 const KYOTO_WATER_DEEP_NIGHT = new THREE.Color("#122a3d")
 
-const NEO_WATER_SHALLOW_DAY = new THREE.Color("#206478")
+const NEO_WATER_SHALLOW_DAY = new THREE.Color("#156c82")
 const NEO_WATER_SHALLOW_NIGHT = new THREE.Color("#11374d")
-const NEO_WATER_DEEP_DAY = new THREE.Color("#122940")
+const NEO_WATER_DEEP_DAY = new THREE.Color("#081e36")
 const NEO_WATER_DEEP_NIGHT = new THREE.Color("#091326")
 const NEO_SKY_ZENITH_DAY = new THREE.Color("#243b63")
 const NEO_SKY_ZENITH_NIGHT = new THREE.Color("#0d1429")
@@ -492,6 +493,7 @@ const WATER_FRAGMENT_SHADER = /* glsl */ `
 
 uniform sampler2D uCoastSignedDistanceField;
 uniform sampler2D uReflectionMap;
+uniform sampler2D uWaterDetailMap;
 uniform float uWorldHalfExtent;
 uniform float uMaxDistanceWorld;
 uniform float uFineMinWorld;
@@ -499,6 +501,7 @@ uniform float uFineMaxWorld;
 uniform float uTime;
 uniform float uBuildTime;
 uniform float uStyleMode;
+uniform float uTwilightAmount;
 uniform vec3 uWaterShallow;
 uniform vec3 uWaterDeep;
 uniform vec3 uFoamColor;
@@ -530,24 +533,6 @@ float waterValueNoise(vec2 point) {
   float c = waterHash(cell + vec2(0.0, 1.0));
   float d = waterHash(cell + vec2(1.0, 1.0));
   return mix(mix(a, b, smoothLocal.x), mix(c, d, smoothLocal.x), smoothLocal.y);
-}
-
-float waterFbm(vec2 point) {
-  float value = waterValueNoise(point) * 0.56;
-  value += waterValueNoise(point * 2.13 + vec2(5.2, 1.3)) * 0.29;
-  value += waterValueNoise(point * 4.27 + vec2(1.7, 9.2)) * 0.15;
-  return value;
-}
-
-float sinuousCaustic(vec2 point, float time) {
-  vec2 warp = vec2(
-    waterValueNoise(point * 0.9 + vec2(time * 0.14, -time * 0.11)) - 0.5,
-    waterValueNoise(point * 0.9 + vec2(5.2 - time * 0.12, time * 0.15)) - 0.5
-  ) * 1.45;
-  vec2 p = point * 1.65 + warp;
-  float field = 0.5 + 0.5 * sin(p.x + sin(p.y * 1.1 + time * 0.8))
-    * sin(p.y + cos(p.x * 0.9 - time * 0.7));
-  return pow(smoothstep(0.45, 0.98, field), 2.4);
 }
 
 float octaveFade(float freq, float pixelFootprint) {
@@ -588,23 +573,21 @@ vec3 evaluateWaterWaves(
 ) {
   float scaledTime = time * speedScale;
 
-  // Mildly domain-warp so wave crests stay organic across open ocean
+  // Mildly domain-warp so sweeping swells stay organic across open ocean
   vec2 warp = vec2(
-    waterValueNoise(worldXZ * 0.16 + vec2(scaledTime * 0.05, 0.0)) - 0.5,
-    waterValueNoise(worldXZ * 0.16 + vec2(7.4, -scaledTime * 0.04)) - 0.5
-  ) * 0.65;
+    waterValueNoise(worldXZ * 0.14 + vec2(scaledTime * 0.05, 0.0)) - 0.5,
+    waterValueNoise(worldXZ * 0.14 + vec2(7.4, -scaledTime * 0.04)) - 0.5
+  ) * 0.75;
   vec2 p = worldXZ + warp;
 
   float height = 0.0;
   vec2 grad = vec2(0.0);
 
-  // 6 directional 2nd-order Stokes octaves with screen-space footprint AA
-  accumulateWave(p, normalize(vec2(0.84, 0.54)), 0.58, 0.95, 0.095, 0.24, scaledTime, octaveFade(0.58, pixelFootprint), height, grad);
-  accumulateWave(p, normalize(vec2(-0.52, 0.85)), 0.92, -1.18, 0.072, 0.26, scaledTime, octaveFade(0.92, pixelFootprint), height, grad);
-  accumulateWave(p, normalize(vec2(0.64, -0.77)), 1.48, 1.45, 0.052, 0.30, scaledTime, octaveFade(1.48, pixelFootprint), height, grad);
-  accumulateWave(p, normalize(vec2(0.95, -0.31)), 2.28, -1.82, 0.036, 0.30, scaledTime, octaveFade(2.28, pixelFootprint), height, grad);
-  accumulateWave(p, normalize(vec2(-0.34, -0.94)), 3.55, 2.25, 0.022, 0.26, scaledTime, octaveFade(3.55, pixelFootprint) * chopScale, height, grad);
-  accumulateWave(p, normalize(vec2(-0.88, -0.47)), 5.40, 2.75, 0.013, 0.22, scaledTime, octaveFade(5.40, pixelFootprint) * chopScale, height, grad);
+  // 4 sweeping glassy 2nd-order Stokes swells with screen-space footprint AA
+  accumulateWave(p, normalize(vec2(0.82, 0.57)), 0.42, 0.88, 0.082, 0.22, scaledTime, octaveFade(0.42, pixelFootprint), height, grad);
+  accumulateWave(p, normalize(vec2(-0.46, 0.89)), 0.76, -1.12, 0.056, 0.24, scaledTime, octaveFade(0.76, pixelFootprint), height, grad);
+  accumulateWave(p, normalize(vec2(0.58, -0.81)), 1.32, 1.42, 0.036, 0.26, scaledTime, octaveFade(1.32, pixelFootprint), height, grad);
+  accumulateWave(p, normalize(vec2(0.94, -0.34)), 2.35, -1.85, 0.018, 0.22, scaledTime, octaveFade(2.35, pixelFootprint) * chopScale, height, grad);
 
   return vec3(height, grad.x, grad.y);
 }
@@ -614,12 +597,56 @@ vec2 evaluateMicroGradient(vec2 worldXZ, float time, float speedScale, float pix
   float scaledTime = time * speedScale;
   vec2 gradient = vec2(0.0);
   vec2 m1 = normalize(vec2(0.76, 0.65));
-  gradient += m1 * (cos(dot(worldXZ, m1) * 8.4 + scaledTime * 2.95) * 0.055 * octaveFade(8.4, pixelFootprint));
+  gradient += m1 * (cos(dot(worldXZ, m1) * 7.8 + scaledTime * 2.8) * 0.048 * octaveFade(7.8, pixelFootprint));
   vec2 m2 = normalize(vec2(-0.68, 0.73));
-  gradient += m2 * (cos(dot(worldXZ, m2) * 11.8 - scaledTime * 3.4) * 0.044 * octaveFade(11.8, pixelFootprint));
-  vec2 m3 = normalize(vec2(0.28, -0.96));
-  gradient += m3 * (cos(dot(worldXZ, m3) * 16.2 + scaledTime * 3.95) * 0.032 * octaveFade(16.2, pixelFootprint));
+  gradient += m2 * (cos(dot(worldXZ, m2) * 12.6 - scaledTime * 3.5) * 0.034 * octaveFade(12.6, pixelFootprint));
   return gradient;
+}
+
+vec2 evaluateSurfWave(
+  float phase,
+  float openDist,
+  float shoreDist,
+  float foamLace,
+  float bubbleDots,
+  float aa
+) {
+  float p = fract(phase);
+  float lipEdge = smoothstep(0.0, 0.011 + aa * 0.45, p)
+    * (1.0 - smoothstep(0.016, 0.042 + aa * 0.65, p));
+  lipEdge *= smoothstep(0.16, 0.44, foamLace + bubbleDots * 0.40);
+
+  float crestBand = smoothstep(0.010, 0.036, p)
+    * (1.0 - smoothstep(0.075, 0.21, p));
+  float denseFroth = smoothstep(0.36, 0.62, foamLace * 0.74 + bubbleDots * 0.48)
+    * crestBand;
+
+  float wakeProgress = clamp((p - 0.06) / 0.54, 0.0, 1.0);
+  float wakeEnvelope = smoothstep(0.04, 0.11, p) * pow(1.0 - wakeProgress, 1.75);
+  float laceErode = smoothstep(
+    mix(0.42, 0.84, wakeProgress),
+    mix(0.62, 0.95, wakeProgress),
+    foamLace
+  );
+  float speckleErode = smoothstep(
+    mix(0.46, 0.86, wakeProgress),
+    mix(0.66, 0.96, wakeProgress),
+    bubbleDots * 0.80 + foamLace * 0.30
+  );
+  float trailingWake = max(laceErode * 0.78, speckleErode * 0.92) * wakeEnvelope;
+
+  float coastalEnvelope = exp(-openDist * 0.42)
+    * smoothstep(-0.04, 0.05, shoreDist)
+    * (1.0 - smoothstep(4.2, 5.8, openDist));
+  float totalFoam = clamp(
+    lipEdge * 1.0 + denseFroth * 0.92 + trailingWake * 0.84,
+    0.0,
+    1.0
+  ) * coastalEnvelope;
+  float underShadow = smoothstep(0.0, 0.035, p)
+    * (1.0 - smoothstep(0.035, 0.12, p))
+    * coastalEnvelope;
+  return vec2(totalFoam, underShadow);
 }
 
 vec3 sampleAnalyticalSky(vec3 direction, float time) {
@@ -699,78 +726,105 @@ void main() {
   float waveReveal = smoothstep(0.04 + openDist * 0.14, 0.44 + openDist * 0.14, offshoreLocalTime);
   float revealedOpenDist = mix(uMaxDistanceWorld, openDist, waterReveal);
 
-  // Per-style wave personality with screen-space footprint anti-aliasing
+  // Per-style glassy swell personality with screen-space footprint anti-aliasing
   float distanceToCamera = length(cameraPosition - vWorldPosition);
   float pixelFootprint = max(length(fwidth(vWorldPosition.xz)), 0.001);
   float horizonCalm = 1.0 - smoothstep(140.0, 340.0, distanceToCamera) * 0.75;
-  float speedScale = isNeoHarbor ? 1.15 : (isKyoto ? 0.62 : 1.0);
-  float normalScale = isNeoHarbor ? 1.55 : (isKyoto ? 0.72 : 1.45);
-  float chopScale = isNeoHarbor ? 1.1 : (isKyoto ? 0.45 : 1.0);
-  float coveCalm = mix(1.0, mix(0.65, 1.0, smoothstep(0.0, 2.0, openDist)), waterReveal);
-
-  float breakup = waterFbm(vWorldPosition.xz * 1.25 + vec2(uTime * 0.06 * speedScale, -uTime * 0.04 * speedScale));
-  float laciness = waterValueNoise(vWorldPosition.xz * 3.4 - vec2(uTime * 0.11 * speedScale, uTime * 0.08 * speedScale));
+  float speedScale = isNeoHarbor ? 1.12 : (isKyoto ? 0.62 : 1.0);
+  float normalScale = isNeoHarbor ? 1.15 : (isKyoto ? 0.52 : 0.88);
+  float chopScale = isNeoHarbor ? 1.05 : (isKyoto ? 0.40 : 0.85);
+  float coveCalm = mix(1.0, mix(0.70, 1.0, smoothstep(0.0, 1.8, openDist)), waterReveal);
 
   vec3 waveData = evaluateWaterWaves(vWorldPosition.xz, uTime, speedScale, pixelFootprint, chopScale);
-  float waveHeightNorm = clamp((waveData.x * coveCalm * horizonCalm * (isKyoto ? 0.65 : 1.0)) / 0.18, -1.0, 1.0);
+  float waveHeightNorm = clamp((waveData.x * coveCalm * horizonCalm * (isKyoto ? 0.65 : 1.0)) / 0.14, -1.0, 1.0);
   vec2 waveGrad = waveData.yz * normalScale * coveCalm * horizonCalm;
   vec2 microGrad = evaluateMicroGradient(vWorldPosition.xz, uTime, speedScale, pixelFootprint) * normalScale * coveCalm;
 
   vec3 waterNormal = normalize(vec3(-waveGrad.x, 1.0, -waveGrad.y));
-  vec3 skyReflNormal = normalize(vec3(-waveGrad.x * 1.15, 1.0, -waveGrad.y * 1.15));
-  vec3 microNormal = normalize(vec3(-(waveGrad.x + microGrad.x * 1.35), 1.0, -(waveGrad.y + microGrad.y * 1.35)));
+  vec3 skyReflNormal = normalize(vec3(-waveGrad.x * 0.92, 1.0, -waveGrad.y * 0.92));
+  vec3 microNormal = normalize(vec3(-(waveGrad.x + microGrad.x * 1.4), 1.0, -(waveGrad.y + microGrad.y * 1.4)));
 
   // Soft, wave-perturbed directional shadows attenuated on open water at grazing sun angles
   float rawSunShadow = getWaterShadowMask(waveGrad);
   float lowSunSoften = smoothstep(0.14, 0.58, uSunDirection.y);
   float openShadowFade = mix(1.0, mix(0.28, 0.58, lowSunSoften), smoothstep(1.8, 13.0, revealedOpenDist));
   float waterShadowFactor = mix(1.0, rawSunShadow, openShadowFade);
-  vec3 shadowTint = mix(isNeoHarbor ? vec3(0.70, 0.78, 0.90) : vec3(0.76, 0.84, 0.94), vec3(1.0), waterShadowFactor);
+  float wallShadow = mix(1.0, smoothstep(0.0, 0.50, openDist), shoreReveal);
 
-  // Wave-warped Beer-Lambert shallow-to-deep watercolor absorption
-  float warpedDepth = max(0.0, openDist + waveHeightNorm * 0.36 + (breakup - 0.5) * 0.55);
-  float depthOptical = mix(1.0, 1.0 - exp(-warpedDepth * 0.42), waterReveal);
-  vec3 midWater = mix(uWaterShallow, uWaterDeep, 0.46);
-  vec3 waterColor = mix(uWaterShallow, midWater, smoothstep(0.0, 0.44, depthOptical));
-  waterColor = mix(waterColor, uWaterDeep, smoothstep(0.32, 0.96, depthOptical));
-  waterColor *= mix(1.0, 0.92, smoothstep(6.0, 42.0, revealedOpenDist));
-
-  // Real 3D wave-slope shading, height relief, and translucent crest subsurface scattering
+  // Refracted translucent seabed with dual-scale sand/pebble detail & Voronoi caustics
   vec3 sunDir = normalize(uSunDirection);
   vec3 viewDir = normalize(cameraPosition - vWorldPosition);
-  float sunSlope = clamp(dot(waterNormal.xz, sunDir.xz) * 2.1, -1.0, 1.0);
-  float slopeShade = mix(0.86, 1.13, sunSlope * 0.5 + 0.5);
-  float heightShade = mix(0.90, 1.09, waveHeightNorm * 0.5 + 0.5);
+  float sunElevation = smoothstep(0.06, 0.45, sunDir.y);
+
+  float opticalDepth = mix(uMaxDistanceWorld, max(0.0, openDist + waveHeightNorm * 0.30), waterReveal);
+  vec2 refractedXZ = vWorldPosition.xz - waveGrad * (0.42 + min(opticalDepth, 6.0) * 0.14);
+  mat2 rot37 = mat2(0.7986, -0.6018, 0.6018, 0.7986);
+  float bedSampleA = texture2D(uWaterDetailMap, refractedXZ * 0.17).a;
+  float bedSampleB = texture2D(uWaterDetailMap, (rot37 * refractedXZ) * 0.085 + vec2(0.31, 0.17)).a;
+  float seabedDetail = mix(bedSampleA, bedSampleB, 0.45);
+
+  vec3 shallowBedLight = isNeoHarbor
+    ? vec3(0.18, 0.28, 0.36)
+    : (isKyoto ? vec3(0.56, 0.62, 0.52) : vec3(0.92, 0.84, 0.60));
+  vec3 shallowBedDark = isNeoHarbor
+    ? vec3(0.08, 0.14, 0.22)
+    : (isKyoto ? vec3(0.18, 0.32, 0.30) : vec3(0.16, 0.42, 0.44));
+  vec3 seabedColor = mix(shallowBedDark, shallowBedLight, smoothstep(0.18, 0.78, seabedDetail));
+  vec3 bedSunTint = mix(vec3(1.0), uSunColor * 1.06, 0.35) * mix(1.0, 0.32, uTwilightAmount);
+  seabedColor *= bedSunTint;
+
+  // Dual-layer counter-drifting Voronoi caustics projected onto the seabed
+  vec2 causticUvA = refractedXZ * 0.22 + vec2(uTime * 0.028 * speedScale, -uTime * 0.022 * speedScale);
+  vec2 causticUvB = (rot37 * refractedXZ) * 0.31 + vec2(-uTime * 0.024 * speedScale, uTime * 0.030 * speedScale) + vec2(0.37, 0.61);
+  float c1 = texture2D(uWaterDetailMap, causticUvA).g;
+  float c2 = texture2D(uWaterDetailMap, causticUvB).g;
+  float causticWeb = clamp(pow((c1 + c2) * 0.66, 1.55) + c1 * c2 * 2.1, 0.0, 1.4);
+  float causticFadeDist = 1.0 - smoothstep(65.0, 175.0, distanceToCamera);
+  float causticDepthMask = exp(-opticalDepth * 0.24);
+  float causticStyle = isCoastal ? 1.0 : (isKyoto ? 0.55 : 0.20);
+  float causticWeight = sunElevation * causticStyle * rawSunShadow * causticFadeDist * causticDepthMask * waterReveal;
+  seabedColor += mix(vec3(0.82, 1.0, 0.96), uSunColor, 0.38) * causticWeb * causticWeight * 0.74;
+
+  // Underwater shadows & seawall contact darkening on the seabed
+  vec3 bedShadowTint = mix(isNeoHarbor ? vec3(0.45, 0.56, 0.72) : vec3(0.42, 0.60, 0.74), vec3(1.0), waterShadowFactor);
+  seabedColor *= bedShadowTint * mix(0.68, 1.0, wallShadow);
+
+  // True RGB Beer-Lambert optical absorption (red absorbs first -> crystal aqua -> deep cerulean)
+  vec3 absorption = isNeoHarbor
+    ? vec3(0.95, 0.52, 0.36)
+    : (isKyoto ? vec3(0.68, 0.32, 0.28) : vec3(0.72, 0.28, 0.19));
+  vec3 transmittance = exp(-opticalDepth * absorption);
+  float deepMix = 1.0 - exp(-opticalDepth * 0.32);
+  vec3 scatteredBody = mix(uWaterShallow, uWaterDeep, smoothstep(0.0, 0.90, deepMix));
+  // Subtle deep seabed mottling and offshore caustic shimmer keep open channels luminous
+  scatteredBody *= mix(0.93, 1.08, bedSampleB);
+  scatteredBody += mix(uWaterShallow, vec3(0.75, 1.0, 0.98), 0.45) * causticWeb * sunElevation * causticStyle * causticFadeDist * 0.14;
+  scatteredBody *= mix(vec3(0.80, 0.88, 0.96), vec3(1.0), waterShadowFactor);
+
+  vec3 waterColor = scatteredBody * (1.0 - transmittance) + seabedColor * transmittance;
+
+  // Gentle sculptural swell shading and emerald-aqua crest subsurface scattering
+  float sunSlope = clamp(dot(waterNormal.xz, sunDir.xz) * 1.9, -1.0, 1.0);
+  float slopeShade = mix(0.92, 1.07, sunSlope * 0.5 + 0.5);
+  float heightShade = mix(0.95, 1.06, waveHeightNorm * 0.5 + 0.5);
   waterColor *= slopeShade * heightShade;
 
-  float sunElevation = smoothstep(0.06, 0.45, sunDir.y);
-  float crestMask = smoothstep(-0.05, 0.88, waveHeightNorm);
+  float crestMask = smoothstep(0.05, 0.88, waveHeightNorm);
   float viewAgainstSun = pow(clamp(dot(-viewDir, sunDir) * 0.5 + 0.5, 0.0, 1.0), 2.2);
-  float sssStyle = isNeoHarbor ? 0.35 : (isKyoto ? 0.55 : 1.0);
-  float sssAmount = crestMask * (0.32 + 0.68 * viewAgainstSun) * sunElevation * sssStyle * mix(0.35, 1.0, rawSunShadow);
-  vec3 sssTint = mix(uWaterShallow, vec3(0.42, 0.94, 0.92), 0.42);
-  waterColor += sssTint * sssAmount * 0.24;
+  float sssStyle = isNeoHarbor ? 0.28 : (isKyoto ? 0.48 : 0.92);
+  float sssAmount = crestMask * (0.34 + 0.66 * viewAgainstSun) * sunElevation * sssStyle * mix(0.35, 1.0, rawSunShadow);
+  vec3 sssTint = mix(uWaterShallow, vec3(0.32, 0.96, 0.90), 0.46);
+  waterColor += sssTint * sssAmount * 0.20;
 
-  waterColor *= shadowTint;
+  // Sample cellular sea-foam lace & micro-bubble spray before reflections/surf
+  vec2 foamUvA = vWorldPosition.xz * 0.24 + vec2(uTime * 0.018 * speedScale, -uTime * 0.014 * speedScale);
+  vec2 foamUvB = (rot37 * vWorldPosition.xz) * 0.46 + vec2(-uTime * 0.024 * speedScale, uTime * 0.020 * speedScale) + vec2(0.43, 0.27);
+  vec4 detailA = texture2D(uWaterDetailMap, foamUvA);
+  vec4 detailB = texture2D(uWaterDetailMap, foamUvB);
+  float foamLace = clamp(detailA.r * 0.64 + detailB.r * 0.52, 0.0, 1.0);
+  float bubbleDots = clamp(max(detailA.b, detailB.b * 0.92), 0.0, 1.0);
 
-  // Grounded contact darkening right under battered seawalls
-  float wallShadow = mix(1.0, smoothstep(0.0, 0.50, openDist), shoreReveal);
-  waterColor *= mix(0.76, 1.0, wallShadow);
-
-  // Animated loop-free shallow-shelf interference caustics
-  float causticFadeDist = 1.0 - smoothstep(48.0, 125.0, distanceToCamera);
-  float shallowShelf = (1.0 - smoothstep(0.25, 4.8, openDist)) * smoothstep(-0.08, 0.14, shoreDist) * waterReveal;
-  float causticStyle = isCoastal ? 1.0 : (isKyoto ? 0.45 : 0.14);
-  float causticWeight = shallowShelf * sunElevation * causticStyle * rawSunShadow * causticFadeDist;
-  if (causticWeight > 0.004) {
-    vec2 causticUv = vWorldPosition.xz * 0.88 + waveGrad * 2.2;
-    float c1 = sinuousCaustic(causticUv + vec2(uTime * 0.08, -uTime * 0.05), uTime);
-    float c2 = sinuousCaustic(causticUv * 1.32 + vec2(-uTime * 0.06, uTime * 0.07) + vec2(3.7, 1.9), uTime * 0.85 + 2.1);
-    float caustics = clamp((c1 + c2) * 0.62, 0.0, 1.0);
-    waterColor += mix(uWaterShallow, uSunColor, 0.55) * caustics * causticWeight * 0.32;
-  }
-
-  // Analytical 3-stop sky dome reflection driven by real wave-tilted normals
+  // Analytical 3-stop sky dome reflection driven by clean wave normals
   vec3 reflectDir = reflect(-viewDir, skyReflNormal);
   reflectDir.y = abs(reflectDir.y) + 0.02;
   vec3 skyReflect = sampleAnalyticalSky(reflectDir, uTime);
@@ -793,8 +847,8 @@ void main() {
     );
     float distRamp = mix(0.28, 1.35, smoothstep(0.0, 3.6, revealedOpenDist));
     vec2 distortScale = isNeoHarbor
-      ? vec2(0.036, 0.068)
-      : (isKyoto ? vec2(0.022, 0.038) : vec2(0.032, 0.056));
+      ? vec2(0.034, 0.062)
+      : (isKyoto ? vec2(0.018, 0.032) : vec2(0.028, 0.048));
     vec2 distort = reflSlope * distortScale * distRamp;
     vec2 uvCenter = clamp(baseUv + distort, 0.001, 0.999);
     vec2 blurOffset = isNeoHarbor ? vec2(0.003, 0.012) : vec2(0.0024, 0.0032);
@@ -829,50 +883,56 @@ void main() {
     reflectionColor = mix(skyReflect, planarColor, refAlpha);
   }
 
-  // Wave-slope-modulated Schlick Fresnel blend so reflections break across wave faces
+  // Restrained glassy Schlick Fresnel so clear jewel water stays vivid without milky washout
   float cosTheta = clamp(dot(waterNormal, viewDir), 0.0, 1.0);
   float fresnelCurve = pow(1.0 - cosTheta, 3.6);
   float skyFresnel = isNeoHarbor
-    ? mix(0.18, 0.88, fresnelCurve)
-    : (isKyoto ? mix(0.14, 0.78, fresnelCurve) : mix(0.08, 0.68, fresnelCurve));
+    ? mix(0.14, 0.78, fresnelCurve)
+    : (isKyoto ? mix(0.10, 0.62, fresnelCurve) : mix(0.04, 0.38, fresnelCurve));
   float waveBreak = mix(0.55, 1.15, clamp(fresnelCurve * 1.9 + 0.25, 0.0, 1.0));
-  float reflFade = mix(1.0, 0.62, smoothstep(1.5, 10.0, revealedOpenDist));
-  float buildingReflWeight = refAlpha * waveBreak * reflFade * (isNeoHarbor ? 0.66 : (isKyoto ? 0.54 : 0.44));
-  float finalFresnel = clamp(max(skyFresnel, buildingReflWeight), 0.0, 0.90);
-  vec3 integratedReflection = mix(reflectionColor, waterColor * 1.15, isCoastal ? 0.14 : (isKyoto ? 0.10 : 0.08));
+  float reflFade = mix(1.0, 0.60, smoothstep(1.5, 10.0, revealedOpenDist));
+  float buildingReflWeight = refAlpha * waveBreak * reflFade * (isNeoHarbor ? 0.68 : (isKyoto ? 0.56 : 0.42));
+  float finalFresnel = clamp(max(skyFresnel, buildingReflWeight), 0.0, 0.88);
+  vec3 integratedReflection = mix(reflectionColor, waterColor * 1.12, isCoastal ? 0.12 : (isKyoto ? 0.09 : 0.07));
   waterColor = mix(waterColor, integratedReflection, finalFresnel);
 
-  // Multi-angle specular: directional sun sheen, capillary glitter, and soft sky-zenith sheen
+  // Crisp diamond sun glitter + broad sheen + subtle sky catchlight
   vec3 halfVector = normalize(sunDir + viewDir);
   float sunVis = mix(0.22, 1.0, rawSunShadow) * smoothstep(0.03, 0.22, sunDir.y);
-  float specBroad = pow(max(dot(waterNormal, halfVector), 0.0), 42.0);
-  float specGlitter = pow(max(dot(microNormal, halfVector), 0.0), 220.0);
-  float broadStrength = isNeoHarbor ? 0.28 : (isKyoto ? 0.18 : 0.22);
-  float glitterStrength = isNeoHarbor ? 0.68 : (isKyoto ? 0.52 : 0.72);
+  float specBroad = pow(max(dot(waterNormal, halfVector), 0.0), 58.0);
+  float specGlitter = pow(max(dot(microNormal, halfVector), 0.0), 260.0) * (0.55 + 0.75 * bubbleDots);
+  float broadStrength = isNeoHarbor ? 0.24 : (isKyoto ? 0.16 : 0.20);
+  float glitterStrength = isNeoHarbor ? 0.72 : (isKyoto ? 0.56 : 0.82);
   waterColor += uSunColor * (specBroad * broadStrength + specGlitter * glitterStrength) * sunVis;
 
   vec3 skyKeyDir = normalize(vec3(-sunDir.x * 0.45, 0.86, -sunDir.z * 0.45));
   vec3 skyHalfVector = normalize(skyKeyDir + viewDir);
-  float skySpec = pow(max(dot(waterNormal, skyHalfVector), 0.0), 24.0);
-  float skySpecStrength = isNeoHarbor ? 0.16 : (isKyoto ? 0.12 : 0.14);
+  float skySpec = pow(max(dot(waterNormal, skyHalfVector), 0.0), 28.0);
+  float skySpecStrength = isNeoHarbor ? 0.10 : (isKyoto ? 0.06 : 0.07);
   waterColor += mix(uSkyMid, uSkyZenith, 0.35) * skySpec * skySpecStrength;
 
-  // Lacy noise-broken shoreline waves & lapping seawall meniscus with fwidth AA
+  // Sandcastle-style inward-surging coastal waves with crisp white lips & bubbly cellular wakes
   float aa = max(fwidth(shoreDist), 0.008);
+  float dirBias = dot(normalize(vWorldPosition.xz + vec2(1e-5)), vec2(0.72, 0.69)) * 0.18;
+  float organicWarp = (waterValueNoise(vWorldPosition.xz * 0.34 + vec2(uTime * 0.05 * speedScale, -uTime * 0.04 * speedScale)) - 0.5) * 0.62
+    + (detailA.r - 0.5) * 0.18;
+  float surfCoord = openDist * 0.46 + dirBias + organicWarp;
+  float phaseA = surfCoord + uTime * 0.28 * speedScale;
+  float phaseB = surfCoord + uTime * 0.28 * speedScale + 0.5 + (waterValueNoise(vWorldPosition.xz * 0.19) - 0.5) * 0.18;
 
-  float lapWidth = 0.055 + 0.035 * sin(uTime * 1.65 * speedScale + vWorldPosition.x * 0.7 + vWorldPosition.z * 0.55) + breakup * 0.03 + waveHeightNorm * 0.025;
-  float shoreHug = (1.0 - smoothstep(lapWidth - aa * 1.5, lapWidth + 0.025 + aa * 1.5, openDist))
+  vec2 waveA = evaluateSurfWave(phaseA, openDist, shoreDist, foamLace, bubbleDots, aa);
+  vec2 waveB = evaluateSurfWave(phaseB, openDist, shoreDist, foamLace, bubbleDots, aa);
+  float coastalSurf = max(waveA.x, waveB.x) * waveReveal;
+  float lipShadow = max(waveA.y, waveB.y) * waveReveal;
+  waterColor *= 1.0 - lipShadow * 0.12;
+
+  // Bubbly wave-surging seawall splash collar
+  float surgePulse = 0.5 + 0.5 * sin(uTime * 1.75 * speedScale + vWorldPosition.x * 0.65 + vWorldPosition.z * 0.52);
+  float lapWidth = 0.055 + surgePulse * 0.045 + foamLace * 0.04 + max(waveHeightNorm, 0.0) * 0.025;
+  float shoreHug = (1.0 - smoothstep(lapWidth - aa * 1.4, lapWidth + 0.045 + aa * 1.6, openDist))
     * smoothstep(-0.08, 0.02, shoreDist)
+    * smoothstep(0.16, 0.54, foamLace * 0.65 + bubbleDots * 0.55 + (1.0 - smoothstep(0.0, 0.055, openDist)) * 0.72)
     * shoreReveal;
-
-  float warpDist = shoreDist + (breakup - 0.5) * 0.44 + waveHeightNorm * 0.22;
-  float waveCycle = fract(warpDist * 0.62 - uTime * 0.24 * speedScale);
-  float rawCrests = smoothstep(0.03, 0.13, waveCycle) * (1.0 - smoothstep(0.13, 0.30, waveCycle));
-
-  float laceThreshold = mix(0.28, 0.74, clamp(openDist / 3.0, 0.0, 1.0));
-  float laceMask = smoothstep(laceThreshold, laceThreshold + 0.20, breakup * 0.58 + laciness * 0.42);
-  float crestFade = exp(-openDist * 0.72) * smoothstep(0.10, 0.26, openDist) * (1.0 - smoothstep(3.4, 4.6, openDist));
-  float lacyWaves = rawCrests * laceMask * crestFade * waveReveal;
 
   // Delicate concentric wakes around active moored boats
   float boatWake = 0.0;
@@ -892,25 +952,27 @@ void main() {
     }
   }
 
-  float crestFoamScale = isCoastal ? 0.14 : (isKyoto ? 0.03 : 0.07);
-  float crestHighlight = smoothstep(0.56, 0.94, waveHeightNorm)
-    * smoothstep(0.44, 0.78, breakup * 0.6 + laciness * 0.4)
-    * smoothstep(1.2, 4.5, revealedOpenDist)
-    * crestFoamScale;
+  // Delicate airy swell-crest wisps on open ocean water
+  float openWispScale = isCoastal ? 0.20 : (isKyoto ? 0.05 : 0.09);
+  float openWisps = smoothstep(0.54, 0.92, waveHeightNorm)
+    * smoothstep(0.48, 0.80, foamLace * 0.55 + bubbleDots * 0.55)
+    * smoothstep(2.0, 5.2, revealedOpenDist)
+    * openWispScale;
+
   float foamMask = isNeoHarbor
-    ? (shoreHug * 0.34 + lacyWaves * 0.14 + boatWake * 0.24 + crestHighlight)
+    ? (shoreHug * 0.44 + coastalSurf * 0.40 + boatWake * 0.26 + openWisps)
     : (isKyoto
-      ? (shoreHug * 0.44 + lacyWaves * 0.24 + boatWake * 0.28 + crestHighlight)
-      : (shoreHug * 0.78 + lacyWaves * 0.56 + boatWake * 0.34 + crestHighlight));
+      ? (shoreHug * 0.52 + coastalSurf * 0.46 + boatWake * 0.30 + openWisps)
+      : (shoreHug * 0.90 + coastalSurf * 0.95 + boatWake * 0.38 + openWisps));
   foamMask = clamp(foamMask, 0.0, 1.0);
 
   // Subtle ambient shadow modulation on foam so cast tower shadows look continuous
-  vec3 shadedFoam = uFoamColor * mix(0.80, 1.0, waterShadowFactor);
+  vec3 shadedFoam = uFoamColor * mix(0.84, 1.0, waterShadowFactor);
   vec3 finalColor = mix(waterColor, shadedFoam, foamMask);
 
-  // Balanced horizon fog (no foreground washout)
-  float fogDist = max(0.0, distanceToCamera - 18.0);
-  float fogAmount = 1.0 - exp(-pow(fogDist * uFogDensity * 0.92, 2.0));
+  // Delayed horizon fog so surrounding crystal water stays vivid and crisp
+  float fogDist = max(0.0, distanceToCamera - 34.0);
+  float fogAmount = 1.0 - exp(-pow(fogDist * uFogDensity * 0.78, 2.0));
   finalColor = mix(finalColor, uHorizonColor, clamp(fogAmount, 0.0, 1.0));
 
   gl_FragColor = vec4(finalColor, 1.0);
@@ -1648,6 +1710,7 @@ export class TownSceneController {
   private skyMaterial: THREE.ShaderMaterial
   private waterMaterial: THREE.ShaderMaterial
   private waterMesh: THREE.Mesh
+  private waterDetailTexture: THREE.DataTexture
   private placeholderSdfTexture: THREE.DataTexture
   private placeholderReflectionTexture: THREE.DataTexture
   private reflectionRenderTarget: THREE.WebGLRenderTarget | null = null
@@ -1872,11 +1935,13 @@ export class TownSceneController {
     this.roofBump = createRoofTileBumpTexture()
     this.limestoneBump = createLimestoneBumpTexture()
     this.panelBump = createArchitecturalPanelBumpTexture()
+    this.waterDetailTexture = createWaterDetailTexture()
     this.textures.push(
       this.stuccoBump,
       this.roofBump,
       this.limestoneBump,
       this.panelBump,
+      this.waterDetailTexture,
     )
 
     // Shared custom depth material keeps cast shadows synchronized with pop-in spring
@@ -1956,6 +2021,7 @@ export class TownSceneController {
     const customWaterUniforms = {
       uCoastSignedDistanceField: { value: this.placeholderSdfTexture },
       uReflectionMap: { value: this.placeholderReflectionTexture },
+      uWaterDetailMap: { value: this.waterDetailTexture },
       uReflectionMatrix: { value: this.reflectionTextureMatrix.clone() },
       uWorldHalfExtent: { value: 22.0 },
       uMaxDistanceWorld: { value: 9.0 },
@@ -1964,6 +2030,7 @@ export class TownSceneController {
       uTime: { value: 0 },
       uBuildTime: { value: 0 },
       uStyleMode: { value: 0 },
+      uTwilightAmount: { value: this.currentPreset.twilightAmount },
       uIslandCenter: { value: new THREE.Vector2(0, 0) },
       uWaterShallow: { value: this.currentPreset.waterShallow.clone() },
       uWaterDeep: { value: this.currentPreset.waterDeep.clone() },
@@ -2904,6 +2971,7 @@ export class TownSceneController {
     this.waterMaterial.uniforms.uSunColor.value.copy(preset.sunColor)
     this.waterMaterial.uniforms.uSunDiscColor.value.copy(preset.sunDiscColor)
     this.waterMaterial.uniforms.uFogDensity.value = scaledFogDensity
+    this.waterMaterial.uniforms.uTwilightAmount.value = preset.twilightAmount
     if (this.rippleMaterial) {
       this.rippleMaterial.uniforms.uColor.value.copy(preset.foamColor)
     }
