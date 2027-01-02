@@ -22,6 +22,7 @@ import {
   HeroDioramaStage,
   ScrollCue,
 } from "./CinematicMotion"
+import CoastalContoursBackground from "./CoastalContoursBackground"
 import DoodleJourney, { type DoodleJourneyChapter } from "./DoodleJourney"
 
 export type ProfileSocialLink = {
@@ -267,9 +268,10 @@ const Profile: FC<ProfileProps> = ({
         <section
           id="things-ive-built"
           aria-labelledby="developer-tools-heading"
-          className="relative scroll-mt-4 border-t border-[#122033]/10 bg-linear-to-b from-[#fffaf2]/95 via-[#fffaf2]/92 to-[#fff6e8]/86 backdrop-blur-md"
+          className="relative isolate scroll-mt-4 overflow-hidden border-t border-[#122033]/10 bg-linear-to-b from-[#ebf2f7] via-[#f2ece1] to-[#f5efe4]"
         >
-          <div className="mx-auto w-full max-w-6xl px-5 py-16 sm:px-8 sm:py-24">
+          <CoastalContoursBackground />
+          <div className="relative z-10 mx-auto w-full max-w-6xl px-5 py-16 sm:px-8 sm:py-24">
             <CinematicBandReveal>
               <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                 <div>
@@ -305,7 +307,7 @@ const Profile: FC<ProfileProps> = ({
               >
                 <Link
                   href={spotlightWork.href}
-                  className="group block rounded-2xl border border-[#122033]/12 bg-[#fffdf8] transition-colors duration-200 hover:border-[#d94b2b]/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b] focus-visible:ring-offset-2 focus-visible:ring-offset-[#fffaf2]"
+                  className="group block rounded-2xl border border-[#122033]/12 bg-[#fffdf8] shadow-[0_1px_2px_rgba(18,32,51,0.04),0_12px_30px_-16px_rgba(18,32,51,0.11)] transition-[border-color,box-shadow] duration-200 hover:border-[#d94b2b]/35 hover:shadow-[0_2px_6px_rgba(18,32,51,0.06),0_18px_36px_-16px_rgba(18,32,51,0.15)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b] focus-visible:ring-offset-2 focus-visible:ring-offset-[#f2ece1]"
                 >
                   <div className="grid gap-8 p-6 sm:p-10 md:grid-cols-12 md:items-center">
                     <div className="min-w-0 md:col-span-6">
@@ -381,7 +383,7 @@ const Profile: FC<ProfileProps> = ({
                       href={application.href}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="group flex h-full flex-col justify-between rounded-2xl border border-[#122033]/12 bg-[#fffdf8] p-6 transition-colors duration-200 hover:border-[#d94b2b]/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b] focus-visible:ring-offset-2 focus-visible:ring-offset-[#fffaf2] sm:p-7"
+                      className="group flex h-full flex-col justify-between rounded-2xl border border-[#122033]/12 bg-[#fffdf8] p-6 shadow-[0_1px_2px_rgba(18,32,51,0.04),0_12px_30px_-16px_rgba(18,32,51,0.11)] transition-[border-color,box-shadow] duration-200 hover:border-[#d94b2b]/35 hover:shadow-[0_2px_6px_rgba(18,32,51,0.06),0_18px_36px_-16px_rgba(18,32,51,0.15)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b] focus-visible:ring-offset-2 focus-visible:ring-offset-[#f2ece1] sm:p-7"
                     >
                       <div>
                         <div className="flex items-center gap-4">
@@ -489,7 +491,7 @@ const Profile: FC<ProfileProps> = ({
             <div className="mt-8 flex justify-center sm:justify-start">
               <Link
                 href="/developer"
-                className="group inline-flex items-center rounded-full border border-[#122033]/18 bg-[#fffdf8] px-5 py-2.5 text-sm font-semibold text-[#122033] transition-colors duration-200 hover:border-[#d94b2b]/45 hover:text-[#b5381d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b] focus-visible:ring-offset-2 focus-visible:ring-offset-[#fffaf2]"
+                className="group inline-flex items-center rounded-full border border-[#122033]/18 bg-[#fffdf8] px-5 py-2.5 text-sm font-semibold text-[#122033] transition-colors duration-200 hover:border-[#d94b2b]/45 hover:text-[#b5381d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b] focus-visible:ring-offset-2 focus-visible:ring-offset-[#f2ece1]"
               >
                 View all {totalToolCount} tools
                 <ArrowUpRight
