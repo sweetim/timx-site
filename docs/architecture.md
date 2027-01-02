@@ -59,9 +59,9 @@ All developer tool routes are static (no dynamic segments). The LLM Pricing tool
 3. `Profile` stays a Server Component and wraps its 4-act open Sunlit Studio Stage in `CinematicMotionProvider` (`MotionConfig reducedMotion="user"`):
    - **Act I — Opening Sunlit Stage (`min-h-dvh`)**: a minimal top studio masthead (`/timx-logo.png`) and primary navigation (`Journey`, `Work`, `Tools`, `Connect`), a centered unboxed floating robot diorama (`HeroDioramaStage` with scroll-linked camera dolly and desktop mouse-only spring parallax tilt above a grounded elliptical shadow), a feathered bottom horizon mist veil (`.cinematic-horizon-veil`), and open cinema typography featuring a pure-CSS masked baseline title reveal (`Bricolage Grotesque` display font), bio, inline craft-area icons, primary terracotta-hover CTA to `/developer`, secondary `Follow the journey` anchor, and a fading `ScrollCue` targeting `#journey`.
    - **Act II — Starlight Blueprint & Ring-Style Inscription (`DoodleJourney`, `#journey`)**: a sticky full-viewport stage (`min-h-[540dvh]` when scroll pinning is active) that opens directly in deep architectural cobalt-navy twilight blueprint (`#0a182e`–`#193861`) zoomed onto Chapter I (`2008–2012`) with Chapters II–V dormant until scrolled, and dissolves through a brief golden dawn surge into the **original sky-blue → warm-peach palette** (`/bg.webp` on desktop, `/bg-mobile.webp` on mobile, with white chalk strokes and coral-red `UNIQLO` accent) at the Finale. `StarlightJourneyCanvas` runs an unscaled full-viewport WebGL2-native camera fragment shader (zero CSS canvas scaling) over lossless 1× RGB Signed Distance Field textures (`public/journey/doodle-sdf-desktop.webp` / `public/journey/doodle-sdf-mobile.webp`, derived from 4×-supersampled exact EDT: R = tight SDF, G = wide unsigned distance for analytical exponential bloom, B = crisp `UNIQLO` red accent mask) plus the original backdrop textures (with automatic SVG fallback on context loss, unsupported WebGL2, or `prefers-reduced-motion`) alongside a Canvas 2D ambient starlight mote layer. A shared exact projection helper (`computeStageCameraMetrics` / `computeSvgViewBox` / `projectArtworkPointToStage`) keeps the WebGL2 canvas, ref-driven SVG `viewBox`, and fixed-size interactive signpost beacons pixel-locked across desktop zoom and full-width mobile vertical panning (`zoom: 1.0`). Segmented road trails distinguish pixel-traced `"drawn"` glowing roads from delicate masked dashed whitespace `"bridge"` connectors and fade out cleanly with the compass rose on the Finale. Includes an inscribed cinema chapter plate (inline `Cinzel` Roman numeral in the period badge + left-to-right `starlight-inscribe-title` reveal), Director's Cut auto-play pacing (~15s), keyboard navigation (`←`/`→`/`Space`), `IntersectionObserver` offscreen pause, and a `Skip to work` anchor.
-   - **Act III — `Things I've Built` (`max-w-6xl`)**: continuous warm sunlit ivory band with scroll-revealed (`CinematicBandReveal` with `amount: "some"`) asymmetric header, a widescreen Gitropolis feature stage (featuring the captured live 3D Townscaper island image `/gitropolis-preview.webp` with subtle hover zoom), an editorial full-width tool ledger with tabular ordinals and category-tinted icon tiles derived from the tool registry, and a `View all <N> tools` CTA.
+   - **Act III — `Things I've Built` (`max-w-6xl`)**: continuous warm sunlit ivory band with scroll-revealed (`CinematicBandReveal` with `amount: "some"`) asymmetric header, a widescreen Gitropolis feature stage (featuring the captured live 3D Townscaper island image `/gitropolis-preview.webp` with subtle hover zoom), a responsive 2-column iOS app showcase row (`Catania Board Game` and `Vispark - Summarize Video` with self-hosted squircle icons linking directly to region-neutral App Store pages), an editorial full-width tool ledger with tabular ordinals and category-tinted icon tiles derived from the tool registry, and a `View all <N> tools` CTA.
    - **Act IV — `Connect` (`max-w-6xl`)**: translucent sunlit horizon band with an asymmetric 12-column heading and 6-link responsive social dock where outer hit targets stay stationary on hover and inner rows shift subtly.
-4. The page exports homepage-specific metadata, Open Graph metadata, Twitter metadata, Person JSON-LD, and ItemList JSON-LD covering both the spotlight project and highlighted tools.
+4. The page exports homepage-specific metadata, Open Graph metadata, Twitter metadata, Person JSON-LD (including the Apple Developer profile in `sameAs`), and ItemList JSON-LD covering the spotlight project, iOS apps, and highlighted tools.
 5. `app/layout.tsx` loads `Bricolage_Grotesque` (`--font-bricolage`) and `Cinzel` (`--font-cinzel`) alongside `Mali` (`--font-mali`) so `--font-display` powers homepage display headlines, `--font-inscription` styles inline Roman numerals on the journey timeline, and `Mali` remains the default site-wide body font.
 
 ### Developer tools (`/developer/*`)
@@ -421,6 +421,8 @@ Storybook stories are colocated with their UI components: `app/_components/Profi
 | `public/black-screen-og.jpg` | Open Graph image for Black Screen tool |
 | `public/openapi-viewer-og.jpg` | Open Graph image for OpenAPI Viewer tool |
 | `public/markdown-formatter-og.jpg` | Open Graph image for Markdown Formatter tool |
+| `public/apps/catania-icon.webp` | Self-hosted 256×256 App Store icon for Catania Board Game on the homepage |
+| `public/apps/vispark-icon.webp` | Self-hosted 256×256 App Store icon for Vispark - Summarize Video on the homepage |
 | `public/gitropolis-og.jpg` | Static 1200×630 Open Graph snapshot of the 3D Gitropolis coastal town |
 | `public/gitropolis-preview.webp` | Captured 3D Gitropolis coastal town preview image for the homepage spotlight card |
 
@@ -542,6 +544,17 @@ type ProfileFeaturedLink = {
   icon?: LucideIcon
   category: ProfileFeaturedWorkCategory
   badge?: string
+  imageUrl?: string
+  imageAlt?: string
+}
+
+type ProfileApplicationLink = {
+  title: string
+  description: string
+  href: string
+  badge: string
+  iconUrl: string
+  iconAlt: string
 }
 
 type ProfileProps = {
@@ -550,6 +563,7 @@ type ProfileProps = {
   imageUrl: string
   socialLinks: ProfileSocialLink[]
   craftAreas: ProfileCraftArea[]
+  featuredApplications?: ProfileApplicationLink[]
   featuredToolLinks: ProfileFeaturedLink[]
   journeyChapters: DoodleJourneyChapter[]
   spotlightWork?: ProfileFeaturedLink

@@ -54,6 +54,26 @@ const defaultArgs: Story["args"] = {
     imageAlt:
       "Gitropolis 3D sunlit pastel coastal town built from GitHub contributions",
   },
+  featuredApplications: [
+    {
+      title: "Catania Board Game",
+      description:
+        "Handcrafted hex-island strategy board game with solo AI, pass-and-play, shared-table QR multiplayer, and 8 scenarios.",
+      href: "https://apps.apple.com/app/catania-board-game/id6840013808",
+      badge: "iPhone & iPad · Game",
+      iconUrl: "/apps/catania-icon.webp",
+      iconAlt: "Catania Board Game app icon",
+    },
+    {
+      title: "Vispark - Summarize Video",
+      description:
+        "AI app that turns long videos into scannable visual infographics, timestamped takeaways, and full transcripts in 8 languages.",
+      href: "https://apps.apple.com/app/vispark-summarize-video/id6772711095",
+      badge: "iPhone · AI",
+      iconUrl: "/apps/vispark-icon.webp",
+      iconAlt: "Vispark app icon",
+    },
+  ],
   featuredToolLinks: [
     {
       title: "JSON Viewer",

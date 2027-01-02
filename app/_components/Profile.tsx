@@ -57,12 +57,22 @@ export type ProfileFeaturedLink = {
   imageAlt?: string
 }
 
+export type ProfileApplicationLink = {
+  title: string
+  description: string
+  href: string
+  badge: string
+  iconUrl: string
+  iconAlt: string
+}
+
 export type ProfileProps = {
   title: string
   description: string
   imageUrl: string
   socialLinks: ProfileSocialLink[]
   craftAreas: ProfileCraftArea[]
+  featuredApplications?: ProfileApplicationLink[]
   featuredToolLinks: ProfileFeaturedLink[]
   journeyChapters: DoodleJourneyChapter[]
   spotlightWork?: ProfileFeaturedLink
@@ -101,6 +111,7 @@ const Profile: FC<ProfileProps> = ({
   imageUrl,
   socialLinks,
   craftAreas,
+  featuredApplications,
   featuredToolLinks,
   journeyChapters,
   spotlightWork,
@@ -269,8 +280,8 @@ const Profile: FC<ProfileProps> = ({
                     Things I&apos;ve Built
                   </h2>
                   <p className="mt-3 max-w-xl text-pretty text-base leading-7 text-[#344a63]">
-                    Interactive side projects and free browser tools I&apos;ve
-                    built for everyday development.
+                    Interactive projects, iOS apps, and free browser tools
+                    I&apos;ve built.
                   </p>
                 </div>
 
@@ -351,6 +362,62 @@ const Profile: FC<ProfileProps> = ({
                   </div>
                 </Link>
               </CinematicBandReveal>
+            )}
+
+            {featuredApplications && featuredApplications.length > 0 && (
+              <div
+                className={clsx(
+                  "grid grid-cols-1 gap-5 md:grid-cols-2",
+                  spotlightWork ? "mt-5 sm:mt-6" : "mt-10 sm:mt-12",
+                )}
+              >
+                {featuredApplications.map((application, applicationIndex) => (
+                  <CinematicBandReveal
+                    key={application.href}
+                    delaySeconds={0.08 + applicationIndex * 0.05}
+                    className="h-full"
+                  >
+                    <a
+                      href={application.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="group flex h-full flex-col justify-between rounded-2xl border border-[#122033]/12 bg-[#fffdf8] p-6 transition-colors duration-200 hover:border-[#d94b2b]/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b] focus-visible:ring-offset-2 focus-visible:ring-offset-[#fffaf2] sm:p-7"
+                    >
+                      <div>
+                        <div className="flex items-center gap-4">
+                          <span className="relative size-14 shrink-0 overflow-hidden rounded-2xl ring-1 ring-[#122033]/12 transition-transform duration-200 ease-out group-hover:scale-105 sm:size-16">
+                            <Image
+                              src={application.iconUrl}
+                              alt={application.iconAlt}
+                              width={64}
+                              height={64}
+                              className="size-full object-cover"
+                            />
+                          </span>
+                          <div className="min-w-0">
+                            <h3 className="font-display text-xl font-bold tracking-[-0.02em] text-[#122033] sm:text-2xl">
+                              {application.title}
+                            </h3>
+                            <span className="mt-1 inline-block rounded-full border border-[#e6a234]/35 bg-[#e6a234]/12 px-2.5 py-0.5 text-xs font-semibold text-[#7d4f0a]">
+                              {application.badge}
+                            </span>
+                          </div>
+                        </div>
+                        <p className="mt-4 text-pretty text-sm leading-6 text-[#344a63] sm:text-base sm:leading-7">
+                          {application.description}
+                        </p>
+                      </div>
+                      <div className="mt-5 flex items-center justify-between border-t border-[#122033]/8 pt-4 text-sm font-semibold text-[#122033] transition-colors duration-200 group-hover:text-[#b5381d]">
+                        <span>View on App Store</span>
+                        <ArrowUpRight
+                          className="size-4 text-[#4e6580] transition duration-200 ease-out group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#d94b2b]"
+                          aria-hidden="true"
+                        />
+                      </div>
+                    </a>
+                  </CinematicBandReveal>
+                ))}
+              </div>
             )}
 
             <div className="mt-12 border-t border-[#122033]/12 sm:mt-16">

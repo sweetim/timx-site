@@ -17,6 +17,7 @@ import CinematicBackdrop from "@/app/_components/CinematicBackdrop"
 import type { DoodleJourneyChapter } from "@/app/_components/DoodleJourney"
 import { ItemListJsonLd, PersonJsonLd } from "@/app/_components/json-ld"
 import Profile, {
+  type ProfileApplicationLink,
   type ProfileFeaturedLink,
   type ProfileProps,
 } from "@/app/_components/Profile"
@@ -47,6 +48,27 @@ const spotlightWork: ProfileFeaturedLink = {
   imageAlt:
     "Gitropolis 3D sunlit pastel coastal town built from GitHub contributions",
 }
+
+const featuredApplications: ProfileApplicationLink[] = [
+  {
+    title: "Catania Board Game",
+    description:
+      "Handcrafted hex-island strategy board game with solo AI, pass-and-play, shared-table QR multiplayer, and 8 scenarios.",
+    href: "https://apps.apple.com/app/catania-board-game/id6840013808",
+    badge: "iPhone & iPad · Game",
+    iconUrl: "/apps/catania-icon.webp",
+    iconAlt: "Catania Board Game app icon",
+  },
+  {
+    title: "Vispark - Summarize Video",
+    description:
+      "AI app that turns long videos into scannable visual infographics, timestamped takeaways, and full transcripts in 8 languages.",
+    href: "https://apps.apple.com/app/vispark-summarize-video/id6772711095",
+    badge: "iPhone · AI",
+    iconUrl: "/apps/vispark-icon.webp",
+    iconAlt: "Vispark app icon",
+  },
+]
 
 const journeyChapters: DoodleJourneyChapter[] = [
   {
@@ -191,6 +213,7 @@ function getProfile(): ProfileProps {
         label: "Stack Overflow",
       },
     ],
+    featuredApplications,
     featuredToolLinks: getFeaturedToolLinks(),
     journeyChapters,
     spotlightWork,
@@ -200,7 +223,11 @@ function getProfile(): ProfileProps {
 
 export default function Home() {
   const profile = getProfile()
-  const listedWork = [spotlightWork, ...profile.featuredToolLinks]
+  const listedWork = [
+    spotlightWork,
+    ...featuredApplications,
+    ...profile.featuredToolLinks,
+  ]
 
   return (
     <>
@@ -225,14 +252,18 @@ export default function Home() {
           "https://hub.docker.com/r/timx/",
           "https://www.linkedin.com/in/swee-tim-ho-8a378048",
           "https://stackoverflow.com/users/2297825/tim",
+          "https://apps.apple.com/developer/swee-tim-ho/id6772711097",
         ]}
       />
       <ItemListJsonLd
-        name="Projects & Developer Tools by Tim"
-        description="Interactive projects and free browser-based developer tools built by Tim."
+        name="Projects, Apps & Developer Tools by Tim"
+        description="Interactive projects, iOS apps, and free browser-based developer tools built by Tim."
         items={listedWork.map(({ title, href, description }) => ({
           name: title,
-          url: `${siteUrl}${href}`,
+          url:
+            href.startsWith("https://") || href.startsWith("http://")
+              ? href
+              : `${siteUrl}${href}`,
           description,
         }))}
       />
