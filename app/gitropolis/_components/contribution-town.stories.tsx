@@ -194,3 +194,17 @@ export const NeoHarborTwilight: Story = {
     onSelectBuildingStyle: () => undefined,
   },
 }
+
+export const PopInReveal: Story = {
+  args: {
+    yearsContributions: multiYearDemo,
+    availableYears: multiYearAvailableYears,
+    selectedYear: "all",
+    combineMode: "rings",
+    staticTimeOfDay: "twilight",
+    disableInitialPopIn: false,
+    isDemoMode: true,
+    onSelectYear: () => undefined,
+    onSelectCombineMode: () => undefined,
+  },
+}
