@@ -7168,7 +7168,7 @@ export function buildPackedTownData(
     buildingStyle,
   )
   const packedMeshes = buildPackedTownMeshes(model)
-  const sdfResolution = model.boundsRadius > 22 ? 512 : 256
+  const sdfResolution = model.boundsRadius > 22 ? 512 : 384
   const coastlineSignedDistanceField = computeCoastlineSignedDistanceFieldData(
     model,
     sdfResolution,

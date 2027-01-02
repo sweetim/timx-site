@@ -205,6 +205,8 @@ export type PackedCoastlineSignedDistanceField = {
   resolution: number
   worldHalfExtent: number
   maxDistanceWorld: number
+  fineMinWorld: number
+  fineMaxWorld: number
 }
 
 export type PackedTownBuildResult = {

@@ -297,88 +297,507 @@ void main() {
 }
 `
 
+const MAX_BOAT_WAKES = 24
+const WATER_RADIUS = 480
+const WATER_INNER_RADIUS = 28
+
+function createRadialWaterGeometry(
+  maxRadius = WATER_RADIUS,
+  angularSegments = 64,
+  radialRings = 52,
+): THREE.BufferGeometry {
+  const vertexCount = 1 + radialRings * angularSegments
+  const positions = new Float32Array(vertexCount * 3)
+  const normals = new Float32Array(vertexCount * 3)
+  const uvs = new Float32Array(vertexCount * 2)
+
+  // Center vertex
+  positions[0] = 0
+  positions[1] = 0
+  positions[2] = 0
+  normals[1] = 1
+  uvs[0] = 0.5
+  uvs[1] = 0.5
+
+  let writeVertex = 1
+  for (let ring = 1; ring <= radialRings; ring++) {
+    const t = ring / radialRings
+    const radius =
+      WATER_INNER_RADIUS * t
+      + (maxRadius - WATER_INNER_RADIUS) * t ** 3.2
+    for (let segment = 0; segment < angularSegments; segment++) {
+      const angle = (segment / angularSegments) * Math.PI * 2
+      const x = Math.cos(angle) * radius
+      const z = Math.sin(angle) * radius
+      const pOffset = writeVertex * 3
+      const uvOffset = writeVertex * 2
+      positions[pOffset] = x
+      positions[pOffset + 1] = 0
+      positions[pOffset + 2] = z
+      normals[pOffset] = 0
+      normals[pOffset + 1] = 1
+      normals[pOffset + 2] = 0
+      uvs[uvOffset] = x / (maxRadius * 2) + 0.5
+      uvs[uvOffset + 1] = z / (maxRadius * 2) + 0.5
+      writeVertex += 1
+    }
+  }
+
+  const indexCount =
+    angularSegments * 3 + (radialRings - 1) * angularSegments * 6
+  const indices = new Uint32Array(indexCount)
+  let writeIndex = 0
+
+  // Inner fan wound counter-clockwise when viewed from +Y
+  for (let segment = 0; segment < angularSegments; segment++) {
+    const nextSegment = (segment + 1) % angularSegments
+    indices[writeIndex++] = 0
+    indices[writeIndex++] = 1 + nextSegment
+    indices[writeIndex++] = 1 + segment
+  }
+
+  for (let ring = 1; ring < radialRings; ring++) {
+    const innerBase = 1 + (ring - 1) * angularSegments
+    const outerBase = 1 + ring * angularSegments
+    for (let segment = 0; segment < angularSegments; segment++) {
+      const nextSegment = (segment + 1) % angularSegments
+      const i0 = innerBase + segment
+      const i1 = innerBase + nextSegment
+      const o0 = outerBase + segment
+      const o1 = outerBase + nextSegment
+      indices[writeIndex++] = i0
+      indices[writeIndex++] = i1
+      indices[writeIndex++] = o1
+      indices[writeIndex++] = i0
+      indices[writeIndex++] = o1
+      indices[writeIndex++] = o0
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3))
+  geometry.setAttribute("normal", new THREE.BufferAttribute(normals, 3))
+  geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2))
+  geometry.setIndex(new THREE.BufferAttribute(indices, 1))
+  geometry.computeBoundingSphere()
+  return geometry
+}
+
+function getStyleSwellScale(styleMode: number): number {
+  if (styleMode > 1.5) return 0.72
+  if (styleMode > 0.5) return 0.42
+  return 1.0
+}
+
+function smoothstepRange(edge0: number, edge1: number, value: number): number {
+  const t = Math.max(0, Math.min(1, (value - edge0) / (edge1 - edge0)))
+  return t * t * (3 - 2 * t)
+}
+
+function evaluateWaterSwell(
+  worldX: number,
+  worldZ: number,
+  time: number,
+  styleMode: number,
+  centerX: number,
+  centerZ: number,
+): { height: number; slopeX: number; slopeZ: number } {
+  const dx = worldX - centerX
+  const dz = worldZ - centerZ
+  const distance = Math.hypot(dx, dz)
+  const fade = 1 - smoothstepRange(100, 220, distance)
+  const amplitudeScale = getStyleSwellScale(styleMode) * fade
+  if (amplitudeScale <= 0.0001) {
+    return { height: 0, slopeX: 0, slopeZ: 0 }
+  }
+
+  const phase1 = worldX * 0.24 * 0.84 + worldZ * 0.24 * 0.54 + time * 0.92
+  const phase2 = worldX * 0.36 * -0.48 + worldZ * 0.36 * 0.88 + time * 1.18
+  const phase3 = worldX * 0.51 * 0.62 + worldZ * 0.51 * -0.78 + time * 1.42
+
+  const height =
+    (Math.sin(phase1) * 0.022
+      + Math.sin(phase2) * 0.013
+      + Math.sin(phase3) * 0.008)
+    * amplitudeScale
+  const slopeX =
+    (Math.cos(phase1) * 0.022 * 0.24 * 0.84
+      + Math.cos(phase2) * 0.013 * 0.36 * -0.48
+      + Math.cos(phase3) * 0.008 * 0.51 * 0.62)
+    * amplitudeScale
+  const slopeZ =
+    (Math.cos(phase1) * 0.022 * 0.24 * 0.54
+      + Math.cos(phase2) * 0.013 * 0.36 * 0.88
+      + Math.cos(phase3) * 0.008 * 0.51 * -0.78)
+    * amplitudeScale
+
+  return { height, slopeX, slopeZ }
+}
+
 const WATER_VERTEX_SHADER = /* glsl */ `
+#include <common>
+#include <shadowmap_pars_vertex>
+
+uniform float uTime;
+uniform float uStyleMode;
+uniform vec2 uIslandCenter;
+uniform mat4 uReflectionMatrix;
+
 varying vec3 vWorldPosition;
+varying vec4 vReflectionCoord;
+
+vec3 evaluateMacroSwell(vec2 worldXZ, float time, float styleMode, vec2 center) {
+  float distanceFromCenter = length(worldXZ - center);
+  float fade = 1.0 - smoothstep(100.0, 220.0, distanceFromCenter);
+  float styleScale = styleMode > 1.5 ? 0.72 : (styleMode > 0.5 ? 0.42 : 1.0);
+  float amplitudeScale = styleScale * fade;
+
+  float phase1 = dot(worldXZ, vec2(0.84, 0.54)) * 0.24 + time * 0.92;
+  float phase2 = dot(worldXZ, vec2(-0.48, 0.88)) * 0.36 + time * 1.18;
+  float phase3 = dot(worldXZ, vec2(0.62, -0.78)) * 0.51 + time * 1.42;
+
+  float height = (sin(phase1) * 0.022 + sin(phase2) * 0.013 + sin(phase3) * 0.008) * amplitudeScale;
+  float slopeX = (cos(phase1) * 0.022 * 0.24 * 0.84 + cos(phase2) * 0.013 * 0.36 * -0.48 + cos(phase3) * 0.008 * 0.51 * 0.62) * amplitudeScale;
+  float slopeZ = (cos(phase1) * 0.022 * 0.24 * 0.54 + cos(phase2) * 0.013 * 0.36 * 0.88 + cos(phase3) * 0.008 * 0.51 * -0.78) * amplitudeScale;
+  return vec3(height, slopeX, slopeZ);
+}
+
 void main() {
-  vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+  vec3 baseWorld = (modelMatrix * vec4(position, 1.0)).xyz;
+  vec3 swell = evaluateMacroSwell(baseWorld.xz, uTime, uStyleMode, uIslandCenter);
+
+  vec3 transformed = position;
+  transformed.y += swell.x;
+  vec3 transformedNormal = normalMatrix * normalize(vec3(-swell.y, 1.0, -swell.z));
+
+  vec4 worldPosition = modelMatrix * vec4(transformed, 1.0);
+  vec4 mvPosition = viewMatrix * worldPosition;
+
+  #include <shadowmap_vertex>
+
   vWorldPosition = worldPosition.xyz;
-  gl_Position = projectionMatrix * viewMatrix * worldPosition;
+  vReflectionCoord = uReflectionMatrix * vec4(worldPosition.x, 0.0, worldPosition.z, 1.0);
+  gl_Position = projectionMatrix * mvPosition;
 }
 `
 
 const WATER_FRAGMENT_SHADER = /* glsl */ `
+#include <common>
+#include <packing>
+#include <bsdfs>
+#include <lights_pars_begin>
+#include <shadowmap_pars_fragment>
+#include <shadowmask_pars_fragment>
+
 uniform sampler2D uCoastSignedDistanceField;
+uniform sampler2D uReflectionMap;
 uniform float uWorldHalfExtent;
 uniform float uMaxDistanceWorld;
+uniform float uFineMinWorld;
+uniform float uFineMaxWorld;
 uniform float uTime;
+uniform float uBuildTime;
+uniform float uStyleMode;
 uniform vec3 uWaterShallow;
 uniform vec3 uWaterDeep;
 uniform vec3 uFoamColor;
+uniform vec3 uSkyZenith;
+uniform vec3 uSkyMid;
+uniform vec3 uSkyHorizon;
 uniform vec3 uHorizonColor;
 uniform vec3 uSunDirection;
 uniform vec3 uSunColor;
+uniform vec3 uSunDiscColor;
 uniform float uFogDensity;
+uniform int uBoatWakeCount;
+uniform vec4 uBoatWakes[${MAX_BOAT_WAKES}];
+uniform float uBoatWakeRevealDelays[${MAX_BOAT_WAKES}];
 
 varying vec3 vWorldPosition;
+varying vec4 vReflectionCoord;
 
-float ripplePattern(vec2 point, float time) {
-  float waveOne = sin(point.x * 1.45 + point.y * 0.95 + time * 1.1);
-  float waveTwo = sin(point.x * -0.85 + point.y * 1.65 - time * 0.92);
-  float waveThree = sin(point.x * 2.3 - point.y * 1.9 + time * 1.35);
-  return (waveOne + waveTwo * 0.8 + waveThree * 0.5) / 2.3;
+float waterHash(vec2 point) {
+  return fract(sin(dot(point, vec2(127.1, 311.7))) * 43758.5453123);
+}
+
+float waterValueNoise(vec2 point) {
+  vec2 cell = floor(point);
+  vec2 local = fract(point);
+  vec2 smoothLocal = local * local * (3.0 - 2.0 * local);
+  float a = waterHash(cell);
+  float b = waterHash(cell + vec2(1.0, 0.0));
+  float c = waterHash(cell + vec2(0.0, 1.0));
+  float d = waterHash(cell + vec2(1.0, 1.0));
+  return mix(mix(a, b, smoothLocal.x), mix(c, d, smoothLocal.x), smoothLocal.y);
+}
+
+float waterFbm(vec2 point) {
+  float value = waterValueNoise(point) * 0.56;
+  value += waterValueNoise(point * 2.13 + vec2(5.2, 1.3)) * 0.29;
+  value += waterValueNoise(point * 4.27 + vec2(1.7, 9.2)) * 0.15;
+  return value;
+}
+
+float sinuousCaustic(vec2 point, float time) {
+  vec2 warp = vec2(
+    waterValueNoise(point * 0.9 + vec2(time * 0.14, -time * 0.11)) - 0.5,
+    waterValueNoise(point * 0.9 + vec2(5.2 - time * 0.12, time * 0.15)) - 0.5
+  ) * 1.45;
+  vec2 p = point * 1.65 + warp;
+  float field = 0.5 + 0.5 * sin(p.x + sin(p.y * 1.1 + time * 0.8))
+    * sin(p.y + cos(p.x * 0.9 - time * 0.7));
+  return pow(smoothstep(0.45, 0.98, field), 2.4);
+}
+
+vec2 evaluateWaveGradient(vec2 worldXZ, float time, float speedScale) {
+  vec2 gradient = vec2(0.0);
+  float scaledTime = time * speedScale;
+
+  // Domain-warp slightly so long wave crests stay organic across open ocean
+  vec2 warp = vec2(
+    waterValueNoise(worldXZ * 0.16 + vec2(scaledTime * 0.05, 0.0)) - 0.5,
+    waterValueNoise(worldXZ * 0.16 + vec2(7.4, -scaledTime * 0.04)) - 0.5
+  ) * 0.85;
+  vec2 p = worldXZ + warp;
+
+  // 5 coherent directional wave octaves (exact analytical partial derivatives)
+  vec2 d1 = normalize(vec2(0.84, 0.54));
+  gradient += d1 * (cos(dot(p, d1) * 0.72 + scaledTime * 1.15) * 0.022);
+
+  vec2 d2 = normalize(vec2(-0.52, 0.85));
+  gradient += d2 * (cos(dot(p, d2) * 1.18 - scaledTime * 1.38) * 0.018);
+
+  vec2 d3 = normalize(vec2(0.64, -0.77));
+  gradient += d3 * (cos(dot(p, d3) * 1.86 + scaledTime * 1.72) * 0.014);
+
+  vec2 d4 = normalize(vec2(0.95, -0.31));
+  gradient += d4 * (cos(dot(p, d4) * 3.15 - scaledTime * 2.15) * 0.009);
+
+  vec2 d5 = normalize(vec2(-0.34, -0.94));
+  gradient += d5 * (cos(dot(p, d5) * 4.75 + scaledTime * 2.65) * 0.006);
+
+  return gradient;
+}
+
+vec2 evaluateMicroGradient(vec2 worldXZ, float time, float speedScale) {
+  float scaledTime = time * speedScale;
+  vec2 gradient = vec2(0.0);
+  vec2 m1 = normalize(vec2(0.76, 0.65));
+  gradient += m1 * (cos(dot(worldXZ, m1) * 6.8 + scaledTime * 2.95) * 0.014);
+  vec2 m2 = normalize(vec2(-0.68, 0.73));
+  gradient += m2 * (cos(dot(worldXZ, m2) * 8.4 - scaledTime * 3.4) * 0.011);
+  vec2 m3 = normalize(vec2(0.28, -0.96));
+  gradient += m3 * (cos(dot(worldXZ, m3) * 11.2 + scaledTime * 3.95) * 0.007);
+  return gradient;
+}
+
+vec3 sampleAnalyticalSky(vec3 direction, float time) {
+  vec3 dir = normalize(direction);
+  float elevation = clamp(dir.y, 0.0, 1.0);
+  vec3 gradient = mix(uSkyHorizon, uSkyMid, smoothstep(0.0, 0.34, elevation));
+  gradient = mix(gradient, uSkyZenith, smoothstep(0.28, 0.88, elevation));
+
+  float sunDot = max(dot(dir, normalize(uSunDirection)), 0.0);
+  gradient += uSunDiscColor * pow(sunDot, 22.0) * 0.24;
+  gradient += uSunDiscColor * smoothstep(0.9965, 0.999, sunDot) * 0.72;
+
+  if (dir.y > 0.04) {
+    vec2 cloudUv = dir.xz / (dir.y + 0.22) * 1.6;
+    cloudUv.x += time * 0.014;
+    float cloudNoise = waterValueNoise(cloudUv) * 0.65 + waterValueNoise(cloudUv * 2.1 + 4.3) * 0.35;
+    float cloudMask = smoothstep(0.57, 0.78, cloudNoise) * smoothstep(0.04, 0.26, dir.y) * smoothstep(0.92, 0.45, dir.y);
+    vec3 cloudColor = mix(uSkyHorizon, vec3(1.0, 0.98, 0.95), 0.55);
+    gradient = mix(gradient, cloudColor, cloudMask * 0.16);
+  }
+  return gradient;
 }
 
 void main() {
+  bool isNeoHarbor = uStyleMode > 1.5;
+  bool isKyoto = uStyleMode > 0.5 && uStyleMode <= 1.5;
+  bool isCoastal = uStyleMode <= 0.5;
+
+  // Dual-range SDF decode: high-precision R near shore blended into wide G offshore
   vec2 sdfUv = vWorldPosition.xz / (2.0 * uWorldHalfExtent) + 0.5;
-  float encoded = texture2D(uCoastSignedDistanceField, clamp(sdfUv, 0.0, 1.0)).r;
-  float signedDistance = (encoded - 0.5) * (2.0 * uMaxDistanceWorld);
+  vec2 sdfEdgeDist = min(sdfUv, 1.0 - sdfUv);
+  float sdfValid = smoothstep(0.0, 0.08, min(sdfEdgeDist.x, sdfEdgeDist.y));
+  vec2 sdfSample = texture2D(uCoastSignedDistanceField, clamp(sdfUv, 0.0, 1.0)).rg;
+  float fineDist = mix(uFineMinWorld, uFineMaxWorld, sdfSample.r);
+  float wideDist = (sdfSample.g - 0.5) * (2.0 * uMaxDistanceWorld);
+  float blendedDist = mix(fineDist, wideDist, smoothstep(2.0, 2.75, wideDist));
+  float rawSignedDistance = mix(uMaxDistanceWorld, blendedDist, sdfValid);
+  float seawallOffset = isNeoHarbor ? 0.02 : 0.04;
+  float shoreDist = rawSignedDistance - seawallOffset;
+  float openDist = max(shoreDist, 0.0);
 
-  // Smooth depth gradient: vibrant shallow coastal turquoise -> calm cerulean offshore
-  float shallowFactor = 1.0 - smoothstep(0.0, 4.4, max(signedDistance, 0.0));
-  vec3 waterColor = mix(uWaterDeep, uWaterShallow, shallowFactor);
-
-  // Soft animated coastal ripple shading
-  float ripple = ripplePattern(vWorldPosition.xz * 0.62, uTime);
-  waterColor += vec3(0.025, 0.04, 0.045) * ripple;
-
-  // Under-seawall ambient darkening for grounded contact
-  float wallShadow = smoothstep(0.0, 0.68, max(signedDistance, 0.0));
-  waterColor *= mix(0.68, 1.0, wallShadow);
-
-  // Townscaper signature: crisp shoreline hug + refined pulsing concentric foam rings
-  float shoreBand = 1.0 - smoothstep(0.02, 0.24, max(signedDistance, 0.0));
-  float ringWave = sin(signedDistance * 4.2 - uTime * 1.45 + ripple * 0.65);
-  float rings = smoothstep(0.68, 0.90, ringWave) * exp(-max(signedDistance, 0.0) * 0.72);
-  rings *= smoothstep(-0.06, 0.12, signedDistance);
-
-  // Subtle serene horizontal shimmer streaks (replaces periodic offshore polka dots)
-  float shimmer = smoothstep(
-    0.86,
-    0.98,
-    sin(vWorldPosition.z * 0.9 + sin(vWorldPosition.x * 0.42 + uTime * 0.25) * 1.8 - uTime * 0.65)
-      * cos(vWorldPosition.x * 0.28 + vWorldPosition.z * 0.17 + uTime * 0.2)
-  );
-  float foamMask = clamp(shoreBand * 0.9 + rings * 0.58 + shimmer * 0.08, 0.0, 1.0);
-
-  // Fresnel sky reflection & warm sun sparkle
-  vec3 viewDir = normalize(cameraPosition - vWorldPosition);
-  float fresnel = pow(1.0 - clamp(viewDir.y, 0.0, 1.0), 3.4);
-  waterColor = mix(waterColor, uHorizonColor, fresnel * 0.48);
-
-  vec3 waterNormal = normalize(vec3(
-    ripplePattern(vWorldPosition.xz * 0.8 + vec2(0.4, 0.0), uTime) * 0.075,
-    1.0,
-    ripplePattern(vWorldPosition.xz * 0.8 + vec2(0.0, 0.4), uTime) * 0.075
-  ));
-  vec3 halfVector = normalize(normalize(uSunDirection) + viewDir);
-  float specular = pow(max(dot(waterNormal, halfVector), 0.0), 96.0);
-  waterColor += uSunColor * specular * 0.42;
-
-  vec3 finalColor = mix(waterColor, uFoamColor, foamMask);
-
-  // Merge seamlessly into the horizon sky fog
+  // Per-style wave personality
+  float speedScale = isNeoHarbor ? 1.18 : (isKyoto ? 0.58 : 1.0);
+  float normalScale = isNeoHarbor ? 1.15 : (isKyoto ? 0.44 : 0.98);
+  float coveCalm = mix(0.58, 1.0, smoothstep(0.0, 1.6, openDist));
   float distanceToCamera = length(cameraPosition - vWorldPosition);
-  float fogAmount = 1.0 - exp(-pow(distanceToCamera * uFogDensity * 1.18, 2.0));
+  float farNormalFade = 1.0 - smoothstep(22.0, 92.0, distanceToCamera) * 0.74;
+
+  vec2 waveGrad = evaluateWaveGradient(vWorldPosition.xz, uTime, speedScale) * normalScale * coveCalm * farNormalFade;
+  vec3 waterNormal = normalize(vec3(-waveGrad.x * 2.2, 1.0, -waveGrad.y * 2.2));
+  vec3 skyReflNormal = normalize(vec3(-waveGrad.x * 0.85, 1.0, -waveGrad.y * 0.85));
+
+  vec2 microGrad = evaluateMicroGradient(vWorldPosition.xz, uTime, speedScale) * normalScale * farNormalFade;
+  vec3 microNormal = normalize(vec3(-(waveGrad.x * 2.2 + microGrad.x * 2.5), 1.0, -(waveGrad.y * 2.2 + microGrad.y * 2.5)));
+
+  // Real directional shadows cast by towers, spires, bridges, and boats
+  float sunShadow = getShadowMask();
+  vec3 shadowTint = mix(vec3(0.66, 0.75, 0.90), vec3(1.0), sunShadow);
+
+  // Beer-Lambert shallow-to-deep watercolor absorption
+  float depthOptical = 1.0 - exp(-openDist * 0.44);
+  vec3 midWater = mix(uWaterShallow, uWaterDeep, 0.46);
+  vec3 waterColor = mix(uWaterShallow, midWater, smoothstep(0.0, 0.44, depthOptical));
+  waterColor = mix(waterColor, uWaterDeep, smoothstep(0.32, 0.96, depthOptical));
+  waterColor *= mix(1.0, 0.92, smoothstep(6.0, 42.0, openDist));
+
+  // Subtle tonal shading from broad wave tilt
+  float waveLight = dot(waterNormal, normalize(uSunDirection));
+  waterColor *= mix(0.96, 1.04, clamp(waveLight * 0.5 + 0.5, 0.0, 1.0));
+  waterColor *= shadowTint;
+
+  // Grounded contact darkening right under battered seawalls
+  float wallShadow = smoothstep(0.0, 0.52, openDist);
+  waterColor *= mix(0.74, 1.0, wallShadow);
+
+  // Animated loop-free shallow-shelf interference caustics
+  float causticFadeDist = 1.0 - smoothstep(26.0, 62.0, distanceToCamera);
+  float shallowShelf = (1.0 - smoothstep(0.25, 4.8, openDist)) * smoothstep(-0.08, 0.14, shoreDist);
+  float sunElevation = smoothstep(0.06, 0.45, uSunDirection.y);
+  float causticStyle = isCoastal ? 1.0 : (isKyoto ? 0.45 : 0.14);
+  float causticWeight = shallowShelf * sunElevation * causticStyle * sunShadow * causticFadeDist;
+  if (causticWeight > 0.004) {
+    vec2 causticUv = vWorldPosition.xz * 0.92 + waveGrad * 1.4;
+    float c1 = sinuousCaustic(causticUv + vec2(uTime * 0.08, -uTime * 0.05), uTime);
+    float c2 = sinuousCaustic(causticUv * 1.32 + vec2(-uTime * 0.06, uTime * 0.07) + vec2(3.7, 1.9), uTime * 0.85 + 2.1);
+    float caustics = clamp((c1 + c2) * 0.62, 0.0, 1.0);
+    waterColor += mix(uWaterShallow, uSunColor, 0.55) * caustics * causticWeight * 0.22;
+  }
+
+  // Analytical 3-stop sky dome reflection using calmer normal to prevent horizon striping
+  vec3 viewDir = normalize(cameraPosition - vWorldPosition);
+  vec3 reflectDir = reflect(-viewDir, skyReflNormal);
+  reflectDir.y = abs(reflectDir.y);
+  vec3 skyReflect = sampleAnalyticalSky(reflectDir, uTime);
+
+  // Rippled 5-tap alpha-weighted planar town/lantern/neon reflection
+  vec3 reflectionColor = skyReflect;
+  float refAlpha = 0.0;
+  vec3 planarColor = skyReflect;
+  if (vReflectionCoord.w > 0.001) {
+    vec2 baseUv = vReflectionCoord.xy / vReflectionCoord.w;
+    float edgeFade = smoothstep(0.0, 0.04, baseUv.x)
+      * smoothstep(1.0, 0.96, baseUv.x)
+      * smoothstep(0.0, 0.04, baseUv.y)
+      * smoothstep(1.0, 0.96, baseUv.y);
+    float distortStrength = isKyoto ? 0.008 : (isNeoHarbor ? 0.018 : 0.012);
+    vec2 distort = waterNormal.xz * distortStrength * (1.0 + smoothstep(0.0, 12.0, openDist) * 0.3);
+    vec2 uvCenter = clamp(baseUv + distort, 0.001, 0.999);
+    vec2 blurOffset = isNeoHarbor ? vec2(0.003, 0.012) : vec2(0.0024, 0.0032);
+
+    vec4 tap0 = texture2D(uReflectionMap, uvCenter);
+    vec4 tap1 = texture2D(uReflectionMap, clamp(uvCenter + vec2(blurOffset.x, 0.0), 0.001, 0.999));
+    vec4 tap2 = texture2D(uReflectionMap, clamp(uvCenter - vec2(blurOffset.x, 0.0), 0.001, 0.999));
+    vec4 tap3 = texture2D(uReflectionMap, clamp(uvCenter + vec2(0.0, blurOffset.y), 0.001, 0.999));
+    vec4 tap4 = texture2D(uReflectionMap, clamp(uvCenter - vec2(0.0, blurOffset.y), 0.001, 0.999));
+
+    vec3 colorSum = tap0.rgb * tap0.a * 0.40
+      + tap1.rgb * tap1.a * 0.15
+      + tap2.rgb * tap2.a * 0.15
+      + tap3.rgb * tap3.a * 0.15
+      + tap4.rgb * tap4.a * 0.15;
+    float alphaSum = tap0.a * 0.40
+      + tap1.a * 0.15
+      + tap2.a * 0.15
+      + tap3.a * 0.15
+      + tap4.a * 0.15;
+
+    if (alphaSum > 0.001) {
+      planarColor = colorSum / alphaSum;
+      // Gently boost bright reflected neon/lanterns in Neo-Harbor & Kyoto
+      float refLuma = dot(planarColor, vec3(0.2126, 0.7152, 0.0722));
+      float glowBoost = isNeoHarbor
+        ? (1.0 + smoothstep(0.6, 1.8, refLuma) * 0.55)
+        : (isKyoto ? (1.0 + smoothstep(0.55, 1.6, refLuma) * 0.30) : 1.0);
+      planarColor *= glowBoost;
+    }
+    refAlpha = clamp(alphaSum, 0.0, 1.0) * edgeFade;
+    reflectionColor = mix(skyReflect, planarColor, refAlpha);
+  }
+
+  // Style-tuned Schlick Fresnel blend
+  float cosTheta = clamp(dot(waterNormal, viewDir), 0.0, 1.0);
+  float fresnelCurve = pow(1.0 - cosTheta, 4.0);
+  float fresnel = isNeoHarbor
+    ? max(mix(0.24, 0.88, fresnelCurve), refAlpha * 0.56)
+    : (isKyoto
+      ? max(mix(0.16, 0.80, fresnelCurve), refAlpha * 0.44)
+      : max(mix(0.06, 0.56, fresnelCurve), refAlpha * 0.36));
+  waterColor = mix(waterColor, reflectionColor, clamp(fresnel, 0.0, 0.92));
+
+  // Dual-lobe specular: broad sheen + crisp dancing sun glitter path
+  vec3 sunDir = normalize(uSunDirection);
+  vec3 halfVector = normalize(sunDir + viewDir);
+  float sunVis = sunShadow * smoothstep(0.03, 0.22, sunDir.y);
+  float specBroad = pow(max(dot(waterNormal, halfVector), 0.0), 56.0);
+  float specGlitter = pow(max(dot(microNormal, halfVector), 0.0), 340.0);
+  float broadStrength = isNeoHarbor ? 0.24 : (isKyoto ? 0.16 : 0.18);
+  float glitterStrength = isNeoHarbor ? 0.62 : (isKyoto ? 0.55 : 0.78);
+  waterColor += uSunColor * (specBroad * broadStrength + specGlitter * glitterStrength) * sunVis;
+
+  // Lacy noise-broken shoreline waves & crisp seawall meniscus with fwidth AA
+  float aa = max(fwidth(shoreDist), 0.008);
+  float breakup = waterFbm(vWorldPosition.xz * 1.25 + vec2(uTime * 0.06 * speedScale, -uTime * 0.04 * speedScale));
+  float laciness = waterValueNoise(vWorldPosition.xz * 3.4 - vec2(uTime * 0.11 * speedScale, uTime * 0.08 * speedScale));
+
+  float lapWidth = 0.055 + 0.035 * sin(uTime * 1.65 * speedScale + vWorldPosition.x * 0.7 + vWorldPosition.z * 0.55) + breakup * 0.03;
+  float shoreHug = (1.0 - smoothstep(lapWidth - aa * 1.5, lapWidth + 0.025 + aa * 1.5, openDist))
+    * smoothstep(-0.08, 0.02, shoreDist);
+
+  float warpDist = shoreDist + (breakup - 0.5) * 0.36;
+  float waveCycle = fract(warpDist * 0.62 - uTime * 0.24 * speedScale);
+  float rawCrests = smoothstep(0.04, 0.10, waveCycle) * (1.0 - smoothstep(0.10, 0.21, waveCycle));
+
+  float laceThreshold = mix(0.28, 0.74, clamp(openDist / 3.0, 0.0, 1.0));
+  float laceMask = smoothstep(laceThreshold, laceThreshold + 0.20, breakup * 0.58 + laciness * 0.42);
+  float crestFade = exp(-openDist * 0.72) * smoothstep(0.10, 0.26, openDist) * (1.0 - smoothstep(3.4, 4.6, openDist));
+  float lacyWaves = rawCrests * laceMask * crestFade;
+
+  // Delicate concentric wakes around active moored boats
+  float boatWake = 0.0;
+  for (int i = 0; i < ${MAX_BOAT_WAKES}; i++) {
+    if (i >= uBoatWakeCount) break;
+    if (uBuildTime < uBoatWakeRevealDelays[i]) continue;
+    vec4 boat = uBoatWakes[i];
+    float boatScale = max(boat.z, 0.5);
+    float boatDist = length(vWorldPosition.xz - boat.xy) / boatScale;
+    if (boatDist < 1.95) {
+      float wakeCycle = fract(boatDist * 1.45 - uTime * 0.48 * speedScale + boat.w);
+      float wakeRing = smoothstep(0.05, 0.18, wakeCycle) * (1.0 - smoothstep(0.18, 0.42, wakeCycle));
+      float wakeFade = exp(-max(0.0, boatDist - 0.26) * 1.75) * smoothstep(0.18, 0.34, boatDist);
+      boatWake = max(boatWake, wakeRing * wakeFade);
+    }
+  }
+
+  float farFoamSparkle = smoothstep(0.76, 0.96, breakup * 0.6 + laciness * 0.4) * 0.024 * (isCoastal ? 1.0 : 0.35);
+  float foamMask = isNeoHarbor
+    ? (shoreHug * 0.34 + lacyWaves * 0.14 + boatWake * 0.24 + farFoamSparkle)
+    : (isKyoto
+      ? (shoreHug * 0.44 + lacyWaves * 0.24 + boatWake * 0.28 + farFoamSparkle)
+      : (shoreHug * 0.78 + lacyWaves * 0.56 + boatWake * 0.34 + farFoamSparkle));
+  foamMask = clamp(foamMask, 0.0, 1.0);
+
+  // Subtle ambient shadow modulation on foam so cast tower shadows look continuous
+  vec3 shadedFoam = uFoamColor * mix(0.76, 1.0, sunShadow);
+  vec3 finalColor = mix(waterColor, shadedFoam, foamMask);
+
+  // Balanced horizon fog (no foreground washout)
+  float fogDist = max(0.0, distanceToCamera - 18.0);
+  float fogAmount = 1.0 - exp(-pow(fogDist * uFogDensity * 0.92, 2.0));
   finalColor = mix(finalColor, uHorizonColor, clamp(fogAmount, 0.0, 1.0));
 
   gl_FragColor = vec4(finalColor, 1.0);
@@ -446,6 +865,8 @@ void main() {
   }
 
   float occlusion = clamp(occlusionSum / 8.0, 0.0, 1.0) * uStrength;
+  float luma = dot(baseSample.rgb, vec3(0.2126, 0.7152, 0.0722));
+  occlusion *= 1.0 - smoothstep(0.62, 1.35, luma) * 0.6;
   // Soft cool-periwinkle occlusion tint matching painted clay diorama lighting
   vec3 tint = mix(vec3(1.0), vec3(0.46, 0.54, 0.72), occlusion);
   gl_FragColor = vec4(baseSample.rgb * tint, baseSample.a);
@@ -1110,9 +1531,32 @@ export class TownSceneController {
   private pickingGrid: SpatialPickingGrid | null = null
   private sdfData: CoastlineSignedDistanceField | null = null
 
+  private skyDome: THREE.Mesh
   private skyMaterial: THREE.ShaderMaterial
   private waterMaterial: THREE.ShaderMaterial
   private waterMesh: THREE.Mesh
+  private placeholderSdfTexture: THREE.DataTexture
+  private placeholderReflectionTexture: THREE.DataTexture
+  private reflectionRenderTarget: THREE.WebGLRenderTarget | null = null
+  private reflectionCamera = new THREE.PerspectiveCamera()
+  private reflectionTextureMatrix = new THREE.Matrix4()
+  private reflectionBiasMatrix = new THREE.Matrix4().set(
+    0.5, 0.0, 0.0, 0.5,
+    0.0, 0.5, 0.0, 0.5,
+    0.0, 0.0, 0.5, 0.5,
+    0.0, 0.0, 0.0, 1.0,
+  )
+  private reflectionPlane = new THREE.Plane()
+  private reflectionNormal = new THREE.Vector3(0, 1, 0)
+  private reflectionOrigin = new THREE.Vector3(0, 0, 0)
+  private reflectionCameraPosition = new THREE.Vector3()
+  private reflectionLookAt = new THREE.Vector3()
+  private reflectionView = new THREE.Vector3()
+  private reflectionTarget = new THREE.Vector3()
+  private reflectionRotationMatrix = new THREE.Matrix4()
+  private reflectionClipPlane = new THREE.Vector4()
+  private reflectionClipQ = new THREE.Vector4()
+  private reflectionClearColor = new THREE.Color()
   private fog: THREE.FogExp2
   private sunLight: THREE.DirectionalLight
   private fillLight: THREE.DirectionalLight
@@ -1129,10 +1573,18 @@ export class TownSceneController {
   private seagulls: SeagullEntry[] = []
   private boatGroups: {
     group: THREE.Group
+    x: number
+    z: number
+    rotationY: number
     baseY: number
     phase: number
     revealDelay: number
   }[] = []
+  private boatWakeUniforms: THREE.Vector4[] = Array.from(
+    { length: MAX_BOAT_WAKES },
+    () => new THREE.Vector4(0, 0, 1, 0),
+  )
+  private boatWakeRevealDelays = new Float32Array(MAX_BOAT_WAKES)
   private weathervaneAnchors: {
     x: number
     y: number
@@ -1261,11 +1713,11 @@ export class TownSceneController {
         uTime: { value: 0 },
       },
     })
-    const skyDome = new THREE.Mesh(
+    this.skyDome = new THREE.Mesh(
       new THREE.SphereGeometry(480, 32, 20),
       this.skyMaterial,
     )
-    this.scene.add(skyDome)
+    this.scene.add(this.skyDome)
 
     // Lighting rig: warm directional key + cool sky bounce + gentle rim fill
     this.hemiLight = new THREE.HemisphereLight(
@@ -1370,39 +1822,67 @@ export class TownSceneController {
       })
     }
 
-    // Coastline-SDF calm water shader plane
+    // Dual-range coastline SDF + planar reflection + shadow-receiving radial water
     const placeholderData = new Uint8Array([255, 255, 255, 255])
-    const placeholderTexture = new THREE.DataTexture(
+    this.placeholderSdfTexture = new THREE.DataTexture(
       placeholderData,
       1,
       1,
       THREE.RGBAFormat,
     )
-    placeholderTexture.needsUpdate = true
+    this.placeholderSdfTexture.needsUpdate = true
+    const placeholderRefData = new Uint8Array([0, 0, 0, 0])
+    this.placeholderReflectionTexture = new THREE.DataTexture(
+      placeholderRefData,
+      1,
+      1,
+      THREE.RGBAFormat,
+    )
+    this.placeholderReflectionTexture.needsUpdate = true
+
+    const customWaterUniforms = {
+      uCoastSignedDistanceField: { value: this.placeholderSdfTexture },
+      uReflectionMap: { value: this.placeholderReflectionTexture },
+      uReflectionMatrix: { value: this.reflectionTextureMatrix.clone() },
+      uWorldHalfExtent: { value: 22.0 },
+      uMaxDistanceWorld: { value: 9.0 },
+      uFineMinWorld: { value: -1.5 },
+      uFineMaxWorld: { value: 3.0 },
+      uTime: { value: 0 },
+      uBuildTime: { value: 0 },
+      uStyleMode: { value: 0 },
+      uIslandCenter: { value: new THREE.Vector2(0, 0) },
+      uWaterShallow: { value: this.currentPreset.waterShallow.clone() },
+      uWaterDeep: { value: this.currentPreset.waterDeep.clone() },
+      uFoamColor: { value: this.currentPreset.foamColor.clone() },
+      uSkyZenith: { value: this.currentPreset.skyZenith.clone() },
+      uSkyMid: { value: this.currentPreset.skyMid.clone() },
+      uSkyHorizon: { value: this.currentPreset.skyHorizon.clone() },
+      uHorizonColor: { value: this.currentPreset.skyHorizon.clone() },
+      uSunDirection: { value: this.currentPreset.sunDirection.clone() },
+      uSunColor: { value: this.currentPreset.sunColor.clone() },
+      uSunDiscColor: { value: this.currentPreset.sunDiscColor.clone() },
+      uFogDensity: { value: this.currentPreset.fogDensity },
+      uBoatWakeCount: { value: 0 },
+      uBoatWakes: { value: this.boatWakeUniforms },
+      uBoatWakeRevealDelays: { value: this.boatWakeRevealDelays },
+    }
     this.waterMaterial = new THREE.ShaderMaterial({
       vertexShader: WATER_VERTEX_SHADER,
       fragmentShader: WATER_FRAGMENT_SHADER,
+      lights: true,
       toneMapped: true,
-      uniforms: {
-        uCoastSignedDistanceField: { value: placeholderTexture },
-        uWorldHalfExtent: { value: 22.0 },
-        uMaxDistanceWorld: { value: 9.0 },
-        uTime: { value: 0 },
-        uWaterShallow: { value: this.currentPreset.waterShallow.clone() },
-        uWaterDeep: { value: this.currentPreset.waterDeep.clone() },
-        uFoamColor: { value: this.currentPreset.foamColor.clone() },
-        uHorizonColor: { value: this.currentPreset.skyHorizon.clone() },
-        uSunDirection: { value: this.currentPreset.sunDirection.clone() },
-        uSunColor: { value: this.currentPreset.sunColor.clone() },
-        uFogDensity: { value: this.currentPreset.fogDensity },
-      },
+      uniforms: THREE.UniformsUtils.merge([
+        THREE.UniformsLib.lights,
+        customWaterUniforms,
+      ]),
     })
     this.waterMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(960, 960, 1, 1),
+      createRadialWaterGeometry(),
       this.waterMaterial,
     )
-    this.waterMesh.rotation.x = -Math.PI * 0.5
-    this.waterMesh.position.y = 0
+    this.waterMesh.receiveShadow = true
+    this.waterMesh.position.set(0, 0, 0)
     this.scene.add(this.waterMesh)
 
     this.instancePrototypes = createInstancePrototypeRegistry()
@@ -1410,6 +1890,7 @@ export class TownSceneController {
     this.scene.add(this.townGroup)
     this.scene.add(this.ambientGroup)
 
+    this.initPlanarReflection(width, height)
     this.initContactAo(width, height)
     this.initPopInEffectPools()
     this.initSeagulls()
@@ -1464,6 +1945,33 @@ export class TownSceneController {
       fogDensity: preset.fogDensity,
       twilightAmount: preset.twilightAmount,
       exposure: preset.exposure,
+    }
+  }
+
+  private initPlanarReflection(width: number, height: number) {
+    try {
+      const pixelRatio = this.renderer.getPixelRatio()
+      const targetWidth = Math.max(1, Math.floor(width * pixelRatio * 0.5))
+      const targetHeight = Math.max(1, Math.floor(height * pixelRatio * 0.5))
+      this.reflectionRenderTarget = new THREE.WebGLRenderTarget(
+        targetWidth,
+        targetHeight,
+        {
+          type: THREE.HalfFloatType,
+          format: THREE.RGBAFormat,
+          minFilter: THREE.LinearFilter,
+          magFilter: THREE.LinearFilter,
+          depthBuffer: true,
+          stencilBuffer: false,
+          samples: 0,
+        },
+      )
+      this.waterMaterial.uniforms.uReflectionMap.value =
+        this.reflectionRenderTarget.texture
+    } catch {
+      this.reflectionRenderTarget = null
+      this.waterMaterial.uniforms.uReflectionMap.value =
+        this.placeholderReflectionTexture
     }
   }
 
@@ -1888,7 +2396,7 @@ export class TownSceneController {
 
   setTownModel(model: TownModel, options?: { preserveCamera?: boolean }) {
     const packedMeshes = buildPackedTownMeshes(model)
-    const sdfResolution = model.boundsRadius > 22 ? 512 : 256
+    const sdfResolution = model.boundsRadius > 22 ? 512 : 384
     const coastlineSignedDistanceField =
       computeCoastlineSignedDistanceFieldData(model, sdfResolution)
     this.setPackedTownData(
@@ -1978,7 +2486,7 @@ export class TownSceneController {
       this.townGroup.add(mesh)
     }
 
-    // Coastline SDF texture for pulsing shoreline foam shader
+    // Coastline SDF texture for lacy shoreline foam shader
     this.sdfData = createCoastlineSignedDistanceFieldTexture(
       packed.coastlineSignedDistanceField,
     )
@@ -1988,8 +2496,39 @@ export class TownSceneController {
       this.sdfData.worldHalfExtent
     this.waterMaterial.uniforms.uMaxDistanceWorld.value =
       this.sdfData.maxDistanceWorld
+    this.waterMaterial.uniforms.uFineMinWorld.value = this.sdfData.fineMinWorld
+    this.waterMaterial.uniforms.uFineMaxWorld.value = this.sdfData.fineMaxWorld
+    this.waterMaterial.uniforms.uStyleMode.value =
+      STYLE_MODE_VALUES[model.buildingStyle]
+    this.waterMaterial.uniforms.uIslandCenter.value.set(
+      model.islandCenter.x,
+      model.islandCenter.z,
+    )
+    this.waterMesh.position.set(model.islandCenter.x, 0, model.islandCenter.z)
 
-    // Bobbing moored boats / punts / harbor skiffs
+    // Bobbing moored boats / punts / harbor skiffs + wake uniforms
+    const wakeVectors = this.waterMaterial.uniforms.uBoatWakes
+      .value as THREE.Vector4[]
+    const wakeDelays = this.waterMaterial.uniforms.uBoatWakeRevealDelays
+      .value as Float32Array
+    const wakeCount = Math.min(MAX_BOAT_WAKES, model.boats.length)
+    this.waterMaterial.uniforms.uBoatWakeCount.value = wakeCount
+    for (let index = 0; index < MAX_BOAT_WAKES; index++) {
+      if (index < wakeCount) {
+        const boat = model.boats[index]
+        wakeVectors[index].set(
+          boat.position.x,
+          boat.position.z,
+          boat.scale,
+          boat.phase,
+        )
+        wakeDelays[index] = boat.revealOrder * 2.6
+      } else {
+        wakeVectors[index].set(0, 0, 1, 0)
+        wakeDelays[index] = 9999
+      }
+    }
+
     for (const boat of model.boats) {
       const boatGroup = new THREE.Group()
       const geometry = buildRowboatGeometry(
@@ -2007,6 +2546,9 @@ export class TownSceneController {
       this.ambientGroup.add(boatGroup)
       this.boatGroups.push({
         group: boatGroup,
+        x: boat.position.x,
+        z: boat.position.z,
+        rotationY: boat.rotationY,
         baseY: 0.015,
         phase: boat.phase,
         revealDelay: boat.revealOrder * 2.6,
@@ -2235,9 +2777,13 @@ export class TownSceneController {
     this.waterMaterial.uniforms.uWaterShallow.value.copy(this.tempWaterShallow)
     this.waterMaterial.uniforms.uWaterDeep.value.copy(this.tempWaterDeep)
     this.waterMaterial.uniforms.uFoamColor.value.copy(preset.foamColor)
+    this.waterMaterial.uniforms.uSkyZenith.value.copy(this.tempSkyZenith)
+    this.waterMaterial.uniforms.uSkyMid.value.copy(preset.skyMid)
+    this.waterMaterial.uniforms.uSkyHorizon.value.copy(this.tempSkyHorizon)
     this.waterMaterial.uniforms.uHorizonColor.value.copy(this.tempSkyHorizon)
     this.waterMaterial.uniforms.uSunDirection.value.copy(preset.sunDirection)
     this.waterMaterial.uniforms.uSunColor.value.copy(preset.sunColor)
+    this.waterMaterial.uniforms.uSunDiscColor.value.copy(preset.sunDiscColor)
     this.waterMaterial.uniforms.uFogDensity.value = scaledFogDensity
     if (this.rippleMaterial) {
       this.rippleMaterial.uniforms.uColor.value.copy(preset.foamColor)
@@ -2357,15 +2903,30 @@ export class TownSceneController {
       gull.leftWing.rotation.z = -flap
     }
 
-    // Bobbing moored wooden rowboats
+    // Bobbing moored wooden rowboats synchronized with ocean macro swell
+    const activeStyleMode = STYLE_MODE_VALUES[this.activeBuildingStyle]
     for (const boat of this.boatGroups) {
       const visible = buildTime >= boat.revealDelay
       boat.group.visible = visible
       if (!visible) continue
+      const swell = evaluateWaterSwell(
+        boat.x,
+        boat.z,
+        time,
+        activeStyleMode,
+        orbitCenterX,
+        orbitCenterZ,
+      )
+      const cosYaw = Math.cos(boat.rotationY)
+      const sinYaw = Math.sin(boat.rotationY)
+      const slopeLocalX = swell.slopeX * cosYaw - swell.slopeZ * sinYaw
+      const slopeLocalZ = swell.slopeX * sinYaw + swell.slopeZ * cosYaw
       boat.group.position.y =
-        boat.baseY + Math.sin(time * 1.65 + boat.phase) * 0.04
-      boat.group.rotation.z = Math.sin(time * 1.3 + boat.phase) * 0.055
-      boat.group.rotation.x = Math.cos(time * 1.1 + boat.phase) * 0.035
+        boat.baseY + swell.height + Math.sin(time * 1.65 + boat.phase) * 0.015
+      boat.group.rotation.z =
+        Math.atan(slopeLocalX) * 1.45 + Math.sin(time * 1.3 + boat.phase) * 0.025
+      boat.group.rotation.x =
+        -Math.atan(slopeLocalZ) * 1.45 + Math.cos(time * 1.1 + boat.phase) * 0.018
     }
 
     // Instanced turning spire weathervanes / spinning radar scanners
@@ -2445,7 +3006,135 @@ export class TownSceneController {
     }
   }
 
+  private updatePlanarReflection(): boolean {
+    if (!this.reflectionRenderTarget) return false
+
+    this.camera.updateMatrixWorld()
+    this.reflectionCameraPosition.setFromMatrixPosition(this.camera.matrixWorld)
+    this.reflectionView.subVectors(
+      this.reflectionOrigin,
+      this.reflectionCameraPosition,
+    )
+    if (this.reflectionView.dot(this.reflectionNormal) > 0) {
+      return false
+    }
+
+    this.reflectionView.reflect(this.reflectionNormal).negate()
+    this.reflectionView.add(this.reflectionOrigin)
+
+    this.reflectionRotationMatrix.extractRotation(this.camera.matrixWorld)
+    this.reflectionLookAt.set(0, 0, -1)
+    this.reflectionLookAt.applyMatrix4(this.reflectionRotationMatrix)
+    this.reflectionLookAt.add(this.reflectionCameraPosition)
+
+    this.reflectionTarget.subVectors(
+      this.reflectionOrigin,
+      this.reflectionLookAt,
+    )
+    this.reflectionTarget.reflect(this.reflectionNormal).negate()
+    this.reflectionTarget.add(this.reflectionOrigin)
+
+    this.reflectionCamera.position.copy(this.reflectionView)
+    this.reflectionCamera.up.set(0, 1, 0)
+    this.reflectionCamera.up.applyMatrix4(this.reflectionRotationMatrix)
+    this.reflectionCamera.up.reflect(this.reflectionNormal)
+    this.reflectionCamera.lookAt(this.reflectionTarget)
+
+    this.reflectionCamera.fov = this.camera.fov
+    this.reflectionCamera.aspect = this.camera.aspect
+    this.reflectionCamera.near = this.camera.near
+    this.reflectionCamera.far = this.camera.far
+    this.reflectionCamera.updateMatrixWorld()
+    this.reflectionCamera.projectionMatrix.copy(this.camera.projectionMatrix)
+
+    // Store texture projection matrix before oblique near-plane clipping
+    this.reflectionTextureMatrix.copy(this.reflectionBiasMatrix)
+    this.reflectionTextureMatrix.multiply(
+      this.reflectionCamera.projectionMatrix,
+    )
+    this.reflectionTextureMatrix.multiply(
+      this.reflectionCamera.matrixWorldInverse,
+    )
+    this.waterMaterial.uniforms.uReflectionMatrix.value.copy(
+      this.reflectionTextureMatrix,
+    )
+
+    // Lengyel oblique near-plane clipping to discard submerged seawalls below y = 0
+    this.reflectionPlane.setFromNormalAndCoplanarPoint(
+      this.reflectionNormal,
+      this.reflectionOrigin,
+    )
+    this.reflectionPlane.applyMatrix4(this.reflectionCamera.matrixWorldInverse)
+    this.reflectionClipPlane.set(
+      this.reflectionPlane.normal.x,
+      this.reflectionPlane.normal.y,
+      this.reflectionPlane.normal.z,
+      this.reflectionPlane.constant,
+    )
+    const projection = this.reflectionCamera.projectionMatrix
+    const q = this.reflectionClipQ
+    q.x =
+      (Math.sign(this.reflectionClipPlane.x) + projection.elements[8])
+      / projection.elements[0]
+    q.y =
+      (Math.sign(this.reflectionClipPlane.y) + projection.elements[9])
+      / projection.elements[5]
+    q.z = -1.0
+    q.w = (1.0 + projection.elements[10]) / projection.elements[14]
+    this.reflectionClipPlane.multiplyScalar(
+      2.0 / this.reflectionClipPlane.dot(q),
+    )
+    const clipBias = 0.008
+    projection.elements[2] = this.reflectionClipPlane.x
+    projection.elements[6] = this.reflectionClipPlane.y
+    projection.elements[10] = this.reflectionClipPlane.z + 1.0 - clipBias
+    projection.elements[14] = this.reflectionClipPlane.w
+
+    const previousWaterVisible = this.waterMesh.visible
+    const previousSkyVisible = this.skyDome.visible
+    const previousRippleVisible = this.rippleMesh?.visible ?? false
+    const previousPoofVisible = this.poofMesh?.visible ?? false
+    const previousBackground = this.scene.background
+    const previousFogDensity = this.fog.density
+    const previousTarget = this.renderer.getRenderTarget()
+    const previousClearAlpha = this.renderer.getClearAlpha()
+    this.renderer.getClearColor(this.reflectionClearColor)
+    const previousShadowAutoUpdate = this.renderer.shadowMap.autoUpdate
+
+    this.waterMesh.visible = false
+    this.skyDome.visible = false
+    if (this.rippleMesh) this.rippleMesh.visible = false
+    if (this.poofMesh) this.poofMesh.visible = false
+    this.scene.background = null
+    this.fog.density = 0
+
+    // Compute shadow map once on the reflection pass and reuse it for the main pass
+    this.renderer.shadowMap.autoUpdate = true
+    this.renderer.setRenderTarget(this.reflectionRenderTarget)
+    this.renderer.setClearColor(0x000000, 0)
+    this.renderer.state.buffers.depth.setMask(true)
+    this.renderer.clear()
+    this.renderer.render(this.scene, this.reflectionCamera)
+
+    this.waterMesh.visible = previousWaterVisible
+    this.skyDome.visible = previousSkyVisible
+    if (this.rippleMesh) this.rippleMesh.visible = previousRippleVisible
+    if (this.poofMesh) this.poofMesh.visible = previousPoofVisible
+    this.scene.background = previousBackground
+    this.fog.density = previousFogDensity
+    this.renderer.setClearColor(this.reflectionClearColor, previousClearAlpha)
+    this.renderer.setRenderTarget(previousTarget)
+    this.renderer.shadowMap.autoUpdate = previousShadowAutoUpdate
+    return true
+  }
+
   private renderFrame() {
+    const updatedReflection = this.updatePlanarReflection()
+    const previousShadowAutoUpdate = this.renderer.shadowMap.autoUpdate
+    if (updatedReflection) {
+      this.renderer.shadowMap.autoUpdate = false
+    }
+
     if (
       this.useContactAo
       && this.sceneRenderTarget
@@ -2461,9 +3150,11 @@ export class TownSceneController {
 
       this.renderer.setRenderTarget(null)
       this.renderer.render(this.aoScene, this.aoCamera)
+      this.renderer.shadowMap.autoUpdate = previousShadowAutoUpdate
       return
     }
     this.renderer.render(this.scene, this.camera)
+    this.renderer.shadowMap.autoUpdate = previousShadowAutoUpdate
   }
 
   private tick = (timestamp: number) => {
@@ -2482,6 +3173,8 @@ export class TownSceneController {
     this.sharedUniforms.uBounceTime.value += deltaSeconds
     this.skyMaterial.uniforms.uTime.value = this.sharedUniforms.uTime.value
     this.waterMaterial.uniforms.uTime.value = this.sharedUniforms.uTime.value
+    this.waterMaterial.uniforms.uBuildTime.value =
+      this.sharedUniforms.uBuildTime.value
 
     // Continuous automatic day-night cycle (or smooth blend when static/reduced motion)
     if (!this.staticTimeOfDay && !this.reducedMotion) {
@@ -2653,8 +3346,14 @@ export class TownSceneController {
     this.camera.updateProjectionMatrix()
     this.renderer.setSize(width, height)
 
+    const pixelRatio = this.renderer.getPixelRatio()
+    if (this.reflectionRenderTarget) {
+      const refWidth = Math.max(1, Math.floor(width * pixelRatio * 0.5))
+      const refHeight = Math.max(1, Math.floor(height * pixelRatio * 0.5))
+      this.reflectionRenderTarget.setSize(refWidth, refHeight)
+    }
+
     if (this.sceneRenderTarget && this.aoMaterial) {
-      const pixelRatio = this.renderer.getPixelRatio()
       const targetWidth = Math.max(1, Math.floor(width * pixelRatio))
       const targetHeight = Math.max(1, Math.floor(height * pixelRatio))
       this.sceneRenderTarget.setSize(targetWidth, targetHeight)
@@ -2719,6 +3418,9 @@ export class TownSceneController {
     this.waterMaterial.dispose()
     this.rippleMaterial?.dispose()
     this.waterMesh.geometry.dispose()
+    this.placeholderSdfTexture.dispose()
+    this.placeholderReflectionTexture.dispose()
+    this.reflectionRenderTarget?.dispose()
     this.sceneRenderTarget?.dispose()
     this.aoMaterial?.dispose()
     this.renderer.dispose()
