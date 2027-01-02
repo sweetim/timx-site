@@ -2659,25 +2659,29 @@ export class TownSceneController {
 
     // Fit camera comfortably so sky dome, clouds, and horizon frame the spires
     const radius = Math.max(8, model.boundsRadius)
+    const peakHeight = Math.max(6, model.maxHeight)
+    const targetY = Math.min(3.6, Math.max(2.0, peakHeight * 0.28))
+    const heightDrivenDistance = (peakHeight - targetY) / 0.24
+    const distance = Math.max(radius * 1.92, heightDrivenDistance)
     if (!options?.preserveCamera) {
-      const distance = radius * 1.92
       this.camera.position.set(
         model.islandCenter.x + distance * 0.72,
         distance * 0.44,
         model.islandCenter.z + distance * 0.76,
       )
-      this.controls.target.set(model.islandCenter.x, 2.0, model.islandCenter.z)
-      this.controls.maxDistance = radius * 3.8
+      this.controls.target.set(model.islandCenter.x, targetY, model.islandCenter.z)
+      this.controls.maxDistance = Math.max(radius * 3.8, distance * 2.1)
       this.controls.update()
     } else {
       this.controls.maxDistance = Math.max(
         this.controls.maxDistance,
         radius * 3.8,
+        distance * 2.1,
       )
     }
 
     // Fit directional shadow frustum & fog distance tightly around the town or archipelago
-    const shadowHalf = radius + 2.5
+    const shadowHalf = radius + Math.max(2.5, model.maxHeight * 0.45)
     this.sunDistance = Math.max(34, radius * 1.65)
     this.fogDistanceScale = Math.min(1, 20 / Math.max(20, radius))
     this.sunLight.shadow.camera.near = Math.max(
@@ -2904,6 +2908,7 @@ export class TownSceneController {
 
     // Gliding flapping seagulls orbiting around the town or archipelago center
     const orbitScale = Math.max(1, (this.currentModel?.boundsRadius ?? 16) / 16)
+    const heightBoost = Math.max(0, (this.currentModel?.maxHeight ?? 0) + 1.4 - 6.4)
     const orbitCenterX = this.currentModel?.islandCenter.x ?? 0
     const orbitCenterZ = this.currentModel?.islandCenter.z ?? 0
     for (const gull of this.seagulls) {
@@ -2911,7 +2916,8 @@ export class TownSceneController {
       const angle = time * gull.speed * gull.direction + gull.angleOffset
       const x = orbitCenterX + Math.cos(angle) * orbitRadius
       const z = orbitCenterZ + Math.sin(angle) * orbitRadius
-      const y = gull.height + Math.sin(time * 1.1 + gull.angleOffset) * 0.35
+      const y =
+        gull.height + heightBoost + Math.sin(time * 1.1 + gull.angleOffset) * 0.35
       gull.group.position.set(x, y, z)
       gull.group.rotation.y = -angle + (gull.direction === 1 ? Math.PI : 0)
       const flap = Math.sin(time * gull.flapSpeed + gull.angleOffset) * 0.55
