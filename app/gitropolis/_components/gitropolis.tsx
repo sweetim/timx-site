@@ -280,7 +280,7 @@ export default function Gitropolis({
             ))
             .with("heatmap", () => (
               <div className="flex h-full flex-col overflow-auto bg-dev-canvas text-dev-text">
-                <div className="mx-auto w-full max-w-4xl px-6 py-8">
+                <div className="mx-auto w-full max-w-4xl px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-8">
                   <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
                       <Image
@@ -310,7 +310,7 @@ export default function Gitropolis({
                             resolvedSelection,
                           )
                         }
-                        className="flex cursor-pointer items-center gap-2 rounded-md bg-dev-button px-3 py-2 text-sm font-medium text-dev-text transition-colors hover:bg-dev-button-hover"
+                        className="flex min-h-10 cursor-pointer items-center gap-2 rounded-md bg-dev-button px-3 py-2 text-sm font-medium text-dev-text transition-colors hover:bg-dev-button-hover"
                       >
                         {heatmapShareCopied ? (
                           <>
@@ -327,7 +327,7 @@ export default function Gitropolis({
                       <button
                         type="button"
                         onClick={() => setViewMode("town")}
-                        className="flex cursor-pointer items-center gap-2 rounded-md bg-[#d94b2b] px-3 py-2 text-sm font-medium text-[#fffaf2] transition-colors hover:bg-[#b83b20]"
+                        className="flex min-h-10 cursor-pointer items-center gap-2 rounded-md bg-[#d94b2b] px-3 py-2 text-sm font-medium text-[#fffaf2] transition-colors hover:bg-[#b83b20]"
                       >
                         <Building2 className="size-4" />
                         Back to Town
@@ -335,7 +335,7 @@ export default function Gitropolis({
                       <button
                         type="button"
                         onClick={handleLogout}
-                        className="flex cursor-pointer items-center gap-2 rounded-md bg-dev-button px-3 py-2 text-sm font-medium text-dev-text transition-colors hover:bg-dev-button-hover"
+                        className="flex min-h-10 cursor-pointer items-center gap-2 rounded-md bg-dev-button px-3 py-2 text-sm font-medium text-dev-text transition-colors hover:bg-dev-button-hover"
                       >
                         <LogOut className="size-4" />
                         Sign out
