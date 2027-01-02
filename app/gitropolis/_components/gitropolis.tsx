@@ -19,6 +19,7 @@ import type { TownBuildingStyle } from "../_lib/town-types"
 import { ContributionHeatmap } from "./contribution-heatmap"
 import { ContributionTown } from "./contribution-town"
 import type { AllYearsCombineMode, GithubData, YearSelection } from "./types"
+import { UsernameLookupForm } from "./username-lookup-form"
 
 type Phase =
   | { phase: "loading" }
@@ -215,12 +216,19 @@ export default function Gitropolis({
                     </p>
                   </div>
                 ) : null}
+                <UsernameLookupForm />
+                <div className="mx-auto my-4 flex max-w-md items-center gap-3">
+                  <div className="h-px flex-1 bg-[#122033]/12" />
+                  <span className="text-xs font-medium text-[#5d738c]">or</span>
+                  <div className="h-px flex-1 bg-[#122033]/12" />
+                </div>
                 <div className="flex justify-center">
                   <LoginButton label="Sign in with GitHub" />
                 </div>
                 <p className="mt-3 text-center text-xs text-[#4b637e] sm:mt-4">
-                  Read-only access to your profile and contribution history. You
-                  can revoke access anytime from GitHub settings.
+                  Enter any public GitHub username with no sign-in needed.
+                  GitHub sign-in uses read-only access and can be revoked
+                  anytime.
                 </p>
               </div>
             </div>
@@ -280,7 +288,7 @@ export default function Gitropolis({
             ))
             .with("heatmap", () => (
               <div className="flex h-full flex-col overflow-auto bg-dev-canvas text-dev-text">
-                <div className="mx-auto w-full max-w-4xl px-6 py-8">
+                <div className="mx-auto w-full max-w-4xl px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-8">
                   <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
                       <Image
@@ -310,7 +318,7 @@ export default function Gitropolis({
                             resolvedSelection,
                           )
                         }
-                        className="flex cursor-pointer items-center gap-2 rounded-md bg-dev-button px-3 py-2 text-sm font-medium text-dev-text transition-colors hover:bg-dev-button-hover"
+                        className="flex min-h-10 cursor-pointer items-center gap-2 rounded-md bg-dev-button px-3 py-2 text-sm font-medium text-dev-text transition-colors hover:bg-dev-button-hover"
                       >
                         {heatmapShareCopied ? (
                           <>
@@ -327,7 +335,7 @@ export default function Gitropolis({
                       <button
                         type="button"
                         onClick={() => setViewMode("town")}
-                        className="flex cursor-pointer items-center gap-2 rounded-md bg-[#d94b2b] px-3 py-2 text-sm font-medium text-[#fffaf2] transition-colors hover:bg-[#b83b20]"
+                        className="flex min-h-10 cursor-pointer items-center gap-2 rounded-md bg-[#d94b2b] px-3 py-2 text-sm font-medium text-[#fffaf2] transition-colors hover:bg-[#b83b20]"
                       >
                         <Building2 className="size-4" />
                         Back to Town
@@ -335,7 +343,7 @@ export default function Gitropolis({
                       <button
                         type="button"
                         onClick={handleLogout}
-                        className="flex cursor-pointer items-center gap-2 rounded-md bg-dev-button px-3 py-2 text-sm font-medium text-dev-text transition-colors hover:bg-dev-button-hover"
+                        className="flex min-h-10 cursor-pointer items-center gap-2 rounded-md bg-dev-button px-3 py-2 text-sm font-medium text-dev-text transition-colors hover:bg-dev-button-hover"
                       >
                         <LogOut className="size-4" />
                         Sign out
