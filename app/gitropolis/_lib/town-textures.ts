@@ -265,6 +265,7 @@ function transformDistance1D(
   output: Float32Array,
   parabolaIndices: Int32Array,
   boundaries: Float32Array,
+  nearestIndices: Int32Array | null = null,
 ) {
   let parabolaCount = 0
   parabolaIndices[0] = 0
@@ -294,9 +295,134 @@ function transformDistance1D(
     while (boundaries[cursor + 1] < index) {
       cursor += 1
     }
-    const delta = index - parabolaIndices[cursor]
-    output[index] = delta * delta + input[parabolaIndices[cursor]]
+    const nearestParabolaIndex = parabolaIndices[cursor]
+    const delta = index - nearestParabolaIndex
+    output[index] = delta * delta + input[nearestParabolaIndex]
+    if (nearestIndices) {
+      nearestIndices[index] = nearestParabolaIndex
+    }
   }
+}
+
+function computeOutsideDistanceAndRevealField2D(
+  landMask: Uint8Array,
+  landRevealOrder: Float32Array,
+  resolution: number,
+): { distances: Float32Array; nearestRevealOrder: Float32Array } {
+  const infinite = 1e12
+  const total = resolution * resolution
+  const field = new Float32Array(total)
+  const columnRevealOrder = new Float32Array(total)
+  const nearestRevealOrder = new Float32Array(total)
+
+  for (let index = 0; index < total; index++) {
+    field[index] = landMask[index] === 1 ? 0 : infinite
+  }
+
+  const lineInput = new Float32Array(resolution)
+  const lineOutput = new Float32Array(resolution)
+  const parabolaIndices = new Int32Array(resolution)
+  const boundaries = new Float32Array(resolution + 1)
+  const nearestIndices = new Int32Array(resolution)
+
+  for (let columnIndex = 0; columnIndex < resolution; columnIndex++) {
+    for (let rowIndex = 0; rowIndex < resolution; rowIndex++) {
+      lineInput[rowIndex] = field[rowIndex * resolution + columnIndex]
+    }
+    transformDistance1D(
+      lineInput,
+      resolution,
+      lineOutput,
+      parabolaIndices,
+      boundaries,
+      nearestIndices,
+    )
+    for (let rowIndex = 0; rowIndex < resolution; rowIndex++) {
+      const pixelIndex = rowIndex * resolution + columnIndex
+      field[pixelIndex] = lineOutput[rowIndex]
+      columnRevealOrder[pixelIndex] =
+        landRevealOrder[nearestIndices[rowIndex] * resolution + columnIndex]
+    }
+  }
+
+  for (let rowIndex = 0; rowIndex < resolution; rowIndex++) {
+    const rowOffset = rowIndex * resolution
+    for (let columnIndex = 0; columnIndex < resolution; columnIndex++) {
+      lineInput[columnIndex] = field[rowOffset + columnIndex]
+    }
+    transformDistance1D(
+      lineInput,
+      resolution,
+      lineOutput,
+      parabolaIndices,
+      boundaries,
+      nearestIndices,
+    )
+    for (let columnIndex = 0; columnIndex < resolution; columnIndex++) {
+      const pixelIndex = rowOffset + columnIndex
+      field[pixelIndex] = Math.sqrt(lineOutput[columnIndex])
+      nearestRevealOrder[pixelIndex] =
+        columnRevealOrder[rowOffset + nearestIndices[columnIndex]]
+    }
+  }
+
+  return { distances: field, nearestRevealOrder }
+}
+
+function blurScalarField2D(
+  source: Float32Array,
+  resolution: number,
+  radiusPixels: number,
+  passes: number,
+): Float32Array {
+  if (radiusPixels <= 0 || passes <= 0) {
+    return source.slice()
+  }
+
+  const current = source.slice()
+  const scratch = new Float32Array(source.length)
+  const windowSize = radiusPixels * 2 + 1
+  const lastIndex = resolution - 1
+
+  for (let passIndex = 0; passIndex < passes; passIndex++) {
+    for (let rowIndex = 0; rowIndex < resolution; rowIndex++) {
+      const rowOffset = rowIndex * resolution
+      let windowSum = 0
+      for (let offset = -radiusPixels; offset <= radiusPixels; offset++) {
+        const clampedColumn = Math.max(0, Math.min(lastIndex, offset))
+        windowSum += current[rowOffset + clampedColumn]
+      }
+      for (let columnIndex = 0; columnIndex < resolution; columnIndex++) {
+        scratch[rowOffset + columnIndex] = windowSum / windowSize
+        const outgoingColumn = Math.max(0, columnIndex - radiusPixels)
+        const incomingColumn = Math.min(
+          lastIndex,
+          columnIndex + radiusPixels + 1,
+        )
+        windowSum +=
+          current[rowOffset + incomingColumn]
+          - current[rowOffset + outgoingColumn]
+      }
+    }
+
+    for (let columnIndex = 0; columnIndex < resolution; columnIndex++) {
+      let windowSum = 0
+      for (let offset = -radiusPixels; offset <= radiusPixels; offset++) {
+        const clampedRow = Math.max(0, Math.min(lastIndex, offset))
+        windowSum += scratch[clampedRow * resolution + columnIndex]
+      }
+      for (let rowIndex = 0; rowIndex < resolution; rowIndex++) {
+        current[rowIndex * resolution + columnIndex] = windowSum / windowSize
+        const outgoingRow = Math.max(0, rowIndex - radiusPixels)
+        const incomingRow = Math.min(lastIndex, rowIndex + radiusPixels + 1)
+        windowSum +=
+          scratch[incomingRow * resolution + columnIndex]
+          - scratch[outgoingRow * resolution + columnIndex]
+      }
+    }
+  }
+
+  return current
 }
 
 function computeDistanceField2D(
@@ -360,6 +486,8 @@ export function computeCoastlineSignedDistanceFieldData(
   const worldSpan = worldHalfExtent * 2
   const cellWorldSize = worldSpan / resolution
   const landMask = new Uint8Array(resolution * resolution)
+  const landRevealOrder = new Float32Array(resolution * resolution)
+  landRevealOrder.fill(1)
 
   for (const cell of model.cells) {
     if (cell.kind === "water") continue
@@ -395,18 +523,42 @@ export function computeCoastlineSignedDistanceFieldData(
       const worldZ = ((pixelZ + 0.5) / resolution) * worldSpan - worldHalfExtent
       const rowOffset = pixelZ * resolution
       for (let pixelX = startPixelX; pixelX <= endPixelX; pixelX++) {
-        if (landMask[rowOffset + pixelX] === 1) continue
+        const pixelIndex = rowOffset + pixelX
+        if (
+          landMask[pixelIndex] === 1
+          && landRevealOrder[pixelIndex] <= cell.revealOrder
+        ) {
+          continue
+        }
         const worldX =
           ((pixelX + 0.5) / resolution) * worldSpan - worldHalfExtent
         if (isPointInsideQuad(worldX, worldZ, cell.quad.corners)) {
-          landMask[rowOffset + pixelX] = 1
+          landMask[pixelIndex] = 1
+          if (cell.revealOrder < landRevealOrder[pixelIndex]) {
+            landRevealOrder[pixelIndex] = cell.revealOrder
+          }
         }
       }
     }
   }
 
-  const outsideDistancePixels = computeDistanceField2D(landMask, 1, resolution)
+  const { distances: outsideDistancePixels, nearestRevealOrder } =
+    computeOutsideDistanceAndRevealField2D(
+      landMask,
+      landRevealOrder,
+      resolution,
+    )
   const insideDistancePixels = computeDistanceField2D(landMask, 0, resolution)
+  const blurRadiusPixels = Math.max(
+    2,
+    Math.min(8, Math.round(0.45 / cellWorldSize)),
+  )
+  const softRevealOrder = blurScalarField2D(
+    nearestRevealOrder,
+    resolution,
+    blurRadiusPixels,
+    2,
+  )
 
   const rgba = new Uint8Array(resolution * resolution * 4)
   const fineSpan =
@@ -424,13 +576,28 @@ export function computeCoastlineSignedDistanceFieldData(
       0,
       Math.min(1, 0.5 + signedWorld / (2 * SIGNED_DISTANCE_MAX_WORLD)),
     )
+    const exactRevealOrder = Math.max(0, Math.min(1, nearestRevealOrder[index]))
+    const offshoreBlend = Math.max(0, Math.min(1, (signedWorld - 0.2) / 0.55))
+    const offshoreRevealOrder = Math.max(
+      0,
+      Math.min(
+        1,
+        exactRevealOrder
+          + (softRevealOrder[index] - exactRevealOrder) * offshoreBlend,
+      ),
+    )
     const fineByte = Math.round(normalizedFine * 255)
     const wideByte = Math.round(normalizedWide * 255)
+    const exactRevealByte = Math.min(255, Math.ceil(exactRevealOrder * 255))
+    const offshoreRevealByte = Math.min(
+      255,
+      Math.ceil(offshoreRevealOrder * 255),
+    )
     const pixelOffset = index * 4
     rgba[pixelOffset] = fineByte
     rgba[pixelOffset + 1] = wideByte
-    rgba[pixelOffset + 2] = wideByte
-    rgba[pixelOffset + 3] = 255
+    rgba[pixelOffset + 2] = exactRevealByte
+    rgba[pixelOffset + 3] = offshoreRevealByte
   }
 
   return {
@@ -457,6 +624,7 @@ export function createCoastlineSignedDistanceFieldTexture(
   texture.wrapS = THREE.ClampToEdgeWrapping
   texture.wrapT = THREE.ClampToEdgeWrapping
   texture.flipY = false
+  texture.premultiplyAlpha = false
   texture.needsUpdate = true
 
   return {

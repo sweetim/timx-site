@@ -74,6 +74,7 @@ type LightingPreset = {
 type CyclePresetName = TimeOfDayPreset | "dawn"
 
 const TIME_CYCLE_DURATION_SECONDS = 60
+const REVEAL_WAVE_SECONDS = 2.6
 
 const DAWN_PRESET: LightingPreset = {
   sunDirection: new THREE.Vector3(0.76, 0.28, -0.44).normalize(),
@@ -621,7 +622,7 @@ void main() {
   vec2 sdfUv = vWorldPosition.xz / (2.0 * uWorldHalfExtent) + 0.5;
   vec2 sdfEdgeDist = min(sdfUv, 1.0 - sdfUv);
   float sdfValid = smoothstep(0.0, 0.08, min(sdfEdgeDist.x, sdfEdgeDist.y));
-  vec2 sdfSample = texture2D(uCoastSignedDistanceField, clamp(sdfUv, 0.0, 1.0)).rg;
+  vec4 sdfSample = texture2D(uCoastSignedDistanceField, clamp(sdfUv, 0.0, 1.0));
   float fineDist = mix(uFineMinWorld, uFineMaxWorld, sdfSample.r);
   float wideDist = (sdfSample.g - 0.5) * (2.0 * uMaxDistanceWorld);
   float blendedDist = mix(fineDist, wideDist, smoothstep(2.0, 2.75, wideDist));
@@ -630,10 +631,20 @@ void main() {
   float shoreDist = rawSignedDistance - seawallOffset;
   float openDist = max(shoreDist, 0.0);
 
+  // Synchronize coastline water cues with the building pop-in wave
+  float shoreRevealDelay = sdfSample.b * ${REVEAL_WAVE_SECONDS.toFixed(1)};
+  float offshoreRevealDelay = sdfSample.a * ${REVEAL_WAVE_SECONDS.toFixed(1)};
+  float shoreLocalTime = uBuildTime - shoreRevealDelay;
+  float offshoreLocalTime = uBuildTime - offshoreRevealDelay;
+  float shoreReveal = smoothstep(0.02, 0.36, shoreLocalTime);
+  float waterReveal = smoothstep(0.02 + openDist * 0.06, 0.44 + openDist * 0.06, offshoreLocalTime);
+  float waveReveal = smoothstep(0.04 + openDist * 0.14, 0.44 + openDist * 0.14, offshoreLocalTime);
+  float revealedOpenDist = mix(uMaxDistanceWorld, openDist, waterReveal);
+
   // Per-style wave personality
   float speedScale = isNeoHarbor ? 1.18 : (isKyoto ? 0.58 : 1.0);
   float normalScale = isNeoHarbor ? 1.15 : (isKyoto ? 0.44 : 0.98);
-  float coveCalm = mix(0.58, 1.0, smoothstep(0.0, 1.6, openDist));
+  float coveCalm = mix(1.0, mix(0.58, 1.0, smoothstep(0.0, 1.6, openDist)), waterReveal);
   float distanceToCamera = length(cameraPosition - vWorldPosition);
   float farNormalFade = 1.0 - smoothstep(22.0, 92.0, distanceToCamera) * 0.74;
 
@@ -649,11 +660,11 @@ void main() {
   vec3 shadowTint = mix(vec3(0.66, 0.75, 0.90), vec3(1.0), sunShadow);
 
   // Beer-Lambert shallow-to-deep watercolor absorption
-  float depthOptical = 1.0 - exp(-openDist * 0.44);
+  float depthOptical = mix(1.0, 1.0 - exp(-openDist * 0.44), waterReveal);
   vec3 midWater = mix(uWaterShallow, uWaterDeep, 0.46);
   vec3 waterColor = mix(uWaterShallow, midWater, smoothstep(0.0, 0.44, depthOptical));
   waterColor = mix(waterColor, uWaterDeep, smoothstep(0.32, 0.96, depthOptical));
-  waterColor *= mix(1.0, 0.92, smoothstep(6.0, 42.0, openDist));
+  waterColor *= mix(1.0, 0.92, smoothstep(6.0, 42.0, revealedOpenDist));
 
   // Subtle tonal shading from broad wave tilt
   float waveLight = dot(waterNormal, normalize(uSunDirection));
@@ -661,12 +672,12 @@ void main() {
   waterColor *= shadowTint;
 
   // Grounded contact darkening right under battered seawalls
-  float wallShadow = smoothstep(0.0, 0.52, openDist);
+  float wallShadow = mix(1.0, smoothstep(0.0, 0.52, openDist), shoreReveal);
   waterColor *= mix(0.74, 1.0, wallShadow);
 
   // Animated loop-free shallow-shelf interference caustics
   float causticFadeDist = 1.0 - smoothstep(26.0, 62.0, distanceToCamera);
-  float shallowShelf = (1.0 - smoothstep(0.25, 4.8, openDist)) * smoothstep(-0.08, 0.14, shoreDist);
+  float shallowShelf = (1.0 - smoothstep(0.25, 4.8, openDist)) * smoothstep(-0.08, 0.14, shoreDist) * waterReveal;
   float sunElevation = smoothstep(0.06, 0.45, uSunDirection.y);
   float causticStyle = isCoastal ? 1.0 : (isKyoto ? 0.45 : 0.14);
   float causticWeight = shallowShelf * sunElevation * causticStyle * sunShadow * causticFadeDist;
@@ -695,7 +706,7 @@ void main() {
       * smoothstep(0.0, 0.04, baseUv.y)
       * smoothstep(1.0, 0.96, baseUv.y);
     float distortStrength = isKyoto ? 0.008 : (isNeoHarbor ? 0.018 : 0.012);
-    vec2 distort = waterNormal.xz * distortStrength * (1.0 + smoothstep(0.0, 12.0, openDist) * 0.3);
+    vec2 distort = waterNormal.xz * distortStrength * (1.0 + smoothstep(0.0, 12.0, revealedOpenDist) * 0.3);
     vec2 uvCenter = clamp(baseUv + distort, 0.001, 0.999);
     vec2 blurOffset = isNeoHarbor ? vec2(0.003, 0.012) : vec2(0.0024, 0.0032);
 
@@ -756,7 +767,8 @@ void main() {
 
   float lapWidth = 0.055 + 0.035 * sin(uTime * 1.65 * speedScale + vWorldPosition.x * 0.7 + vWorldPosition.z * 0.55) + breakup * 0.03;
   float shoreHug = (1.0 - smoothstep(lapWidth - aa * 1.5, lapWidth + 0.025 + aa * 1.5, openDist))
-    * smoothstep(-0.08, 0.02, shoreDist);
+    * smoothstep(-0.08, 0.02, shoreDist)
+    * shoreReveal;
 
   float warpDist = shoreDist + (breakup - 0.5) * 0.36;
   float waveCycle = fract(warpDist * 0.62 - uTime * 0.24 * speedScale);
@@ -765,13 +777,15 @@ void main() {
   float laceThreshold = mix(0.28, 0.74, clamp(openDist / 3.0, 0.0, 1.0));
   float laceMask = smoothstep(laceThreshold, laceThreshold + 0.20, breakup * 0.58 + laciness * 0.42);
   float crestFade = exp(-openDist * 0.72) * smoothstep(0.10, 0.26, openDist) * (1.0 - smoothstep(3.4, 4.6, openDist));
-  float lacyWaves = rawCrests * laceMask * crestFade;
+  float lacyWaves = rawCrests * laceMask * crestFade * waveReveal;
 
   // Delicate concentric wakes around active moored boats
   float boatWake = 0.0;
   for (int i = 0; i < ${MAX_BOAT_WAKES}; i++) {
     if (i >= uBoatWakeCount) break;
-    if (uBuildTime < uBoatWakeRevealDelays[i]) continue;
+    float boatLocalTime = uBuildTime - uBoatWakeRevealDelays[i];
+    if (boatLocalTime <= 0.0) continue;
+    float boatWakeReveal = smoothstep(0.0, 0.35, boatLocalTime);
     vec4 boat = uBoatWakes[i];
     float boatScale = max(boat.z, 0.5);
     float boatDist = length(vWorldPosition.xz - boat.xy) / boatScale;
@@ -779,7 +793,7 @@ void main() {
       float wakeCycle = fract(boatDist * 1.45 - uTime * 0.48 * speedScale + boat.w);
       float wakeRing = smoothstep(0.05, 0.18, wakeCycle) * (1.0 - smoothstep(0.18, 0.42, wakeCycle));
       float wakeFade = exp(-max(0.0, boatDist - 0.26) * 1.75) * smoothstep(0.18, 0.34, boatDist);
-      boatWake = max(boatWake, wakeRing * wakeFade);
+      boatWake = max(boatWake, wakeRing * wakeFade * boatWakeReveal);
     }
   }
 
@@ -1877,6 +1891,8 @@ export class TownSceneController {
         customWaterUniforms,
       ]),
     })
+    // Share the live uniform object after UniformsUtils.merge (which clones entries)
+    this.waterMaterial.uniforms.uBuildTime = this.sharedUniforms.uBuildTime
     this.waterMesh = new THREE.Mesh(
       createRadialWaterGeometry(),
       this.waterMaterial,
@@ -2522,7 +2538,7 @@ export class TownSceneController {
           boat.scale,
           boat.phase,
         )
-        wakeDelays[index] = boat.revealOrder * 2.6
+        wakeDelays[index] = boat.revealOrder * REVEAL_WAVE_SECONDS
       } else {
         wakeVectors[index].set(0, 0, 1, 0)
         wakeDelays[index] = 9999
@@ -2551,7 +2567,7 @@ export class TownSceneController {
         rotationY: boat.rotationY,
         baseY: 0.015,
         phase: boat.phase,
-        revealDelay: boat.revealOrder * 2.6,
+        revealDelay: boat.revealOrder * REVEAL_WAVE_SECONDS,
       })
     }
 
@@ -2598,7 +2614,7 @@ export class TownSceneController {
           y: anchor.y,
           z: anchor.z,
           phase: anchor.phase,
-          revealDelay: anchor.revealOrder * 2.6 + 0.35,
+          revealDelay: anchor.revealOrder * REVEAL_WAVE_SECONDS + 0.35,
         }),
       )
     }
@@ -2807,7 +2823,7 @@ export class TownSceneController {
       for (const cell of this.currentModel.cells) {
         if (cell.kind === "water") continue
         if (this.revealedCells[cell.cellIndex] === 1) continue
-        const revealDelay = cell.revealOrder * 2.6
+        const revealDelay = cell.revealOrder * REVEAL_WAVE_SECONDS
         if (buildTime >= revealDelay) {
           this.revealedCells[cell.cellIndex] = 1
           this.spawnRipple(cell.quad.center.x, cell.quad.center.z, 1.55)
@@ -2976,7 +2992,10 @@ export class TownSceneController {
           particle.age = 0
         }
         const outlet = outlets[particle.outletIndex]
-        if (!outlet || buildTime < outlet.revealOrder * 2.6 + 0.5) {
+        if (
+          !outlet
+          || buildTime < outlet.revealOrder * REVEAL_WAVE_SECONDS + 0.5
+        ) {
           this.tempScale.set(0, 0, 0)
           this.tempPosition.set(0, -10, 0)
           alphas[index] = 0
@@ -3173,8 +3192,6 @@ export class TownSceneController {
     this.sharedUniforms.uBounceTime.value += deltaSeconds
     this.skyMaterial.uniforms.uTime.value = this.sharedUniforms.uTime.value
     this.waterMaterial.uniforms.uTime.value = this.sharedUniforms.uTime.value
-    this.waterMaterial.uniforms.uBuildTime.value =
-      this.sharedUniforms.uBuildTime.value
 
     // Continuous automatic day-night cycle (or smooth blend when static/reduced motion)
     if (!this.staticTimeOfDay && !this.reducedMotion) {
