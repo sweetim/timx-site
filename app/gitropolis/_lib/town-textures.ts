@@ -235,6 +235,186 @@ export function createArchitecturalPanelBumpTexture(): THREE.CanvasTexture {
   return texture
 }
 
+function clampUnit(value: number): number {
+  return Math.max(0, Math.min(1, value))
+}
+
+function smoothstepUnit(edge0: number, edge1: number, value: number): number {
+  const t = clampUnit((value - edge0) / (edge1 - edge0))
+  return t * t * (3 - 2 * t)
+}
+
+function wrapCell(value: number, cellCount: number): number {
+  const remainder = value % cellCount
+  return remainder < 0 ? remainder + cellCount : remainder
+}
+
+function sampleToroidalValueNoise(
+  u: number,
+  v: number,
+  cellCount: number,
+  seed: number,
+): number {
+  const scaledX = u * cellCount
+  const scaledY = v * cellCount
+  const cellX = Math.floor(scaledX)
+  const cellY = Math.floor(scaledY)
+  const localX = scaledX - cellX
+  const localY = scaledY - cellY
+  const smoothX = localX * localX * (3 - 2 * localX)
+  const smoothY = localY * localY * (3 - 2 * localY)
+
+  const x0 = wrapCell(cellX, cellCount)
+  const x1 = wrapCell(cellX + 1, cellCount)
+  const y0 = wrapCell(cellY, cellCount)
+  const y1 = wrapCell(cellY + 1, cellCount)
+
+  const a = hash2D(x0, y0, seed)
+  const b = hash2D(x1, y0, seed)
+  const c = hash2D(x0, y1, seed)
+  const d = hash2D(x1, y1, seed)
+  const top = a + (b - a) * smoothX
+  const bottom = c + (d - c) * smoothX
+  return top + (bottom - top) * smoothY
+}
+
+function sampleToroidalVoronoi(
+  u: number,
+  v: number,
+  cellCount: number,
+  seed: number,
+): { f1: number; f2: number; edge: number; cellHash: number } {
+  const scaledX = u * cellCount
+  const scaledY = v * cellCount
+  const baseCellX = Math.floor(scaledX)
+  const baseCellY = Math.floor(scaledY)
+  const localX = scaledX - baseCellX
+  const localY = scaledY - baseCellY
+
+  let f1 = 10
+  let f2 = 10
+  let closestHash = 0
+
+  for (let offsetY = -1; offsetY <= 1; offsetY++) {
+    for (let offsetX = -1; offsetX <= 1; offsetX++) {
+      const wrappedX = wrapCell(baseCellX + offsetX, cellCount)
+      const wrappedY = wrapCell(baseCellY + offsetY, cellCount)
+      const featureX = offsetX + 0.14 + hash2D(wrappedX, wrappedY, seed) * 0.72
+      const featureY =
+        offsetY + 0.14 + hash2D(wrappedX, wrappedY, seed + 19) * 0.72
+      const deltaX = featureX - localX
+      const deltaY = featureY - localY
+      const distance = Math.hypot(deltaX, deltaY)
+
+      if (distance < f1) {
+        f2 = f1
+        f1 = distance
+        closestHash = hash2D(wrappedX, wrappedY, seed + 47)
+      } else if (distance < f2) {
+        f2 = distance
+      }
+    }
+  }
+
+  return { f1, f2, edge: f2 - f1, cellHash: closestHash }
+}
+
+/**
+ * Generates a seamless toroidal 4-channel water detail texture:
+ * - R: multi-scale Voronoi cellular sea-foam lace & frothy bubble clusters
+ * - G: sharp Voronoi caustic filament network
+ * - B: crisp micro-bubble spray & foam speckle dots
+ * - A: sunlit seabed sand ripples, submerged reef pebbles & organic patches
+ */
+export function createWaterDetailTexture(size = 256): THREE.DataTexture {
+  const pixels = new Uint8Array(size * size * 4)
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size
+    for (let x = 0; x < size; x++) {
+      const u = x / size
+
+      // R: bubbly cellular sea-foam lace & clustered froth
+      const coarseCells = sampleToroidalVoronoi(u, v, 14, 17)
+      const fineCells = sampleToroidalVoronoi(u, v, 34, 53)
+      const patch =
+        sampleToroidalValueNoise(u, v, 7, 91) * 0.62
+        + sampleToroidalValueNoise(u, v, 15, 137) * 0.38
+      const coarseWeb = smoothstepUnit(0.24, 0.0, coarseCells.edge)
+      const fineWeb = smoothstepUnit(0.28, 0.0, fineCells.edge)
+      const bubblePuffs =
+        smoothstepUnit(0.46, 0.12, fineCells.f1)
+        * (0.55 + 0.45 * fineCells.cellHash)
+      const foamLace = clampUnit(
+        coarseWeb * 0.46
+          + fineWeb * 0.38
+          + bubblePuffs * 0.34
+          + (patch - 0.5) * 0.34,
+      )
+
+      // G: sharp Voronoi caustic filament network
+      const causticPrimary = sampleToroidalVoronoi(u, v, 11, 211)
+      const causticSecondary = sampleToroidalVoronoi(u, v, 19, 277)
+      const netPrimary = Math.pow(clampUnit(1 - causticPrimary.edge * 3.0), 2.6)
+      const netSecondary = Math.pow(
+        clampUnit(1 - causticSecondary.edge * 3.4),
+        2.8,
+      )
+      const caustics = clampUnit(netPrimary * 0.72 + netSecondary * 0.55)
+
+      // B: crisp fine white micro-bubbles & surf spray dots
+      const microPrimary = sampleToroidalVoronoi(u, v, 64, 353)
+      const microSecondary = sampleToroidalVoronoi(u, v, 96, 419)
+      const dotPrimary =
+        smoothstepUnit(0.42, 0.10, microPrimary.f1)
+        * (0.45 + 0.55 * microPrimary.cellHash)
+      const dotSecondary =
+        smoothstepUnit(0.36, 0.08, microSecondary.f1)
+        * (0.35 + 0.65 * microSecondary.cellHash)
+      const bubbleSpeckle = clampUnit(Math.max(dotPrimary, dotSecondary * 0.85))
+
+      // A: sunlit seabed sand ripples, submerged reef pebbles & organic patches
+      const broadSand = sampleToroidalValueNoise(u, v, 6, 509)
+      const rippleWarp = sampleToroidalValueNoise(u, v, 10, 563) * 0.9
+      const sandRipples =
+        0.5 + 0.5 * Math.sin((u * 10 + v * 6 + rippleWarp) * Math.PI * 2)
+      const pebbles = sampleToroidalVoronoi(u, v, 24, 617)
+      const pebbleMask =
+        smoothstepUnit(0.28, 0.11, pebbles.f1)
+        * (pebbles.cellHash > 0.62 ? 1.0 : 0.0)
+      const reefPatch = smoothstepUnit(
+        0.56,
+        0.80,
+        sampleToroidalValueNoise(u, v, 8, 701),
+      )
+      const seabedDetail = clampUnit(
+        0.58
+          + (broadSand - 0.5) * 0.24
+          + (sandRipples - 0.5) * 0.14
+          - pebbleMask * 0.34
+          - reefPatch * 0.24,
+      )
+
+      const offset = (y * size + x) * 4
+      pixels[offset] = Math.round(foamLace * 255)
+      pixels[offset + 1] = Math.round(caustics * 255)
+      pixels[offset + 2] = Math.round(bubbleSpeckle * 255)
+      pixels[offset + 3] = Math.round(seabedDetail * 255)
+    }
+  }
+
+  const texture = new THREE.DataTexture(pixels, size, size, THREE.RGBAFormat)
+  texture.wrapS = THREE.RepeatWrapping
+  texture.wrapT = THREE.RepeatWrapping
+  texture.magFilter = THREE.LinearFilter
+  texture.minFilter = THREE.LinearMipmapLinearFilter
+  texture.generateMipmaps = true
+  texture.anisotropy = 4
+  texture.colorSpace = THREE.NoColorSpace
+  texture.needsUpdate = true
+  return texture
+}
+
 function isPointInsideQuad(
   pointX: number,
   pointZ: number,
