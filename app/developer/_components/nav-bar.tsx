@@ -142,8 +142,8 @@ const NavBar = () => {
             <Image
               src="/timx-logo.png"
               alt="timx"
-              width={56}
-              height={56}
+              width={28}
+              height={28}
             />
           </Link>
           <div
