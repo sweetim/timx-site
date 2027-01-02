@@ -216,34 +216,36 @@ export default async function SharedGitropolisPage({
           : new Date().getUTCFullYear(),
       )
       return (
-        <div className="relative flex h-dvh w-full items-center justify-center overflow-hidden bg-[#a8d6f5] p-6 text-[#122033]">
+        <div className="relative h-dvh w-full overflow-hidden bg-[#a8d6f5] text-[#122033]">
           <ContributionTown
             yearContributions={demoContributions}
             isDemoMode
             hideChrome
           />
-          <div className="absolute z-30 w-full max-w-md rounded-3xl border border-[#122033]/14 bg-[#fffaf2]/90 p-6 text-center shadow-xl backdrop-blur-xl">
-            <div className="flex items-start gap-3 rounded-xl border border-[#c94a38]/30 bg-[#c94a38]/10 p-4 text-left">
-              <AlertCircle className="mt-0.5 size-5 shrink-0 text-[#b43928]" />
-              <p className="text-sm text-[#4a2620]">{message}</p>
-            </div>
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
-              <Link
-                href={`/gitropolis/${encodeURIComponent(username)}`}
-                className="inline-flex items-center rounded-full bg-[#122033] px-5 py-2.5 text-sm font-semibold text-[#fffaf2] transition-colors hover:bg-[#d94b2b]"
-              >
-                Try again
-              </Link>
-              <Link
-                href="/gitropolis"
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#122033]/18 bg-white/80 px-4 py-2.5 text-sm font-semibold text-[#122033] transition-colors hover:bg-white"
-              >
-                <ArrowLeft
-                  className="size-4"
-                  aria-hidden="true"
-                />
-                Gitropolis Home
-              </Link>
+          <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6">
+            <div className="pointer-events-auto max-h-full w-full max-w-md overflow-y-auto overscroll-contain rounded-3xl border border-[#122033]/14 bg-[#fffaf2]/90 p-5 text-center shadow-xl backdrop-blur-xl sm:p-6">
+              <div className="flex items-start gap-3 rounded-xl border border-[#c94a38]/30 bg-[#c94a38]/10 p-4 text-left">
+                <AlertCircle className="mt-0.5 size-5 shrink-0 text-[#b43928]" />
+                <p className="text-sm text-[#4a2620]">{message}</p>
+              </div>
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                <Link
+                  href={`/gitropolis/${encodeURIComponent(username)}`}
+                  className="inline-flex items-center rounded-full bg-[#122033] px-5 py-2.5 text-sm font-semibold text-[#fffaf2] transition-colors hover:bg-[#d94b2b]"
+                >
+                  Try again
+                </Link>
+                <Link
+                  href="/gitropolis"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#122033]/18 bg-white/80 px-4 py-2.5 text-sm font-semibold text-[#122033] transition-colors hover:bg-white"
+                >
+                  <ArrowLeft
+                    className="size-4"
+                    aria-hidden="true"
+                  />
+                  Gitropolis Home
+                </Link>
+              </div>
             </div>
           </div>
         </div>

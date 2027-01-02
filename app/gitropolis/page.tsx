@@ -10,7 +10,7 @@ import { LandingSection } from "./_components/landing-section"
 export const metadata: Metadata = {
   title: "Gitropolis — 3D GitHub Contribution Town",
   description:
-    "Sign in with GitHub to turn your contribution history into a sunlit, interactive Townscaper-style 3D coastal town—or explore the demo island live.",
+    "Sign in with GitHub to turn your contribution history into a sunlit, interactive Townscaper-style 3D coastal town.",
   alternates: { canonical: "https://timx.co/gitropolis" },
   openGraph: {
     type: "website",
@@ -65,7 +65,7 @@ export default function GitropolisPage() {
         heading="Interactive 3D GitHub Contribution Town"
         description="Use Gitropolis to explore your GitHub contribution history as a cozy, sunlit 3D archipelago inspired by Townscaper. Each year grows its own weekly pastel mini-island—or inspect any single year day-by-day—rising from pulsing shoreline foam as lighting cycles automatically from Morning through Golden Hour, Twilight, and Dawn, alongside a classic heatmap toggle."
         features={[
-          "Explore an interactive multi-year demo archipelago immediately or sign in with GitHub OAuth.",
+          "Sign in with GitHub OAuth to explore your contribution history as an interactive multi-year 3D archipelago.",
           "View all years combined as a coastal archipelago by default, switch to any single year, or toggle to Heatmap view.",
           "Keep your access token in a server-side httpOnly cookie, never exposed to browser JavaScript.",
         ]}
