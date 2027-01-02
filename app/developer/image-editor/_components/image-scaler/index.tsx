@@ -206,15 +206,18 @@ function ImageScaler({
 
   const handleUploadClick = useCallback(() => {
     fileInputRef.current?.click()
-  }, [])
+  }, [fileInputRef])
 
-  const handleUploadDragOver = useCallback((e: React.DragEvent) => {
-    e.preventDefault()
-    setIsDragOver(true)
-  }, [])
+  const handleUploadDragOver = useCallback(
+    (e: React.DragEvent) => {
+      e.preventDefault()
+      setIsDragOver(true)
+    },
+    [setIsDragOver],
+  )
   const handleUploadDragLeave = useCallback(() => {
     setIsDragOver(false)
-  }, [])
+  }, [setIsDragOver])
 
   const handleUploadDrop = useCallback(
     (e: React.DragEvent) => {

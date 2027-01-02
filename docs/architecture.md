@@ -210,7 +210,7 @@ All developer tool routes are static (no dynamic segments). The LLM Pricing tool
 | `tsconfig.json` | TypeScript configuration |
 | `tsconfig.build.json` | Production build TypeScript config extending `tsconfig.json`, excluding Storybook stories, `.next/dev/types`, and `.agents` |
 | `postcss.config.mjs` | PostCSS with Tailwind |
-| `eslint.config.mjs` | ESLint flat config with generated output ignores |
+| `eslint.config.mjs` | ESLint flat config with generated output and vendored `impeccable` skill ignores, plus a scoped `no-img-element` override for `image-editor` blob previews |
 | `biome.json` | Biome linter/formatter config |
 | `package.json` | Dependencies, Bun package-manager metadata, and scripts |
 | `vercel.json` | Vercel project configuration disabling automatic Git deployments for `pr-assets/**` branches |

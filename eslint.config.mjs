@@ -13,7 +13,16 @@ const eslintConfig = defineConfig([
     "build/**",
     "storybook-static/**",
     "next-env.d.ts",
+    // Vendored third-party skill scripts:
+    ".agents/skills/impeccable/**",
   ]),
+  {
+    // Image editor components render client-side blob: URLs incompatible with next/image.
+    files: ["app/developer/image-editor/_components/**/*.tsx"],
+    rules: {
+      "@next/next/no-img-element": "off",
+    },
+  },
 ]);
 
 export default eslintConfig;
