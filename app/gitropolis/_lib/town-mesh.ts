@@ -241,7 +241,7 @@ type InstanceBatchCollector = Map<
   InstanceBatchBuilder
 >
 
-const SEAWALL_BOTTOM_Y = -0.62
+const SEAWALL_BOTTOM_Y = -1.15
 const WALL_OPEN_INSET = 0.044
 const EAVE_OVERHANG = 0.088
 const REVEAL_WAVE_SECONDS = 2.6
@@ -1323,7 +1323,7 @@ function buildPlinthAndCourtyard(
     const outward = computeEdgeOutwardNormal(corners, edgeIndex)
 
     const levels = [
-      { y: SEAWALL_BOTTOM_Y, inset: -0.09 },
+      { y: SEAWALL_BOTTOM_Y, inset: -0.14 },
       { y: 0.04, inset: -0.032 },
       { y: 0.24, inset: -0.012 },
       { y: DECK_TOP_Y, inset: 0 },
@@ -3677,7 +3677,7 @@ function buildKyotoPlinthAndCourtyard(
     if (!cell.exposedWaterEdges[edgeIndex]) continue
     const outward = computeEdgeOutwardNormal(corners, edgeIndex)
     const levels = [
-      { y: SEAWALL_BOTTOM_Y, inset: -0.11 },
+      { y: SEAWALL_BOTTOM_Y, inset: -0.16 },
       { y: 0.04, inset: -0.045 },
       { y: 0.24, inset: -0.018 },
       { y: DECK_TOP_Y, inset: 0 },
@@ -5706,7 +5706,7 @@ function buildNeoHarborPlinthAndCourtyard(
     if (!cell.exposedWaterEdges[edgeIndex]) continue
     const outward = computeEdgeOutwardNormal(corners, edgeIndex)
     const levels = [
-      { y: SEAWALL_BOTTOM_Y, inset: -0.05 },
+      { y: SEAWALL_BOTTOM_Y, inset: -0.08 },
       { y: 0.04, inset: -0.02 },
       { y: 0.24, inset: 0 },
       { y: DECK_TOP_Y, inset: 0 },
