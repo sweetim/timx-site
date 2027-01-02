@@ -4,11 +4,15 @@ import type { PackedCoastlineSignedDistanceField } from "./town-packed-types"
 import type { Point2D, TownModel } from "./town-types"
 
 const SIGNED_DISTANCE_MAX_WORLD = 9.0
+const SIGNED_DISTANCE_FINE_MIN_WORLD = -1.5
+const SIGNED_DISTANCE_FINE_MAX_WORLD = 3.0
 
 export type CoastlineSignedDistanceField = {
   texture: THREE.DataTexture
   worldHalfExtent: number
   maxDistanceWorld: number
+  fineMinWorld: number
+  fineMaxWorld: number
   resolution: number
 }
 
@@ -350,7 +354,7 @@ function computeDistanceField2D(
 
 export function computeCoastlineSignedDistanceFieldData(
   model: TownModel,
-  resolution = 256,
+  resolution = 384,
 ): PackedCoastlineSignedDistanceField {
   const worldHalfExtent = Math.ceil(model.boundsRadius + 6.5)
   const worldSpan = worldHalfExtent * 2
@@ -405,20 +409,27 @@ export function computeCoastlineSignedDistanceFieldData(
   const insideDistancePixels = computeDistanceField2D(landMask, 0, resolution)
 
   const rgba = new Uint8Array(resolution * resolution * 4)
+  const fineSpan =
+    SIGNED_DISTANCE_FINE_MAX_WORLD - SIGNED_DISTANCE_FINE_MIN_WORLD
   for (let index = 0; index < resolution * resolution; index++) {
     const signedWorld =
       landMask[index] === 1
-        ? -insideDistancePixels[index] * cellWorldSize
-        : outsideDistancePixels[index] * cellWorldSize
-    const normalized = Math.max(
+        ? -Math.max(0, insideDistancePixels[index] - 0.5) * cellWorldSize
+        : Math.max(0, outsideDistancePixels[index] - 0.5) * cellWorldSize
+    const normalizedFine = Math.max(
+      0,
+      Math.min(1, (signedWorld - SIGNED_DISTANCE_FINE_MIN_WORLD) / fineSpan),
+    )
+    const normalizedWide = Math.max(
       0,
       Math.min(1, 0.5 + signedWorld / (2 * SIGNED_DISTANCE_MAX_WORLD)),
     )
-    const byteValue = Math.round(normalized * 255)
+    const fineByte = Math.round(normalizedFine * 255)
+    const wideByte = Math.round(normalizedWide * 255)
     const pixelOffset = index * 4
-    rgba[pixelOffset] = byteValue
-    rgba[pixelOffset + 1] = byteValue
-    rgba[pixelOffset + 2] = byteValue
+    rgba[pixelOffset] = fineByte
+    rgba[pixelOffset + 1] = wideByte
+    rgba[pixelOffset + 2] = wideByte
     rgba[pixelOffset + 3] = 255
   }
 
@@ -426,6 +437,8 @@ export function computeCoastlineSignedDistanceFieldData(
     rgba,
     worldHalfExtent,
     maxDistanceWorld: SIGNED_DISTANCE_MAX_WORLD,
+    fineMinWorld: SIGNED_DISTANCE_FINE_MIN_WORLD,
+    fineMaxWorld: SIGNED_DISTANCE_FINE_MAX_WORLD,
     resolution,
   }
 }
@@ -450,13 +463,15 @@ export function createCoastlineSignedDistanceFieldTexture(
     texture,
     worldHalfExtent: data.worldHalfExtent,
     maxDistanceWorld: data.maxDistanceWorld,
+    fineMinWorld: data.fineMinWorld,
+    fineMaxWorld: data.fineMaxWorld,
     resolution: data.resolution,
   }
 }
 
 export function buildCoastlineSignedDistanceField(
   model: TownModel,
-  resolution = 256,
+  resolution = 384,
 ): CoastlineSignedDistanceField {
   return createCoastlineSignedDistanceFieldTexture(
     computeCoastlineSignedDistanceFieldData(model, resolution),
