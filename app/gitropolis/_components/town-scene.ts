@@ -417,19 +417,19 @@ function evaluateWaterSwell(
   const phase3 = worldX * 0.51 * 0.62 + worldZ * 0.51 * -0.78 + time * 1.42
 
   const height =
-    (Math.sin(phase1) * 0.022
-      + Math.sin(phase2) * 0.013
-      + Math.sin(phase3) * 0.008)
+    (Math.sin(phase1) * 0.03
+      + Math.sin(phase2) * 0.018
+      + Math.sin(phase3) * 0.011)
     * amplitudeScale
   const slopeX =
-    (Math.cos(phase1) * 0.022 * 0.24 * 0.84
-      + Math.cos(phase2) * 0.013 * 0.36 * -0.48
-      + Math.cos(phase3) * 0.008 * 0.51 * 0.62)
+    (Math.cos(phase1) * 0.03 * 0.24 * 0.84
+      + Math.cos(phase2) * 0.018 * 0.36 * -0.48
+      + Math.cos(phase3) * 0.011 * 0.51 * 0.62)
     * amplitudeScale
   const slopeZ =
-    (Math.cos(phase1) * 0.022 * 0.24 * 0.54
-      + Math.cos(phase2) * 0.013 * 0.36 * 0.88
-      + Math.cos(phase3) * 0.008 * 0.51 * -0.78)
+    (Math.cos(phase1) * 0.03 * 0.24 * 0.54
+      + Math.cos(phase2) * 0.018 * 0.36 * 0.88
+      + Math.cos(phase3) * 0.011 * 0.51 * -0.78)
     * amplitudeScale
 
   return { height, slopeX, slopeZ }
@@ -457,9 +457,9 @@ vec3 evaluateMacroSwell(vec2 worldXZ, float time, float styleMode, vec2 center) 
   float phase2 = dot(worldXZ, vec2(-0.48, 0.88)) * 0.36 + time * 1.18;
   float phase3 = dot(worldXZ, vec2(0.62, -0.78)) * 0.51 + time * 1.42;
 
-  float height = (sin(phase1) * 0.022 + sin(phase2) * 0.013 + sin(phase3) * 0.008) * amplitudeScale;
-  float slopeX = (cos(phase1) * 0.022 * 0.24 * 0.84 + cos(phase2) * 0.013 * 0.36 * -0.48 + cos(phase3) * 0.008 * 0.51 * 0.62) * amplitudeScale;
-  float slopeZ = (cos(phase1) * 0.022 * 0.24 * 0.54 + cos(phase2) * 0.013 * 0.36 * 0.88 + cos(phase3) * 0.008 * 0.51 * -0.78) * amplitudeScale;
+  float height = (sin(phase1) * 0.030 + sin(phase2) * 0.018 + sin(phase3) * 0.011) * amplitudeScale;
+  float slopeX = (cos(phase1) * 0.030 * 0.24 * 0.84 + cos(phase2) * 0.018 * 0.36 * -0.48 + cos(phase3) * 0.011 * 0.51 * 0.62) * amplitudeScale;
+  float slopeZ = (cos(phase1) * 0.030 * 0.24 * 0.54 + cos(phase2) * 0.018 * 0.36 * 0.88 + cos(phase3) * 0.011 * 0.51 * -0.78) * amplitudeScale;
   return vec3(height, slopeX, slopeZ);
 }
 
@@ -550,45 +550,75 @@ float sinuousCaustic(vec2 point, float time) {
   return pow(smoothstep(0.45, 0.98, field), 2.4);
 }
 
-vec2 evaluateWaveGradient(vec2 worldXZ, float time, float speedScale) {
-  vec2 gradient = vec2(0.0);
+float octaveFade(float freq, float pixelFootprint) {
+  float cyclesPerPixel = (freq * pixelFootprint) / 6.2831853;
+  return 1.0 - smoothstep(0.08, 0.24, cyclesPerPixel);
+}
+
+void accumulateWave(
+  vec2 p,
+  vec2 dir,
+  float freq,
+  float speed,
+  float amp,
+  float steepness,
+  float time,
+  float weight,
+  inout float height,
+  inout vec2 grad
+) {
+  if (weight <= 0.001) return;
+  float phase = dot(p, dir) * freq + time * speed;
+  float s = sin(phase);
+  float c = cos(phase);
+  float sin2 = 2.0 * s * c;
+  float cos2 = c * c - s * s;
+  float wAmp = amp * weight;
+  height += (s - 0.5 * steepness * cos2) * wAmp;
+  float dHdPhase = c + steepness * sin2;
+  grad += dir * (dHdPhase * freq * wAmp);
+}
+
+vec3 evaluateWaterWaves(
+  vec2 worldXZ,
+  float time,
+  float speedScale,
+  float pixelFootprint,
+  float chopScale
+) {
   float scaledTime = time * speedScale;
 
-  // Domain-warp slightly so long wave crests stay organic across open ocean
+  // Mildly domain-warp so wave crests stay organic across open ocean
   vec2 warp = vec2(
     waterValueNoise(worldXZ * 0.16 + vec2(scaledTime * 0.05, 0.0)) - 0.5,
     waterValueNoise(worldXZ * 0.16 + vec2(7.4, -scaledTime * 0.04)) - 0.5
-  ) * 0.85;
+  ) * 0.65;
   vec2 p = worldXZ + warp;
 
-  // 5 coherent directional wave octaves (exact analytical partial derivatives)
-  vec2 d1 = normalize(vec2(0.84, 0.54));
-  gradient += d1 * (cos(dot(p, d1) * 0.72 + scaledTime * 1.15) * 0.022);
+  float height = 0.0;
+  vec2 grad = vec2(0.0);
 
-  vec2 d2 = normalize(vec2(-0.52, 0.85));
-  gradient += d2 * (cos(dot(p, d2) * 1.18 - scaledTime * 1.38) * 0.018);
+  // 6 directional 2nd-order Stokes octaves with screen-space footprint AA
+  accumulateWave(p, normalize(vec2(0.84, 0.54)), 0.58, 0.95, 0.095, 0.24, scaledTime, octaveFade(0.58, pixelFootprint), height, grad);
+  accumulateWave(p, normalize(vec2(-0.52, 0.85)), 0.92, -1.18, 0.072, 0.26, scaledTime, octaveFade(0.92, pixelFootprint), height, grad);
+  accumulateWave(p, normalize(vec2(0.64, -0.77)), 1.48, 1.45, 0.052, 0.30, scaledTime, octaveFade(1.48, pixelFootprint), height, grad);
+  accumulateWave(p, normalize(vec2(0.95, -0.31)), 2.28, -1.82, 0.036, 0.30, scaledTime, octaveFade(2.28, pixelFootprint), height, grad);
+  accumulateWave(p, normalize(vec2(-0.34, -0.94)), 3.55, 2.25, 0.022, 0.26, scaledTime, octaveFade(3.55, pixelFootprint) * chopScale, height, grad);
+  accumulateWave(p, normalize(vec2(-0.88, -0.47)), 5.40, 2.75, 0.013, 0.22, scaledTime, octaveFade(5.40, pixelFootprint) * chopScale, height, grad);
 
-  vec2 d3 = normalize(vec2(0.64, -0.77));
-  gradient += d3 * (cos(dot(p, d3) * 1.86 + scaledTime * 1.72) * 0.014);
-
-  vec2 d4 = normalize(vec2(0.95, -0.31));
-  gradient += d4 * (cos(dot(p, d4) * 3.15 - scaledTime * 2.15) * 0.009);
-
-  vec2 d5 = normalize(vec2(-0.34, -0.94));
-  gradient += d5 * (cos(dot(p, d5) * 4.75 + scaledTime * 2.65) * 0.006);
-
-  return gradient;
+  return vec3(height, grad.x, grad.y);
 }
 
-vec2 evaluateMicroGradient(vec2 worldXZ, float time, float speedScale) {
+vec2 evaluateMicroGradient(vec2 worldXZ, float time, float speedScale, float pixelFootprint) {
+  if (pixelFootprint > 0.16) return vec2(0.0);
   float scaledTime = time * speedScale;
   vec2 gradient = vec2(0.0);
   vec2 m1 = normalize(vec2(0.76, 0.65));
-  gradient += m1 * (cos(dot(worldXZ, m1) * 6.8 + scaledTime * 2.95) * 0.014);
+  gradient += m1 * (cos(dot(worldXZ, m1) * 8.4 + scaledTime * 2.95) * 0.055 * octaveFade(8.4, pixelFootprint));
   vec2 m2 = normalize(vec2(-0.68, 0.73));
-  gradient += m2 * (cos(dot(worldXZ, m2) * 8.4 - scaledTime * 3.4) * 0.011);
+  gradient += m2 * (cos(dot(worldXZ, m2) * 11.8 - scaledTime * 3.4) * 0.044 * octaveFade(11.8, pixelFootprint));
   vec2 m3 = normalize(vec2(0.28, -0.96));
-  gradient += m3 * (cos(dot(worldXZ, m3) * 11.2 + scaledTime * 3.95) * 0.007);
+  gradient += m3 * (cos(dot(worldXZ, m3) * 16.2 + scaledTime * 3.95) * 0.032 * octaveFade(16.2, pixelFootprint));
   return gradient;
 }
 
@@ -611,6 +641,34 @@ vec3 sampleAnalyticalSky(vec3 direction, float time) {
     gradient = mix(gradient, cloudColor, cloudMask * 0.16);
   }
   return gradient;
+}
+
+float getWaterShadowMask(vec2 waveGrad) {
+  float shadow = 1.0;
+  #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+    DirectionalLightShadow directionalLight;
+    #pragma unroll_loop_start
+    for (int i = 0; i < NUM_DIR_LIGHT_SHADOWS; i++) {
+      directionalLight = directionalLightShadows[i];
+      vec4 coord = vDirectionalShadowCoord[i];
+      coord.xy += waveGrad * 0.0085 * coord.w;
+      float softRadius = max(directionalLight.shadowRadius * 3.8, 3.8);
+      shadow *= receiveShadow
+        ? getShadow(
+            directionalShadowMap[i],
+            directionalLight.shadowMapSize,
+            directionalLight.shadowIntensity,
+            directionalLight.shadowBias,
+            softRadius,
+            coord
+          )
+        : 1.0;
+    }
+    #pragma unroll_loop_end
+  #else
+    shadow = getShadowMask();
+  #endif
+  return shadow;
 }
 
 void main() {
@@ -641,61 +699,83 @@ void main() {
   float waveReveal = smoothstep(0.04 + openDist * 0.14, 0.44 + openDist * 0.14, offshoreLocalTime);
   float revealedOpenDist = mix(uMaxDistanceWorld, openDist, waterReveal);
 
-  // Per-style wave personality
-  float speedScale = isNeoHarbor ? 1.18 : (isKyoto ? 0.58 : 1.0);
-  float normalScale = isNeoHarbor ? 1.15 : (isKyoto ? 0.44 : 0.98);
-  float coveCalm = mix(1.0, mix(0.58, 1.0, smoothstep(0.0, 1.6, openDist)), waterReveal);
+  // Per-style wave personality with screen-space footprint anti-aliasing
   float distanceToCamera = length(cameraPosition - vWorldPosition);
-  float farNormalFade = 1.0 - smoothstep(22.0, 92.0, distanceToCamera) * 0.74;
+  float pixelFootprint = max(length(fwidth(vWorldPosition.xz)), 0.001);
+  float horizonCalm = 1.0 - smoothstep(140.0, 340.0, distanceToCamera) * 0.75;
+  float speedScale = isNeoHarbor ? 1.15 : (isKyoto ? 0.62 : 1.0);
+  float normalScale = isNeoHarbor ? 1.55 : (isKyoto ? 0.72 : 1.45);
+  float chopScale = isNeoHarbor ? 1.1 : (isKyoto ? 0.45 : 1.0);
+  float coveCalm = mix(1.0, mix(0.65, 1.0, smoothstep(0.0, 2.0, openDist)), waterReveal);
 
-  vec2 waveGrad = evaluateWaveGradient(vWorldPosition.xz, uTime, speedScale) * normalScale * coveCalm * farNormalFade;
-  vec3 waterNormal = normalize(vec3(-waveGrad.x * 2.2, 1.0, -waveGrad.y * 2.2));
-  vec3 skyReflNormal = normalize(vec3(-waveGrad.x * 0.85, 1.0, -waveGrad.y * 0.85));
+  float breakup = waterFbm(vWorldPosition.xz * 1.25 + vec2(uTime * 0.06 * speedScale, -uTime * 0.04 * speedScale));
+  float laciness = waterValueNoise(vWorldPosition.xz * 3.4 - vec2(uTime * 0.11 * speedScale, uTime * 0.08 * speedScale));
 
-  vec2 microGrad = evaluateMicroGradient(vWorldPosition.xz, uTime, speedScale) * normalScale * farNormalFade;
-  vec3 microNormal = normalize(vec3(-(waveGrad.x * 2.2 + microGrad.x * 2.5), 1.0, -(waveGrad.y * 2.2 + microGrad.y * 2.5)));
+  vec3 waveData = evaluateWaterWaves(vWorldPosition.xz, uTime, speedScale, pixelFootprint, chopScale);
+  float waveHeightNorm = clamp((waveData.x * coveCalm * horizonCalm * (isKyoto ? 0.65 : 1.0)) / 0.18, -1.0, 1.0);
+  vec2 waveGrad = waveData.yz * normalScale * coveCalm * horizonCalm;
+  vec2 microGrad = evaluateMicroGradient(vWorldPosition.xz, uTime, speedScale, pixelFootprint) * normalScale * coveCalm;
 
-  // Real directional shadows cast by towers, spires, bridges, and boats
-  float sunShadow = getShadowMask();
-  vec3 shadowTint = mix(vec3(0.66, 0.75, 0.90), vec3(1.0), sunShadow);
+  vec3 waterNormal = normalize(vec3(-waveGrad.x, 1.0, -waveGrad.y));
+  vec3 skyReflNormal = normalize(vec3(-waveGrad.x * 1.15, 1.0, -waveGrad.y * 1.15));
+  vec3 microNormal = normalize(vec3(-(waveGrad.x + microGrad.x * 1.35), 1.0, -(waveGrad.y + microGrad.y * 1.35)));
 
-  // Beer-Lambert shallow-to-deep watercolor absorption
-  float depthOptical = mix(1.0, 1.0 - exp(-openDist * 0.44), waterReveal);
+  // Soft, wave-perturbed directional shadows attenuated on open water at grazing sun angles
+  float rawSunShadow = getWaterShadowMask(waveGrad);
+  float lowSunSoften = smoothstep(0.14, 0.58, uSunDirection.y);
+  float openShadowFade = mix(1.0, mix(0.28, 0.58, lowSunSoften), smoothstep(1.8, 13.0, revealedOpenDist));
+  float waterShadowFactor = mix(1.0, rawSunShadow, openShadowFade);
+  vec3 shadowTint = mix(isNeoHarbor ? vec3(0.70, 0.78, 0.90) : vec3(0.76, 0.84, 0.94), vec3(1.0), waterShadowFactor);
+
+  // Wave-warped Beer-Lambert shallow-to-deep watercolor absorption
+  float warpedDepth = max(0.0, openDist + waveHeightNorm * 0.36 + (breakup - 0.5) * 0.55);
+  float depthOptical = mix(1.0, 1.0 - exp(-warpedDepth * 0.42), waterReveal);
   vec3 midWater = mix(uWaterShallow, uWaterDeep, 0.46);
   vec3 waterColor = mix(uWaterShallow, midWater, smoothstep(0.0, 0.44, depthOptical));
   waterColor = mix(waterColor, uWaterDeep, smoothstep(0.32, 0.96, depthOptical));
   waterColor *= mix(1.0, 0.92, smoothstep(6.0, 42.0, revealedOpenDist));
 
-  // Subtle tonal shading from broad wave tilt
-  float waveLight = dot(waterNormal, normalize(uSunDirection));
-  waterColor *= mix(0.96, 1.04, clamp(waveLight * 0.5 + 0.5, 0.0, 1.0));
+  // Real 3D wave-slope shading, height relief, and translucent crest subsurface scattering
+  vec3 sunDir = normalize(uSunDirection);
+  vec3 viewDir = normalize(cameraPosition - vWorldPosition);
+  float sunSlope = clamp(dot(waterNormal.xz, sunDir.xz) * 2.1, -1.0, 1.0);
+  float slopeShade = mix(0.86, 1.13, sunSlope * 0.5 + 0.5);
+  float heightShade = mix(0.90, 1.09, waveHeightNorm * 0.5 + 0.5);
+  waterColor *= slopeShade * heightShade;
+
+  float sunElevation = smoothstep(0.06, 0.45, sunDir.y);
+  float crestMask = smoothstep(-0.05, 0.88, waveHeightNorm);
+  float viewAgainstSun = pow(clamp(dot(-viewDir, sunDir) * 0.5 + 0.5, 0.0, 1.0), 2.2);
+  float sssStyle = isNeoHarbor ? 0.35 : (isKyoto ? 0.55 : 1.0);
+  float sssAmount = crestMask * (0.32 + 0.68 * viewAgainstSun) * sunElevation * sssStyle * mix(0.35, 1.0, rawSunShadow);
+  vec3 sssTint = mix(uWaterShallow, vec3(0.42, 0.94, 0.92), 0.42);
+  waterColor += sssTint * sssAmount * 0.24;
+
   waterColor *= shadowTint;
 
   // Grounded contact darkening right under battered seawalls
-  float wallShadow = mix(1.0, smoothstep(0.0, 0.52, openDist), shoreReveal);
-  waterColor *= mix(0.74, 1.0, wallShadow);
+  float wallShadow = mix(1.0, smoothstep(0.0, 0.50, openDist), shoreReveal);
+  waterColor *= mix(0.76, 1.0, wallShadow);
 
   // Animated loop-free shallow-shelf interference caustics
-  float causticFadeDist = 1.0 - smoothstep(26.0, 62.0, distanceToCamera);
+  float causticFadeDist = 1.0 - smoothstep(48.0, 125.0, distanceToCamera);
   float shallowShelf = (1.0 - smoothstep(0.25, 4.8, openDist)) * smoothstep(-0.08, 0.14, shoreDist) * waterReveal;
-  float sunElevation = smoothstep(0.06, 0.45, uSunDirection.y);
   float causticStyle = isCoastal ? 1.0 : (isKyoto ? 0.45 : 0.14);
-  float causticWeight = shallowShelf * sunElevation * causticStyle * sunShadow * causticFadeDist;
+  float causticWeight = shallowShelf * sunElevation * causticStyle * rawSunShadow * causticFadeDist;
   if (causticWeight > 0.004) {
-    vec2 causticUv = vWorldPosition.xz * 0.92 + waveGrad * 1.4;
+    vec2 causticUv = vWorldPosition.xz * 0.88 + waveGrad * 2.2;
     float c1 = sinuousCaustic(causticUv + vec2(uTime * 0.08, -uTime * 0.05), uTime);
     float c2 = sinuousCaustic(causticUv * 1.32 + vec2(-uTime * 0.06, uTime * 0.07) + vec2(3.7, 1.9), uTime * 0.85 + 2.1);
     float caustics = clamp((c1 + c2) * 0.62, 0.0, 1.0);
-    waterColor += mix(uWaterShallow, uSunColor, 0.55) * caustics * causticWeight * 0.22;
+    waterColor += mix(uWaterShallow, uSunColor, 0.55) * caustics * causticWeight * 0.32;
   }
 
-  // Analytical 3-stop sky dome reflection using calmer normal to prevent horizon striping
-  vec3 viewDir = normalize(cameraPosition - vWorldPosition);
+  // Analytical 3-stop sky dome reflection driven by real wave-tilted normals
   vec3 reflectDir = reflect(-viewDir, skyReflNormal);
-  reflectDir.y = abs(reflectDir.y);
+  reflectDir.y = abs(reflectDir.y) + 0.02;
   vec3 skyReflect = sampleAnalyticalSky(reflectDir, uTime);
 
-  // Rippled 5-tap alpha-weighted planar town/lantern/neon reflection
+  // Anisotropically rippled 5-tap alpha-weighted planar town/lantern/neon reflection
   vec3 reflectionColor = skyReflect;
   float refAlpha = 0.0;
   vec3 planarColor = skyReflect;
@@ -705,8 +785,17 @@ void main() {
       * smoothstep(1.0, 0.96, baseUv.x)
       * smoothstep(0.0, 0.04, baseUv.y)
       * smoothstep(1.0, 0.96, baseUv.y);
-    float distortStrength = isKyoto ? 0.008 : (isNeoHarbor ? 0.018 : 0.012);
-    vec2 distort = waterNormal.xz * distortStrength * (1.0 + smoothstep(0.0, 12.0, revealedOpenDist) * 0.3);
+    vec2 viewFwdXZ = normalize(vec2(vWorldPosition.x - cameraPosition.x, vWorldPosition.z - cameraPosition.z) + vec2(1e-5));
+    vec2 viewRightXZ = vec2(-viewFwdXZ.y, viewFwdXZ.x);
+    vec2 reflSlope = vec2(
+      dot(waveGrad + microGrad * 0.45, viewRightXZ),
+      dot(waveGrad + microGrad * 0.45, viewFwdXZ)
+    );
+    float distRamp = mix(0.28, 1.35, smoothstep(0.0, 3.6, revealedOpenDist));
+    vec2 distortScale = isNeoHarbor
+      ? vec2(0.036, 0.068)
+      : (isKyoto ? vec2(0.022, 0.038) : vec2(0.032, 0.056));
+    vec2 distort = reflSlope * distortScale * distRamp;
     vec2 uvCenter = clamp(baseUv + distort, 0.001, 0.999);
     vec2 blurOffset = isNeoHarbor ? vec2(0.003, 0.012) : vec2(0.0024, 0.0032);
 
@@ -740,39 +829,45 @@ void main() {
     reflectionColor = mix(skyReflect, planarColor, refAlpha);
   }
 
-  // Style-tuned Schlick Fresnel blend
+  // Wave-slope-modulated Schlick Fresnel blend so reflections break across wave faces
   float cosTheta = clamp(dot(waterNormal, viewDir), 0.0, 1.0);
-  float fresnelCurve = pow(1.0 - cosTheta, 4.0);
-  float fresnel = isNeoHarbor
-    ? max(mix(0.24, 0.88, fresnelCurve), refAlpha * 0.56)
-    : (isKyoto
-      ? max(mix(0.16, 0.80, fresnelCurve), refAlpha * 0.44)
-      : max(mix(0.06, 0.56, fresnelCurve), refAlpha * 0.36));
-  waterColor = mix(waterColor, reflectionColor, clamp(fresnel, 0.0, 0.92));
+  float fresnelCurve = pow(1.0 - cosTheta, 3.6);
+  float skyFresnel = isNeoHarbor
+    ? mix(0.18, 0.88, fresnelCurve)
+    : (isKyoto ? mix(0.14, 0.78, fresnelCurve) : mix(0.08, 0.68, fresnelCurve));
+  float waveBreak = mix(0.55, 1.15, clamp(fresnelCurve * 1.9 + 0.25, 0.0, 1.0));
+  float reflFade = mix(1.0, 0.62, smoothstep(1.5, 10.0, revealedOpenDist));
+  float buildingReflWeight = refAlpha * waveBreak * reflFade * (isNeoHarbor ? 0.66 : (isKyoto ? 0.54 : 0.44));
+  float finalFresnel = clamp(max(skyFresnel, buildingReflWeight), 0.0, 0.90);
+  vec3 integratedReflection = mix(reflectionColor, waterColor * 1.15, isCoastal ? 0.14 : (isKyoto ? 0.10 : 0.08));
+  waterColor = mix(waterColor, integratedReflection, finalFresnel);
 
-  // Dual-lobe specular: broad sheen + crisp dancing sun glitter path
-  vec3 sunDir = normalize(uSunDirection);
+  // Multi-angle specular: directional sun sheen, capillary glitter, and soft sky-zenith sheen
   vec3 halfVector = normalize(sunDir + viewDir);
-  float sunVis = sunShadow * smoothstep(0.03, 0.22, sunDir.y);
-  float specBroad = pow(max(dot(waterNormal, halfVector), 0.0), 56.0);
-  float specGlitter = pow(max(dot(microNormal, halfVector), 0.0), 340.0);
-  float broadStrength = isNeoHarbor ? 0.24 : (isKyoto ? 0.16 : 0.18);
-  float glitterStrength = isNeoHarbor ? 0.62 : (isKyoto ? 0.55 : 0.78);
+  float sunVis = mix(0.22, 1.0, rawSunShadow) * smoothstep(0.03, 0.22, sunDir.y);
+  float specBroad = pow(max(dot(waterNormal, halfVector), 0.0), 42.0);
+  float specGlitter = pow(max(dot(microNormal, halfVector), 0.0), 220.0);
+  float broadStrength = isNeoHarbor ? 0.28 : (isKyoto ? 0.18 : 0.22);
+  float glitterStrength = isNeoHarbor ? 0.68 : (isKyoto ? 0.52 : 0.72);
   waterColor += uSunColor * (specBroad * broadStrength + specGlitter * glitterStrength) * sunVis;
 
-  // Lacy noise-broken shoreline waves & crisp seawall meniscus with fwidth AA
-  float aa = max(fwidth(shoreDist), 0.008);
-  float breakup = waterFbm(vWorldPosition.xz * 1.25 + vec2(uTime * 0.06 * speedScale, -uTime * 0.04 * speedScale));
-  float laciness = waterValueNoise(vWorldPosition.xz * 3.4 - vec2(uTime * 0.11 * speedScale, uTime * 0.08 * speedScale));
+  vec3 skyKeyDir = normalize(vec3(-sunDir.x * 0.45, 0.86, -sunDir.z * 0.45));
+  vec3 skyHalfVector = normalize(skyKeyDir + viewDir);
+  float skySpec = pow(max(dot(waterNormal, skyHalfVector), 0.0), 24.0);
+  float skySpecStrength = isNeoHarbor ? 0.16 : (isKyoto ? 0.12 : 0.14);
+  waterColor += mix(uSkyMid, uSkyZenith, 0.35) * skySpec * skySpecStrength;
 
-  float lapWidth = 0.055 + 0.035 * sin(uTime * 1.65 * speedScale + vWorldPosition.x * 0.7 + vWorldPosition.z * 0.55) + breakup * 0.03;
+  // Lacy noise-broken shoreline waves & lapping seawall meniscus with fwidth AA
+  float aa = max(fwidth(shoreDist), 0.008);
+
+  float lapWidth = 0.055 + 0.035 * sin(uTime * 1.65 * speedScale + vWorldPosition.x * 0.7 + vWorldPosition.z * 0.55) + breakup * 0.03 + waveHeightNorm * 0.025;
   float shoreHug = (1.0 - smoothstep(lapWidth - aa * 1.5, lapWidth + 0.025 + aa * 1.5, openDist))
     * smoothstep(-0.08, 0.02, shoreDist)
     * shoreReveal;
 
-  float warpDist = shoreDist + (breakup - 0.5) * 0.36;
+  float warpDist = shoreDist + (breakup - 0.5) * 0.44 + waveHeightNorm * 0.22;
   float waveCycle = fract(warpDist * 0.62 - uTime * 0.24 * speedScale);
-  float rawCrests = smoothstep(0.04, 0.10, waveCycle) * (1.0 - smoothstep(0.10, 0.21, waveCycle));
+  float rawCrests = smoothstep(0.03, 0.13, waveCycle) * (1.0 - smoothstep(0.13, 0.30, waveCycle));
 
   float laceThreshold = mix(0.28, 0.74, clamp(openDist / 3.0, 0.0, 1.0));
   float laceMask = smoothstep(laceThreshold, laceThreshold + 0.20, breakup * 0.58 + laciness * 0.42);
@@ -797,16 +892,20 @@ void main() {
     }
   }
 
-  float farFoamSparkle = smoothstep(0.76, 0.96, breakup * 0.6 + laciness * 0.4) * 0.024 * (isCoastal ? 1.0 : 0.35);
+  float crestFoamScale = isCoastal ? 0.14 : (isKyoto ? 0.03 : 0.07);
+  float crestHighlight = smoothstep(0.56, 0.94, waveHeightNorm)
+    * smoothstep(0.44, 0.78, breakup * 0.6 + laciness * 0.4)
+    * smoothstep(1.2, 4.5, revealedOpenDist)
+    * crestFoamScale;
   float foamMask = isNeoHarbor
-    ? (shoreHug * 0.34 + lacyWaves * 0.14 + boatWake * 0.24 + farFoamSparkle)
+    ? (shoreHug * 0.34 + lacyWaves * 0.14 + boatWake * 0.24 + crestHighlight)
     : (isKyoto
-      ? (shoreHug * 0.44 + lacyWaves * 0.24 + boatWake * 0.28 + farFoamSparkle)
-      : (shoreHug * 0.78 + lacyWaves * 0.56 + boatWake * 0.34 + farFoamSparkle));
+      ? (shoreHug * 0.44 + lacyWaves * 0.24 + boatWake * 0.28 + crestHighlight)
+      : (shoreHug * 0.78 + lacyWaves * 0.56 + boatWake * 0.34 + crestHighlight));
   foamMask = clamp(foamMask, 0.0, 1.0);
 
   // Subtle ambient shadow modulation on foam so cast tower shadows look continuous
-  vec3 shadedFoam = uFoamColor * mix(0.76, 1.0, sunShadow);
+  vec3 shadedFoam = uFoamColor * mix(0.80, 1.0, waterShadowFactor);
   vec3 finalColor = mix(waterColor, shadedFoam, foamMask);
 
   // Balanced horizon fog (no foreground washout)
