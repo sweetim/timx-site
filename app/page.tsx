@@ -15,7 +15,18 @@ import {
 } from "@/app/_components/brand-icons"
 import CinematicBackdrop from "@/app/_components/CinematicBackdrop"
 import type { DoodleJourneyChapter } from "@/app/_components/DoodleJourney"
-import { ItemListJsonLd, PersonJsonLd } from "@/app/_components/json-ld"
+import {
+  ItemListJsonLd,
+  PersonJsonLd,
+  ProfilePageJsonLd,
+  WebSiteJsonLd,
+} from "@/app/_components/json-ld"
+import {
+  AUTHOR_NAME,
+  buildPageMetadata,
+  SITE_NAME,
+  SITE_ORIGIN,
+} from "@/app/_lib/metadata"
 import Profile, {
   type ProfileApplicationLink,
   type ProfileFeaturedLink,
@@ -24,10 +35,9 @@ import Profile, {
 import { tools } from "@/app/developer/_lib/tools"
 import opengraph from "@/app/opengraph.jpg"
 
-const siteUrl = "https://timx.co"
-const homepageTitle = "Tim — Robotics & AI Engineer in Tokyo"
+const homepageTitle = "Swee Tim Ho (Tim) — Robotics, AI & Dev Tools | timx"
 const homepageDescription =
-  "Tokyo-based robotics and AI engineer. Pioneered Japan's first public-road delivery robots, now architecting global enterprise GenAI platforms and building free browser tools for developers."
+  "Swee Tim Ho (Tim) — Tokyo robotics & AI engineer. Built Japan's first public-road delivery robots, enterprise GenAI platforms, and free browser dev tools."
 
 const featuredToolSlugs = [
   "bitwise-visualizer",
@@ -147,27 +157,14 @@ function getFeaturedToolLinks(): ProfileFeaturedLink[] {
   return links
 }
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPageMetadata({
   title: homepageTitle,
+  absoluteTitle: true,
   description: homepageDescription,
-  alternates: { canonical: siteUrl },
-  authors: [{ name: "Tim", url: siteUrl }],
-  creator: "Tim",
-  openGraph: {
-    type: "website",
-    url: siteUrl,
-    siteName: "timx",
-    title: homepageTitle,
-    description: homepageDescription,
-    images: [opengraph.src],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: homepageTitle,
-    description: homepageDescription,
-    images: [opengraph.src],
-  },
-}
+  path: "/",
+  openGraphImageAlt:
+    "Swee Tim Ho (Tim) — Robotics & AI Engineer and Free Developer Tools on timx",
+})
 
 function getProfile(): ProfileProps {
   return {
@@ -231,12 +228,28 @@ export default function Home() {
 
   return (
     <>
+      <WebSiteJsonLd
+        name={SITE_NAME}
+        alternateName={["timx.co", "Tim Developer Tools"]}
+        url={SITE_ORIGIN}
+        description={homepageDescription}
+      />
+      <ProfilePageJsonLd
+        name={homepageTitle}
+        description={homepageDescription}
+        url={SITE_ORIGIN}
+      />
       <PersonJsonLd
-        name="Tim"
-        url={siteUrl}
+        name={AUTHOR_NAME}
+        alternateName={["Tim", "timx", "sweetim"]}
+        url={SITE_ORIGIN}
         jobTitle="Robotics & AI Engineer"
         description={homepageDescription}
-        image={`${siteUrl}${opengraph.src}`}
+        image={`${SITE_ORIGIN}${opengraph.src}`}
+        address={{
+          addressLocality: "Tokyo",
+          addressCountry: "JP",
+        }}
         knowsAbout={[
           "Embedded systems",
           "Mobile development",
@@ -256,14 +269,14 @@ export default function Home() {
         ]}
       />
       <ItemListJsonLd
-        name="Projects, Apps & Developer Tools by Tim"
-        description="Interactive projects, iOS apps, and free browser-based developer tools built by Tim."
+        name="Projects, Apps & Developer Tools by Swee Tim Ho (Tim)"
+        description="Interactive projects, iOS apps, and free browser-based developer tools built by Swee Tim Ho (Tim)."
         items={listedWork.map(({ title, href, description }) => ({
           name: title,
           url:
             href.startsWith("https://") || href.startsWith("http://")
               ? href
-              : `${siteUrl}${href}`,
+              : `${SITE_ORIGIN}${href}`,
           description,
         }))}
       />
@@ -285,6 +298,12 @@ export default function Home() {
                 Developer Tools
               </Link>
               <Link
+                href="/gitropolis"
+                className="rounded underline-offset-4 transition-colors hover:text-[#b5381d] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b]"
+              >
+                Gitropolis
+              </Link>
+              <Link
                 href="/privacy"
                 className="rounded underline-offset-4 transition-colors hover:text-[#b5381d] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b]"
               >
@@ -298,7 +317,7 @@ export default function Home() {
               </Link>
             </nav>
             <span className="tabular-nums">
-              &copy; {new Date().getFullYear()} Tim
+              &copy; {new Date().getFullYear()} {AUTHOR_NAME} ({SITE_NAME})
             </span>
           </div>
         </footer>

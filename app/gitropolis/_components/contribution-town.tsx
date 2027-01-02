@@ -72,6 +72,7 @@ type ContributionTownProps = {
   onSignOut?: () => void
   headerRightSlot?: ReactNode
   hideChrome?: boolean
+  headingAsH1?: boolean
 }
 
 let cachedWebGlSupport: boolean | null = null
@@ -118,6 +119,7 @@ export function ContributionTown({
   onSignOut,
   headerRightSlot,
   hideChrome = false,
+  headingAsH1 = false,
 }: ContributionTownProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const controllerRef = useRef<TownSceneController | null>(null)
@@ -652,9 +654,15 @@ export function ContributionTown({
                 )}
                 aria-hidden="true"
               />
-              <span className="font-display shrink-0 text-sm font-bold">
-                Gitropolis
-              </span>
+              {headingAsH1 ? (
+                <h1 className="font-display shrink-0 text-sm font-bold">
+                  {user ? `@${user.login}'s Gitropolis` : "Gitropolis"}
+                </h1>
+              ) : (
+                <span className="font-display shrink-0 text-sm font-bold">
+                  Gitropolis
+                </span>
+              )}
 
               {user ? (
                 <div className="flex shrink-0 items-center gap-1.5">

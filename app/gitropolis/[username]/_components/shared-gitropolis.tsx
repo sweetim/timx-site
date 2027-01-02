@@ -211,6 +211,7 @@ export function SharedGitropolis({
               initialTimeOfDay={initialTimeOfDay}
               shareUsername={user.login}
               user={user}
+              headingAsH1
               onSwitchToHeatmap={() => setViewMode("heatmap")}
               headerRightSlot={
                 <Link
@@ -257,9 +258,9 @@ export function SharedGitropolis({
                     className="size-10 rounded-full"
                   />
                   <div>
-                    <p className="text-sm font-semibold text-dev-text">
+                    <h1 className="text-sm font-semibold text-dev-text">
                       {user.name ?? `@${user.login}`}
-                    </p>
+                    </h1>
                     <p className="text-xs text-dev-text-secondary">
                       @{user.login} ·{" "}
                       {heatmapTotalContributions.toLocaleString()} contribution

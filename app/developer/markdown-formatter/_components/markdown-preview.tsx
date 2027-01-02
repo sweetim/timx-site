@@ -1,6 +1,6 @@
 import clsx from "clsx"
 import type { FC } from "react"
-import Markdown from "react-markdown"
+import Markdown, { type Components } from "react-markdown"
 import remarkGfm from "remark-gfm"
 
 type MarkdownPreviewProps = {
@@ -10,10 +10,6 @@ type MarkdownPreviewProps = {
 
 const PREVIEW_STYLES = [
   "text-dev-text text-sm leading-relaxed",
-  "[&_h1]:text-lg [&_h1]:font-semibold [&_h1]:mt-4 [&_h1]:mb-2",
-  "[&_h2]:text-base [&_h2]:font-semibold [&_h2]:mt-4 [&_h2]:mb-2",
-  "[&_h3]:text-sm [&_h3]:font-semibold [&_h3]:mt-3 [&_h3]:mb-1",
-  "[&_h4]:text-sm [&_h4]:font-semibold [&_h4]:mt-2 [&_h4]:mb-1",
   "[&_p]:my-2",
   "[&_ul]:list-disc [&_ul]:pl-5 [&_ul]:my-2",
   "[&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:my-2",
@@ -30,10 +26,36 @@ const PREVIEW_STYLES = [
   "[&_img]:max-w-full",
 ]
 
+const PREVIEW_COMPONENTS: Components = {
+  h1: ({ children }) => (
+    <h2 className="mt-4 mb-2 text-lg font-semibold">{children}</h2>
+  ),
+  h2: ({ children }) => (
+    <h3 className="mt-4 mb-2 text-base font-semibold">{children}</h3>
+  ),
+  h3: ({ children }) => (
+    <h4 className="mt-3 mb-1 text-sm font-semibold">{children}</h4>
+  ),
+  h4: ({ children }) => (
+    <h5 className="mt-2 mb-1 text-sm font-semibold">{children}</h5>
+  ),
+  h5: ({ children }) => (
+    <h6 className="mt-2 mb-1 text-sm font-semibold">{children}</h6>
+  ),
+  h6: ({ children }) => (
+    <p className="mt-2 mb-1 text-sm font-semibold">{children}</p>
+  ),
+}
+
 const MarkdownPreview: FC<MarkdownPreviewProps> = ({ content, className }) => {
   return (
     <div className={clsx(PREVIEW_STYLES, className)}>
-      <Markdown remarkPlugins={[remarkGfm]}>{content}</Markdown>
+      <Markdown
+        remarkPlugins={[remarkGfm]}
+        components={PREVIEW_COMPONENTS}
+      >
+        {content}
+      </Markdown>
     </div>
   )
 }

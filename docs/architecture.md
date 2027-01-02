@@ -62,17 +62,17 @@ All developer tool routes are static (no dynamic segments). The LLM Pricing tool
    - **Act II — Starlight Blueprint & Ring-Style Inscription (`DoodleJourney`, `#journey`)**: a sticky full-viewport stage (`min-h-[540dvh]` when scroll pinning is active) that opens directly in deep architectural cobalt-navy twilight blueprint (`#0a182e`–`#193861`) zoomed onto Chapter I (`2008–2012`) with Chapters II–V dormant until scrolled, and dissolves through a brief golden dawn surge into the **original sky-blue → warm-peach palette** (`/bg.webp` on desktop, `/bg-mobile.webp` on mobile, with white chalk strokes and coral-red `UNIQLO` accent) at the Finale. `StarlightJourneyCanvas` runs an unscaled full-viewport WebGL2-native camera fragment shader (zero CSS canvas scaling) over lossless 1× RGB Signed Distance Field textures (`public/journey/doodle-sdf-desktop.webp` / `public/journey/doodle-sdf-mobile.webp`, derived from 4×-supersampled exact EDT: R = tight SDF, G = wide unsigned distance for analytical exponential bloom, B = crisp `UNIQLO` red accent mask) plus the original backdrop textures (with automatic SVG fallback on context loss, unsupported WebGL2, or `prefers-reduced-motion`) alongside a Canvas 2D ambient starlight mote layer. A shared exact projection helper (`computeStageCameraMetrics` / `computeSvgViewBox` / `projectArtworkPointToStage`) keeps the WebGL2 canvas, ref-driven SVG `viewBox`, and fixed-size interactive signpost beacons pixel-locked across desktop zoom and full-width mobile vertical panning (`zoom: 1.0`). Segmented road trails distinguish pixel-traced `"drawn"` glowing roads from delicate masked dashed whitespace `"bridge"` connectors and fade out cleanly with the compass rose on the Finale. Includes an inscribed cinema chapter plate (inline `Cinzel` Roman numeral in the period badge + left-to-right `starlight-inscribe-title` reveal), Director's Cut auto-play pacing (~15s), keyboard navigation (`←`/`→`/`Space`), `IntersectionObserver` offscreen pause, and a `Skip to work` anchor.
    - **Act III — `Things I've Built` (`max-w-6xl`)**: coastal sky-mist to sunlit parchment band (`#ebf2f7` → `#f2ece1` → `#f5efe4`) backed by `CoastalContoursBackground` (WebGL2 per-pixel `fwidth` anti-aliased coastal topographic tidelines with minor/index/shoreline hierarchy, subtle cerulean shallows wash, warm dune tint, single terracotta ridge accent, transform-free `[data-coastal-obstacle]` layout measurement driving rounded-rectangle SDF island-shelf contour deflection plus radiating breaking tide crests and surf foam around the 3 solid showcase cards, tidal ebb-and-flow, scroll parallax, damped mouse-only pointer deflection, `IntersectionObserver` offscreen pause, `prefers-reduced-motion` static frame, and static SVG/CSS fallback), framing a scroll-revealed (`CinematicBandReveal` with `amount: "some"`) asymmetric header, a lifted widescreen Gitropolis feature stage (featuring the captured live 3D Townscaper island image `/gitropolis-preview.webp` with subtle hover zoom and navy-tinted elevation shadow), a responsive 2-column lifted iOS app showcase row (`Catania Board Game` and `Vispark - Summarize Video` with self-hosted squircle icons linking directly to region-neutral App Store pages), an editorial full-width tool ledger with tabular ordinals and category-tinted icon tiles derived from the tool registry, and a `View all <N> tools` CTA.
    - **Act IV — `Connect` (`max-w-6xl`)**: translucent sunlit horizon band with an asymmetric 12-column heading and 6-link responsive social dock where outer hit targets stay stationary on hover and inner rows shift subtly.
-4. The page exports homepage-specific metadata, Open Graph metadata, Twitter metadata, Person JSON-LD (including the Apple Developer profile in `sameAs`), and ItemList JSON-LD covering the spotlight project, iOS apps, and highlighted tools.
-5. `app/layout.tsx` loads `Bricolage_Grotesque` (`--font-bricolage`) and `Cinzel` (`--font-cinzel`) alongside `Mali` (`--font-mali`) so `--font-display` powers homepage display headlines, `--font-inscription` styles inline Roman numerals on the journey timeline, and `Mali` remains the default site-wide body font.
+4. The page exports homepage-specific metadata via `buildPageMetadata` (`app/_lib/metadata.ts`), complete Open Graph and Twitter Card metadata, `WebSite`, `ProfilePage`, `Person` (named `"Swee Tim Ho"` with `alternateName`, Tokyo `address`, and Apple Developer profile in `sameAs`), and `ItemList` JSON-LD covering the spotlight project, iOS apps, and highlighted tools.
+5. `app/layout.tsx` loads `Bricolage_Grotesque` (`--font-bricolage`), `Cinzel` (`--font-cinzel`, `preload: false`), and `Mali` (`--font-mali`) with `display: "swap"` so `--font-display` powers homepage display headlines, `--font-inscription` styles inline Roman numerals on the journey timeline, and `Mali` remains the default site-wide body font.
 
 ### Developer tools (`/developer/*`)
 
 1. `app/developer/layout.tsx` wraps all developer routes with a `NavBar` inside an `h-dvh overflow-hidden` column container and renders page content inside a scrollable `<main>` landmark.
-2. `app/developer/page.tsx` renders the `ToolDirectory` client component above a normal-flow safe-area-aware footer and updates SEO metadata/JSON-LD from the tool registry in `app/developer/_lib/tools.ts`.
+2. `app/developer/page.tsx` renders the `ToolDirectory` client component above a visible `ToolGuideSection` (overview, capabilities, FAQs with `FAQPage` JSON-LD, and footer) and builds full-catalog SEO metadata via `buildPageMetadata`.
 3. `ToolDirectory` imports `tools` directly, providing client-side search (`/` shortcut on larger screens, `Escape` to clear, `text-base sm:text-sm` to avoid iOS zoom, hidden native WebKit search cancel button so only the custom clear button shows), `min-w-0` category filter pills (`All`, `Data & APIs`, `Media & Web`, `Utilities & AI`) that scroll horizontally in a single row on mobile without overflowing `<main>`, touch-friendly `min-h-10` mobile controls, compact horizontal tool rows on mobile transitioning to the multi-column card grid on `sm+`, category-tinted icon badges, and a `Network` badge for tools that fetch external data.
 4. `NavBar` renders a compact active-tool trigger with a slide-down tool switcher menu (`overscroll-contain` and bottom safe-area padding, plus quick links to All Tools and Home, backdrop click, and `Escape` dismissal) on mobile, and a horizontal tool strip on `sm+` that highlights the active tool (`aria-current="page"`), auto-scrolls it into view, shows conditional left/right overflow fades, and only maps vertical wheel scrolling to horizontal scrolling when the strip overflows and is not at an edge.
-5. Each tool page (e.g. `json-viewer/page.tsx`) sets page metadata, renders non-visual practical SEO content, and renders its client component.
-6. The LLM Pricing page renders a server-rendered H1 and introductory paragraph, then the `LlmUsage` client component, which fetches model data from the OpenRouter API and provides interactive sorting (including a `text-base sm:text-xs` mobile sort select that defaults `"created"` / Newest to descending order and a direction toggle), horizontally scrollable release filters on mobile, responsive model cards on mobile alongside the sortable desktop table, and a responsive `CostCalculatorDialog` with stacked token inputs, touch-friendly controls, and mobile comparison cards.
+5. Each tool page (e.g. `json-viewer/page.tsx`) sets keyword-targeted page metadata via `buildPageMetadata` (preserving canonical, Open Graph `type`/`siteName`/`images`, and Twitter Cards), renders `BreadcrumbList` and `WebApplication` JSON-LD, renders its interactive tool workspace, and places a visible below-the-fold `ToolGuideSection` (overview, capability highlights, how-to steps, visible FAQs paired with `FAQPage` JSON-LD, related-tool links, and a consistent footer).
+6. The LLM Pricing page renders a persistent `LLM Pricing Comparison` H1 and intro in both loading and loaded states inside `LlmUsage`, fetches live OpenRouter model data client-side with interactive sorting (including a `text-base sm:text-xs` mobile sort select that defaults `"created"` / Newest to descending order and a direction toggle), horizontally scrollable release filters on mobile, responsive model cards on mobile alongside the sortable desktop table, a responsive `CostCalculatorDialog`, and keeps `LlmUsageInfo` plus `ToolGuideSection` visibly rendered below the table in both SSR and hydrated views.
 7. The OG Preview page uses a server action (`fetchOgData`) to validate and fetch a user-provided URL server-side, parse its HTML for meta tags, and return structured OG data to the client component for display with a shared responsive `UrlForm`, `min-h-full` non-clipping states, platform cards (with truncated `DiscordPreview` site name and hostname), and stacked Raw Tags rows on mobile.
 8. The OpenAPI Viewer page lets users upload an OpenAPI 3.x JSON or YAML file, puts the upload zone above the feature cards on mobile via `LandingHeader`/`LandingFeatures`, uses a slide-over mobile `EndpointSidebar` drawer below `md` with an `"Endpoints"` trigger, parses the spec client-side, and renders an endpoint explorer grouped by tags with wrapping method/path headers, parameter tables, request/response schema views, and improvement suggestions.
 
@@ -103,7 +103,7 @@ All developer tool routes are static (no dynamic segments). The LLM Pricing tool
 
 ### Bitwise Visualizer flow
 
-1. `/developer/bitwise-visualizer` renders a visible `Bitwise Visualizer` H1 and subtitle, the client component workspace, plus non-visual practical SEO content in the route.
+1. `/developer/bitwise-visualizer` server-renders the `Bitwise Visualizer` H1, subtitle, and interactive client workspace directly (without `ssr: false`), followed by a visible below-the-fold `ToolGuideSection`.
 2. The user selects a bit width (8, 16, 32, or 64) and an operator (AND, OR, XOR, NOT, SHL, SHR). Switching width remasks both operands to the new width.
 3. Two operands A and B each expose synced Hex/Dec/Bin inputs; editing any one parses it in that base (BigInt) and regenerates the other two. NOT is unary (only A is shown); SHL/SHR treat B as the shift count.
 4. Each operand renders as an aligned bit grid grouped into nibbles with the matching hex digit above each group, so hex-to-binary comparison is immediate. Set bits are highlighted; bits where A and B differ get an orange ring for AND/OR/XOR.
@@ -111,7 +111,7 @@ All developer tool routes are static (no dynamic segments). The LLM Pricing tool
 
 ### JSON Viewer flow
 
-1. The page renders a visible JSON Viewer H1 in the tool header plus non-visual practical SEO content in the route.
+1. The page renders a visible JSON Viewer H1 in the tool header above the workspace, followed by a visible below-the-fold `ToolGuideSection`.
 2. User types or pastes JSON into the input textarea (`text-base sm:text-sm` with scroll synced to the whitespace overlay).
 3. `useMemo` parses the input; errors are caught and displayed.
 4. Valid JSON is rendered as a collapsible tree via recursive `JsonTreeNode` components.
@@ -166,7 +166,7 @@ All developer tool routes are static (no dynamic segments). The LLM Pricing tool
 
 ### QR Stream flow
 
-1. `/developer/qr-stream` renders the `QrStream` client component with a labeled, full-width-on-mobile Encode/Decode mode toggle, plus non-visual practical SEO content in the route.
+1. `/developer/qr-stream` renders the `QrStream` client component with a labeled, full-width-on-mobile Encode/Decode mode toggle, followed by a visible below-the-fold `ToolGuideSection`.
 2. Encoding: the user uploads a file, which is split into ~700-byte chunks. Frame 1 is a JSON header (file name, MIME type, size, total frames) and each following frame is a JSON envelope with a 1-based frame index and base64 chunk, rendered to a QR code on demand via the `qrcode` library inside a responsive square container (clearing inline `width`/`height` styles set by `toCanvas` so the QR never overflows mobile viewports).
 3. The stream plays like a video on a canvas with touch-friendly labeled play/pause, prev/next, loop, and a 1–10 fps frame-rate control. The encoder shows file size, frame count, and estimated transfer time, and can record the stream into a downloadable WebM video via `canvas.captureStream` + `MediaRecorder` (hidden when unsupported).
 4. Decoding: the user picks a live camera (`getUserMedia`, rear-facing preferred) or a user-provided video file (with a `"Choose another video"` button once loaded) inside a responsive viewport-scaled preview (`max-h-[55dvh]` camera / `max-h-[50dvh]` video on mobile). A `requestAnimationFrame` loop draws each playing video frame to an offscreen canvas and scans it with the `jsqr` library.
@@ -175,7 +175,7 @@ All developer tool routes are static (no dynamic segments). The LLM Pricing tool
 
 ### Gitropolis flow
 
-1. `/gitropolis` renders a server-rendered `LandingSection` (H1, feature cards) passed into the `Gitropolis` client component, plus breadcrumb and WebApplication JSON-LD.
+1. `/gitropolis` renders a server-rendered `LandingSection` (H1, feature cards) and a sunlit below-the-fold guide/FAQ/footer section passed into the `Gitropolis` client component (which renders the welcome overlay and demo archipelago immediately on SSR with top-left links back to `/` and `/developer`, then seamlessly transitions to `ready` if a server-side GitHub session exists), plus `BreadcrumbList`, `WebApplication`, and `FAQPage` JSON-LD.
 2. On mount, the client component calls the `getGithubData` server action, which reads the `gitropolis_token` httpOnly cookie. With no token it returns `unauthenticated`; otherwise it makes two GitHub GraphQL calls — first `viewer { login name avatarUrl createdAt }` to learn the account's first year, then one query with an aliased `contributionsCollection` (Jan 1 – Dec 31) per year from that first year to the current year — and returns the viewer profile plus one `YearContributions` entry per year. Intensity level is derived server-side as `colors.indexOf(day.color)`. The access token never leaves the server.
 3. The `unauthenticated` phase renders the live multi-year demo archipelago (`ContributionTown` with deterministic `createDemoMultiYearContributions`) full-bleed behind a frosted-glass welcome overlay (`landingContent`, optional decoded `?error=` banner, `UsernameLookupForm` accepting plain usernames, `@username`, or `github.com/<username>` URLs and routing directly to `/gitropolis/[username]`, an `"or"` divider, and the `"Sign in with GitHub"` link to `/api/github/login`). Both the welcome and `error` overlays sit over the full-bleed canvas with safe-area padding and internal vertical scrolling on short or landscape viewports.
 4. `GET /api/github/login` generates a random `state`, stores it in a short-lived `gitropolis_oauth_state` httpOnly cookie, and redirects to GitHub's authorize URL with the `read:user` scope and a `redirect_uri` derived from the request origin.
@@ -206,7 +206,7 @@ All developer tool routes are static (no dynamic segments). The LLM Pricing tool
 | `mise.toml` | Pins Bun 1 for local development via mise |
 | `bun.lock` | Bun dependency lockfile for the main application |
 | `next-env.d.ts` | Next.js generated type declarations |
-| `next.config.ts` | Next.js configuration (TypeScript build config with `ignoreBuildErrors` and `tsconfigPath`, image remote patterns, WASM content-type header) |
+| `next.config.ts` | Next.js configuration (TypeScript build config with `ignoreBuildErrors` and `tsconfigPath`, image remote patterns, permanent `/developer/llm` → `/developer/llm-usage` redirect, global security headers, WASM content-type header) |
 | `tsconfig.json` | TypeScript configuration |
 | `tsconfig.build.json` | Production build TypeScript config extending `tsconfig.json`, excluding Storybook stories, `.next/dev/types`, and `.agents` |
 | `postcss.config.mjs` | PostCSS with Tailwind |
@@ -230,11 +230,13 @@ Generated or dependency-managed directories such as `.next/`, `node_modules/`, `
 
 | File | Purpose |
 |---|---|
-| `app/layout.tsx` | Root layout (`Mali`, `Bricolage_Grotesque`, and `Cinzel` fonts, `viewportFit: "cover"` viewport config, global CSS, Google Analytics) |
-| `app/page.tsx` | Home page - personal profile landing page wrapped in `.profile-stage` with `CinematicBackdrop`, `<main>`, integrated warm-ivory credits `<footer>`, homepage metadata, Person JSON-LD, ItemList JSON-LD, Gitropolis spotlight, and selected developer-tool links |
+| `app/layout.tsx` | Root layout (`Mali`, `Bricolage_Grotesque`, and `Cinzel` fonts with `display: "swap"`, `viewportFit: "cover"` viewport config, site icons, global CSS, Google Analytics) |
+| `app/manifest.ts` | Web App Manifest (`manifest.webmanifest`) metadata route |
+| `app/page.tsx` | Home page - personal profile landing page wrapped in `.profile-stage` with `CinematicBackdrop`, `<main>`, integrated warm-ivory credits `<footer>`, homepage metadata via `buildPageMetadata`, `WebSite`, `ProfilePage`, `Person`, and `ItemList` JSON-LD, Gitropolis spotlight, and selected developer-tool links |
 | `app/not-found.tsx` | Custom 404 page with "go home" link |
-| `app/robots.ts` | robots.txt generation (allows all, references sitemap) |
+| `app/robots.ts` | robots.txt generation (allows `/`, disallows `/api/`, references sitemap) |
 | `app/sitemap.ts` | XML sitemap listing all static pages, including developer tools |
+| `app/_lib/metadata.ts` | Shared `buildPageMetadata` helper and canonical/brand constants guaranteeing consistent canonical, Open Graph, and Twitter Card metadata across routes |
 | `app/globals.css` | Tailwind import, theme tokens (`--font-display`, `--font-sans`, dev palette), scrollbar styles (including sunlit `html:has(.profile-stage)` scrollbar), maker profile background styling, scoped `.profile-stage` tokens/selection, sunlit sunlight bloom/horizon veil, pure-CSS masked hero reveal keyframes, and global button bounce (hover scale scoped to `@media (hover: hover)`) |
 | `app/privacy/page.tsx` | Privacy policy page |
 | `app/terms/page.tsx` | Terms of service page |
@@ -248,17 +250,18 @@ Generated or dependency-managed directories such as `.next/`, `node_modules/`, `
 | `app/_components/StarlightJourneyCanvas.tsx` | Client component running the WebGL2-native camera SDF stroke-ignition and original-palette Finale shader (analytical halos, `dFdx`/`dFdy` anti-aliasing, seamless sky-peach margins) and Canvas 2D ambient starlight motes layer |
 | `app/_components/DoodleJourney.stories.tsx` | Storybook stories for `DoodleJourney` (`EntryStage`, `Default`, `RoboticsChapter`, `EnterpriseGenAiChapter`, `MobileViewport`, `FinaleDaylight`) |
 | `app/_components/Profile.tsx` | Server Component rendering the open 4-act Sunlit Studio Stage profile page: timx logo masthead and nav, multiplane robot diorama with masked display title, `DoodleJourney` illuminated timeline, Gitropolis 3-plane harbor diorama spotlight, editorial tool ledger, and Connect social dock |
-| `app/_components/json-ld.tsx` | JSON-LD structured data components (Person, ItemList, WebApplication, BreadcrumbList) |
+| `app/_components/json-ld.tsx` | JSON-LD structured data components (`WebSiteJsonLd`, `ProfilePageJsonLd`, `PersonJsonLd`, `ItemListJsonLd`, `WebApplicationJsonLd`, `BreadcrumbListJsonLd`, `FrequentlyAskedQuestionsJsonLd`) |
 | `app/developer/layout.tsx` | Developer section layout with NavBar, `h-dvh` overflow containment, and scrollable `<main>` landmark |
-| `app/developer/page.tsx` | Developer tools index page with `ToolDirectory`, normal-flow footer, and full-catalog SEO metadata |
+| `app/developer/page.tsx` | Developer tools index page with `ToolDirectory`, visible `ToolGuideSection` (FAQs + footer), and full-catalog SEO metadata |
 | `app/developer/_lib/tools.ts` | Tool registry (name, slug, description, icon, category, runtime) |
 | `app/developer/_components/nav-bar.tsx` | Top navigation bar for developer section with a mobile tool-switcher dropdown menu and a desktop (`sm+`) horizontal strip with overflow fades, active auto-scroll, and bounded wheel scrolling |
 | `app/developer/_components/tool-directory.tsx` | Client-side searchable and category-filterable developer tools grid with runtime badges |
-| `app/developer/_components/seo-content.tsx` | Shared non-visual practical SEO content block for developer tool pages |
+| `app/developer/_components/tool-guide-section.tsx` | Shared visible below-the-fold guide, capability highlights, how-to steps, FAQs (paired with `FAQPage` JSON-LD), related-tool links, and developer footer |
+| `app/developer/_components/tool-guide-section.stories.tsx` | Storybook story for `ToolGuideSection` |
 | `app/developer/_components/stepper-input.tsx` | Reusable numeric stepper input used by image editor controls |
 | `app/developer/_components/button-click-feedback.stories.tsx` | Storybook showcase of global button click feedback styles |
 | `app/developer/_components/number-input.stories.tsx` | Storybook showcase of number input styles |
-| `app/developer/bitwise-visualizer/_components/bitwise-visualizer.tsx` | Client-only dynamic (`ssr: false`) wrapper that loads the implementation |
+| `app/developer/bitwise-visualizer/_components/bitwise-visualizer.tsx` | Client re-export wrapper for SSR-enabled `BitwiseVisualizer` |
 | `app/developer/bitwise-visualizer/_components/bitwise-visualizer-impl.tsx` | Bitwise Visualizer client component (BigInt bitwise ops, synced hex/dec/bin inputs, nibble-grouped bit grids, clickable bits; persisted width/operator via localStorage) |
 | `app/developer/bitwise-visualizer/page.tsx` | Bitwise Visualizer route page |
 | `app/developer/json-viewer/_components/json-viewer.tsx` | JSON Viewer client component with crawlable H1 and tool workspace |
@@ -278,9 +281,9 @@ Generated or dependency-managed directories such as `.next/`, `node_modules/`, `
 | `app/developer/db-explorer/_components/result-table.tsx` | Generic SQL result table rendering (virtualized) |
 | `app/developer/db-explorer/_components/pagination.tsx` | Paginated prev/next navigation for query results |
 | `app/developer/db-explorer/page.tsx` | DB Explorer route page |
-| `app/developer/image-editor/_components/image-editor.tsx` | Combined Image Editor workspace with tool rail, canvas, and properties panel |
-| `app/developer/image-editor/_components/editor-info-content.tsx` | SEO/help content shown from the Image Editor info panel |
-| `app/developer/image-editor/page.tsx` | Image Editor route page with metadata, WebApplication JSON-LD, and a non-visual H1 |
+| `app/developer/image-editor/_components/image-editor.tsx` | Combined Image Editor workspace with SSR-rendered H1 header, tool rail, canvas, and properties panel |
+| `app/developer/image-editor/_components/editor-info-content.tsx` | Help content shown from the Image Editor info overlay |
+| `app/developer/image-editor/page.tsx` | Image Editor route page with metadata, WebApplication JSON-LD, and below-the-fold `ToolGuideSection` |
 | `app/developer/image-editor/_components/background-remover/index.tsx` | Background Remover client component with AI and static-color removal actions |
 | `app/developer/image-editor/_components/background-remover/types.ts` | Status, phase, and per-image processing types |
 | `app/developer/image-editor/_components/background-remover/constants.ts` | Compute step labels, progress ring dimensions, and static color removal defaults |
@@ -367,8 +370,8 @@ Generated or dependency-managed directories such as `.next/`, `node_modules/`, `
 | `app/developer/qr-stream/_components/encoder.tsx` | QR Stream encoder (file upload, chunked QR frames, playback controls, WebM export via MediaRecorder) |
 | `app/developer/qr-stream/_components/decoder.tsx` | QR Stream decoder (live camera and video-file scanning via jsqr, frame collection, progress, file reassembly and download) |
 | `app/developer/qr-stream/_lib/qr-protocol.ts` | QR Stream frame protocol (chunking, JSON envelopes, base64 helpers, frame parsing, file assembly) |
-| `app/gitropolis/page.tsx` | Gitropolis route page (metadata with static OG/Twitter image, JSON-LD, SEO content, client orchestrator) |
-| `app/gitropolis/[username]/page.tsx` | Dynamic public share page for a GitHub user's Gitropolis town with personalized `generateMetadata`, Breadcrumb JSON-LD, 404 handling, and transient error recovery |
+| `app/gitropolis/page.tsx` | Gitropolis route page (metadata via `buildPageMetadata`, Breadcrumb/WebApplication/FAQ JSON-LD, visible below-the-fold guide & footer, client orchestrator) |
+| `app/gitropolis/[username]/page.tsx` | Dynamic public share page for a GitHub user's Gitropolis town with personalized `generateMetadata`, clean base canonical URL (with `noindex` on non-default query variants), Breadcrumb & WebApplication JSON-LD, 404 handling, and transient error recovery |
 | `app/gitropolis/[username]/not-found.tsx` | Gitropolis-styled not-found recovery page for invalid or unknown GitHub usernames linking back to `/gitropolis` |
 | `app/gitropolis/[username]/_components/shared-gitropolis.tsx` | Public share client orchestrator (cached/on-demand `"All years"` and single-year switching, URL param sync, Town ↔ Heatmap toggle with stacked all-years view, Share link copy, `"Build yours"` CTA) |
 | `app/gitropolis/_components/gitropolis.tsx` | Gitropolis client orchestrator (auth phase machine, full-bleed multi-year demo archipelago backdrop with mobile-safe welcome and error overlays including `UsernameLookupForm` above the GitHub OAuth sign-in link, `"All years"` default year switcher, Share button in Heatmap, Town ↔ Heatmap view toggle, sign-out) |
@@ -421,6 +424,7 @@ Storybook stories are colocated with their UI components: `app/_components/Profi
 | `public/profile-image.webp` | Profile avatar image |
 | `public/timx-logo.png` | Site logo |
 | `public/sql-wasm.wasm` | sql.js WASM binary for client-side SQLite in DB Explorer |
+| `public/bitwise-visualizer-og.jpg` | Open Graph image for Bitwise Visualizer tool |
 | `public/image-editor-og.jpg` | Open Graph image for Image Editor tool |
 | `public/json-viewer-og.jpg` | Open Graph image for JSON Viewer tool |
 | `public/llm-pricing-og.jpg` | Open Graph image for LLM Pricing tool |
@@ -429,6 +433,7 @@ Storybook stories are colocated with their UI components: `app/_components/Profi
 | `public/black-screen-og.jpg` | Open Graph image for Black Screen tool |
 | `public/openapi-viewer-og.jpg` | Open Graph image for OpenAPI Viewer tool |
 | `public/markdown-formatter-og.jpg` | Open Graph image for Markdown Formatter tool |
+| `public/qr-stream-og.jpg` | Open Graph image for QR Stream tool |
 | `public/apps/catania-icon.webp` | Self-hosted 256×256 App Store icon for Catania Board Game on the homepage |
 | `public/apps/vispark-icon.webp` | Self-hosted 256×256 App Store icon for Vispark - Summarize Video on the homepage |
 | `public/gitropolis-og.jpg` | Static 1200×630 Open Graph snapshot of the 3D Gitropolis coastal town |
@@ -628,14 +633,34 @@ type DoodleJourneyProps = {
 ### JSON-LD types (app/_components/json-ld.tsx)
 
 ```typescript
+type PostalAddressData = {
+  addressLocality: string
+  addressCountry: string
+}
+
 type PersonJsonLdProps = {
   name: string
+  alternateName?: readonly string[]
   url: string
   jobTitle: string
   description: string
   image?: string
-  knowsAbout?: string[]
-  sameAs: string[]
+  address?: PostalAddressData
+  knowsAbout?: readonly string[]
+  sameAs: readonly string[]
+}
+
+type WebSiteJsonLdProps = {
+  name: string
+  alternateName?: readonly string[]
+  url: string
+  description: string
+}
+
+type ProfilePageJsonLdProps = {
+  name: string
+  description: string
+  url: string
 }
 
 type WebApplicationJsonLdProps = {
@@ -643,13 +668,23 @@ type WebApplicationJsonLdProps = {
   description: string
   url: string
   applicationCategory: string
-  featureList?: string[]
+  featureList?: readonly string[]
+  screenshot?: string
+}
+
+type FrequentlyAskedQuestion = {
+  question: string
+  answer: string
+}
+
+type FrequentlyAskedQuestionsJsonLdProps = {
+  items: readonly FrequentlyAskedQuestion[]
 }
 
 type ItemListJsonLdProps = {
   name: string
   description: string
-  items: { name: string; url: string; description: string }[]
+  items: readonly { name: string; url: string; description: string }[]
 }
 
 type BreadcrumbItem = {
@@ -658,7 +693,7 @@ type BreadcrumbItem = {
 }
 
 type BreadcrumbListJsonLdProps = {
-  items: BreadcrumbItem[]
+  items: readonly BreadcrumbItem[]
 }
 ```
 

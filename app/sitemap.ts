@@ -1,43 +1,48 @@
 import type { MetadataRoute } from "next"
+import { SITE_ORIGIN } from "./_lib/metadata"
 import { tools } from "./developer/_lib/tools"
 
-export default function sitemap(): MetadataRoute.Sitemap {
-  const base = "https://timx.co"
-  const now = new Date("2026-05-20")
+const LAST_UPDATED_DATE = new Date("2027-01-02")
 
+export default function sitemap(): MetadataRoute.Sitemap {
   return [
-    { url: base, lastModified: now, changeFrequency: "monthly", priority: 1.0 },
     {
-      url: `${base}/privacy`,
-      lastModified: now,
-      changeFrequency: "yearly",
-      priority: 0.3,
-    },
-    {
-      url: `${base}/terms`,
-      lastModified: now,
-      changeFrequency: "yearly",
-      priority: 0.3,
-    },
-    {
-      url: `${base}/developer`,
-      lastModified: now,
+      url: SITE_ORIGIN,
+      lastModified: LAST_UPDATED_DATE,
       changeFrequency: "monthly",
-      priority: 0.8,
+      priority: 1.0,
+    },
+    {
+      url: `${SITE_ORIGIN}/developer`,
+      lastModified: LAST_UPDATED_DATE,
+      changeFrequency: "monthly",
+      priority: 0.9,
     },
     ...tools.map((tool) => ({
-      url: `${base}/developer/${tool.slug}`,
-      lastModified: now,
+      url: `${SITE_ORIGIN}/developer/${tool.slug}`,
+      lastModified: LAST_UPDATED_DATE,
       changeFrequency: (tool.slug === "llm-usage" ? "weekly" : "monthly") as
         | "weekly"
         | "monthly",
-      priority: 0.7,
+      priority: 0.8,
     })),
     {
-      url: `${base}/gitropolis`,
-      lastModified: now,
+      url: `${SITE_ORIGIN}/gitropolis`,
+      lastModified: LAST_UPDATED_DATE,
       changeFrequency: "monthly",
-      priority: 0.7,
+      priority: 0.8,
+    },
+    {
+      url: `${SITE_ORIGIN}/privacy`,
+      lastModified: LAST_UPDATED_DATE,
+      changeFrequency: "yearly",
+      priority: 0.3,
+    },
+    {
+      url: `${SITE_ORIGIN}/terms`,
+      lastModified: LAST_UPDATED_DATE,
+      changeFrequency: "yearly",
+      priority: 0.3,
     },
   ]
 }

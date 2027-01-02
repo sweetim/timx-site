@@ -3,7 +3,10 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { match } from "ts-pattern"
-import { BreadcrumbListJsonLd } from "@/app/_components/json-ld"
+import {
+  BreadcrumbListJsonLd,
+  WebApplicationJsonLd,
+} from "@/app/_components/json-ld"
 import { ContributionTown } from "../_components/contribution-town"
 import { createDemoYearContributions } from "../_lib/demo-contributions"
 import { getCachedPublicGithubContributions } from "../_lib/public-github"
@@ -110,13 +113,15 @@ export async function generateMetadata({
           )
       : `Explore @${username}'s GitHub contributions as an interactive Townscaper-style 3D ${stylePhrase}.`
 
-  const canonicalUrl = buildGitropolisShareUrl({
+  const canonicalUrl = `${GITROPOLIS_SITE_ORIGIN}/gitropolis/${encodeURIComponent(username)}`
+  const shareUrl = buildGitropolisShareUrl({
     origin: GITROPOLIS_SITE_ORIGIN,
     username,
     year: resolvedSelection,
     combineMode,
     buildingStyle,
   })
+  const hasNonDefaultQueryParameters = shareUrl !== canonicalUrl
   const openGraphImageUrl = "/gitropolis-og.jpg"
 
   const imageAlt = match(resolvedSelection)
@@ -131,12 +136,15 @@ export async function generateMetadata({
     title: pageTitle,
     description: pageDescription,
     alternates: { canonical: canonicalUrl },
+    robots: hasNonDefaultQueryParameters
+      ? { index: false, follow: true }
+      : { index: true, follow: true },
     openGraph: {
       type: "website",
       siteName: "timx",
       title: `${pageTitle} | timx`,
       description: pageDescription,
-      url: canonicalUrl,
+      url: shareUrl,
       images: [
         {
           url: openGraphImageUrl,
@@ -200,6 +208,13 @@ export default async function SharedGitropolisPage({
               url: `${GITROPOLIS_SITE_ORIGIN}/gitropolis/${encodeURIComponent(data.user.login)}`,
             },
           ]}
+        />
+        <WebApplicationJsonLd
+          name={`${data.user.name ?? `@${data.user.login}`}'s Gitropolis`}
+          description={`Interactive 3D GitHub contribution town and yearly heatmap for @${data.user.login} on Gitropolis.`}
+          url={`${GITROPOLIS_SITE_ORIGIN}/gitropolis/${encodeURIComponent(data.user.login)}`}
+          applicationCategory="DeveloperApplication"
+          screenshot="/gitropolis-og.jpg"
         />
         <SharedGitropolis
           initialData={data}
