@@ -4,7 +4,6 @@ import {
   AlertCircle,
   Building2,
   Check,
-  Compass,
   Loader2,
   LogOut,
   Share2,
@@ -39,23 +38,13 @@ const ERROR_MESSAGES: Record<string, string> = {
 const DESTINATION = "/gitropolis"
 const LOGIN_HREF = "/api/github/login"
 
-function LoginButton({
-  label,
-  compact = false,
-}: {
-  label: string
-  compact?: boolean
-}) {
+function LoginButton({ label }: { label: string }) {
   return (
     <a
       href={LOGIN_HREF}
-      className={
-        compact
-          ? "inline-flex items-center gap-1.5 rounded-full bg-[#122033] px-3.5 py-1.5 text-xs font-semibold text-[#fffaf2] shadow-sm transition-colors hover:bg-[#d94b2b]"
-          : "inline-flex items-center gap-2 rounded-full bg-[#122033] px-5 py-2.5 text-sm font-semibold text-[#fffaf2] shadow-sm transition-colors hover:bg-[#d94b2b]"
-      }
+      className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#122033] px-5 py-2.5 text-sm font-semibold text-[#fffaf2] shadow-sm transition-colors hover:bg-[#d94b2b]"
     >
-      <SiGithub size={compact ? 14 : 16} />
+      <SiGithub size={16} />
       {label}
     </a>
   )
@@ -67,17 +56,11 @@ export default function Gitropolis({
   landingContent: ReactNode
 }) {
   const [phase, setPhase] = useState<Phase>({ phase: "loading" })
-  const [demoCardDismissed, setDemoCardDismissed] = useState(false)
   const [viewMode, setViewMode] = useState<ViewMode>("town")
   const [selectedYear, setSelectedYear] = useState<YearSelection | null>(null)
   const [combineMode, setCombineMode] =
     useState<AllYearsCombineMode>("archipelago")
   const [buildingStyle, setBuildingStyle] =
-    useState<TownBuildingStyle>("coastal")
-  const [demoSelectedYear, setDemoSelectedYear] = useState<YearSelection>("all")
-  const [demoCombineMode, setDemoCombineMode] =
-    useState<AllYearsCombineMode>("archipelago")
-  const [demoBuildingStyle, setDemoBuildingStyle] =
     useState<TownBuildingStyle>("coastal")
   const [heatmapShareCopied, setHeatmapShareCopied] = useState(false)
   const shareResetTimeoutRef = useRef<number | null>(null)
@@ -96,10 +79,6 @@ export default function Gitropolis({
         (a, b) => b.year - a.year,
       ),
     [],
-  )
-  const demoAvailableYears = useMemo(
-    () => demoYearsContributions.map((entry) => entry.year),
-    [demoYearsContributions],
   )
   const readyYears = phase.phase === "ready" ? phase.data.years : null
   const readyYearsByNewest = useMemo(
@@ -221,74 +200,48 @@ export default function Gitropolis({
           <div className="relative h-full w-full">
             <ContributionTown
               yearsContributions={demoYearsContributions}
-              availableYears={demoAvailableYears}
-              selectedYear={demoSelectedYear}
-              onSelectYear={setDemoSelectedYear}
-              combineMode={demoCombineMode}
-              onSelectCombineMode={setDemoCombineMode}
-              buildingStyle={demoBuildingStyle}
-              onSelectBuildingStyle={setDemoBuildingStyle}
               isDemoMode
-              hideChrome={!demoCardDismissed}
-              headerRightSlot={
-                demoCardDismissed ? (
-                  <LoginButton
-                    label="Sign in with GitHub"
-                    compact
-                  />
-                ) : null
-              }
+              hideChrome
             />
 
-            {!demoCardDismissed && (
-              <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center p-4 sm:p-8">
-                <div className="pointer-events-auto w-full max-w-2xl rounded-3xl border border-[#122033]/14 bg-[#fffaf2]/84 p-6 shadow-xl backdrop-blur-xl sm:p-8">
-                  {landingContent}
-                  {error ? (
-                    <div className="mb-4 flex items-start gap-3 rounded-xl border border-[#c94a38]/30 bg-[#c94a38]/10 p-3.5 text-left">
-                      <AlertCircle className="mt-0.5 size-4 shrink-0 text-[#b43928]" />
-                      <p className="text-xs font-medium text-[#5c2620]">
-                        {error}
-                      </p>
-                    </div>
-                  ) : null}
-                  <div className="flex flex-wrap items-center justify-center gap-3">
-                    <LoginButton label="Sign in with GitHub" />
-                    <button
-                      type="button"
-                      onClick={() => setDemoCardDismissed(true)}
-                      className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-[#122033]/18 bg-white/75 px-5 py-2.5 text-sm font-semibold text-[#122033] transition-colors hover:bg-white"
-                    >
-                      <Compass
-                        className="size-4 text-[#d94b2b]"
-                        aria-hidden="true"
-                      />
-                      Explore demo town
-                    </button>
+            <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-8">
+              <div className="pointer-events-auto max-h-full w-full max-w-2xl overflow-y-auto overscroll-contain rounded-3xl border border-[#122033]/14 bg-[#fffaf2]/84 p-5 shadow-xl backdrop-blur-xl sm:p-8">
+                {landingContent}
+                {error ? (
+                  <div className="mb-4 flex items-start gap-3 rounded-xl border border-[#c94a38]/30 bg-[#c94a38]/10 p-3.5 text-left">
+                    <AlertCircle className="mt-0.5 size-4 shrink-0 text-[#b43928]" />
+                    <p className="text-xs font-medium text-[#5c2620]">
+                      {error}
+                    </p>
                   </div>
-                  <p className="mt-4 text-center text-xs text-[#4b637e]">
-                    Read-only access to your profile and contribution history.
-                    You can revoke access anytime from GitHub settings.
-                  </p>
+                ) : null}
+                <div className="flex justify-center">
+                  <LoginButton label="Sign in with GitHub" />
                 </div>
+                <p className="mt-3 text-center text-xs text-[#4b637e] sm:mt-4">
+                  Read-only access to your profile and contribution history. You
+                  can revoke access anytime from GitHub settings.
+                </p>
               </div>
-            )}
+            </div>
           </div>
         ))
         .with({ phase: "error" }, ({ message }) => (
-          <div className="relative flex h-full w-full items-center justify-center p-6">
+          <div className="relative h-full w-full">
             <ContributionTown
               yearsContributions={demoYearsContributions}
               isDemoMode
               hideChrome
             />
-            <div className="absolute z-30 w-full max-w-md rounded-3xl border border-[#122033]/14 bg-[#fffaf2]/88 p-6 text-center shadow-xl backdrop-blur-xl">
-              <div className="flex items-start gap-3 rounded-xl border border-[#c94a38]/30 bg-[#c94a38]/10 p-4 text-left">
-                <AlertCircle className="mt-0.5 size-5 shrink-0 text-[#b43928]" />
-                <p className="text-sm text-[#4a2620]">{message}</p>
-              </div>
-              <div className="mt-4 flex justify-center">
-                <LoginButton label="Sign in again" />
+            <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6">
+              <div className="pointer-events-auto max-h-full w-full max-w-md overflow-y-auto overscroll-contain rounded-3xl border border-[#122033]/14 bg-[#fffaf2]/88 p-5 text-center shadow-xl backdrop-blur-xl sm:p-6">
+                <div className="flex items-start gap-3 rounded-xl border border-[#c94a38]/30 bg-[#c94a38]/10 p-4 text-left">
+                  <AlertCircle className="mt-0.5 size-5 shrink-0 text-[#b43928]" />
+                  <p className="text-sm text-[#4a2620]">{message}</p>
+                </div>
+                <div className="mt-4 flex justify-center">
+                  <LoginButton label="Sign in again" />
+                </div>
               </div>
             </div>
           </div>
