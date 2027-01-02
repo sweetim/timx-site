@@ -215,7 +215,7 @@ export function SharedGitropolis({
               headerRightSlot={
                 <Link
                   href="/gitropolis"
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#d94b2b] px-3.5 py-1.5 text-xs font-semibold text-[#fffaf2] shadow-sm transition-colors hover:bg-[#b83b20]"
+                  className="inline-flex h-11 items-center gap-1.5 rounded-full bg-[#d94b2b] px-4 text-xs font-semibold text-[#fffaf2] shadow-sm transition-colors hover:bg-[#b83b20]"
                 >
                   <Sparkles
                     className="size-3.5"
