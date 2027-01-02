@@ -1,9 +1,14 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite"
+import { Sparkles } from "lucide-react"
+import Link from "next/link"
+import { type ReactNode, useState } from "react"
 import {
   createContributionPreset,
   createDemoMultiYearContributions,
 } from "../_lib/demo-contributions"
+import type { TimeOfDayPreset, TownBuildingStyle } from "../_lib/town-types"
 import { ContributionTown } from "./contribution-town"
+import type { AllYearsCombineMode, YearSelection } from "./types"
 
 const meta = {
   title: "Developer/Gitropolis/ContributionTown",
@@ -206,5 +211,97 @@ export const PopInReveal: Story = {
     isDemoMode: true,
     onSelectYear: () => undefined,
     onSelectCombineMode: () => undefined,
+  },
+}
+
+type InteractiveMobileTownProps = {
+  initialBuildingStyle?: TownBuildingStyle
+  staticTimeOfDay?: TimeOfDayPreset
+  headerRightSlot?: ReactNode
+  includeSignOut?: boolean
+}
+
+function InteractiveMobileTown({
+  initialBuildingStyle = "coastal",
+  staticTimeOfDay = "morning",
+  headerRightSlot,
+  includeSignOut = false,
+}: InteractiveMobileTownProps) {
+  const [selectedYear, setSelectedYear] = useState<YearSelection>("all")
+  const [combineMode, setCombineMode] =
+    useState<AllYearsCombineMode>("archipelago")
+  const [buildingStyle, setBuildingStyle] =
+    useState<TownBuildingStyle>(initialBuildingStyle)
+
+  return (
+    <ContributionTown
+      yearsContributions={multiYearDemo}
+      availableYears={multiYearAvailableYears}
+      selectedYear={selectedYear}
+      onSelectYear={setSelectedYear}
+      combineMode={combineMode}
+      onSelectCombineMode={setCombineMode}
+      buildingStyle={buildingStyle}
+      onSelectBuildingStyle={setBuildingStyle}
+      staticTimeOfDay={staticTimeOfDay}
+      disableInitialPopIn
+      shareUsername="octocat"
+      user={{
+        login: "octocat",
+        name: "The Octocat",
+        avatarUrl: "https://github.com/octocat.png?size=160",
+      }}
+      onSwitchToHeatmap={() => undefined}
+      onSignOut={includeSignOut ? () => undefined : undefined}
+      headerRightSlot={headerRightSlot}
+    />
+  )
+}
+
+export const MobileSignedIn: Story = {
+  render: () => (
+    <InteractiveMobileTown
+      staticTimeOfDay="morning"
+      includeSignOut
+    />
+  ),
+  globals: {
+    viewport: { value: "mobile1", isRotated: false },
+  },
+}
+
+export const MobileShared: Story = {
+  render: () => (
+    <InteractiveMobileTown
+      staticTimeOfDay="morning"
+      headerRightSlot={
+        <Link
+          href="/gitropolis"
+          className="inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#d94b2b] px-3 text-xs font-semibold text-[#fffaf2] shadow-sm transition-colors hover:bg-[#b83b20] lg:px-4"
+        >
+          <Sparkles
+            className="size-3.5"
+            aria-hidden="true"
+          />
+          Build yours
+        </Link>
+      }
+    />
+  ),
+  globals: {
+    viewport: { value: "mobile1", isRotated: false },
+  },
+}
+
+export const MobileTwilight: Story = {
+  render: () => (
+    <InteractiveMobileTown
+      initialBuildingStyle="neo-harbor"
+      staticTimeOfDay="twilight"
+      includeSignOut
+    />
+  ),
+  globals: {
+    viewport: { value: "mobile1", isRotated: false },
   },
 }

@@ -10,7 +10,7 @@ import { LandingSection } from "./_components/landing-section"
 export const metadata: Metadata = {
   title: "Gitropolis — 3D GitHub Contribution Town",
   description:
-    "Sign in with GitHub to turn your contribution history into a sunlit, interactive Townscaper-style 3D coastal town.",
+    "Enter any GitHub username or sign in with GitHub to turn contribution history into a sunlit, interactive Townscaper-style 3D coastal town.",
   alternates: { canonical: "https://timx.co/gitropolis" },
   openGraph: {
     type: "website",
@@ -48,7 +48,7 @@ export default function GitropolisPage() {
       />
       <WebApplicationJsonLd
         name="Gitropolis"
-        description="Sign in with GitHub to visualize your contribution history as an interactive Townscaper-style 3D coastal town and yearly contribution heatmap."
+        description="Enter any GitHub username or sign in with GitHub to visualize contribution history as an interactive Townscaper-style 3D coastal town and yearly contribution heatmap."
         url="https://timx.co/gitropolis"
         applicationCategory="DeveloperApplication"
         featureList={[

@@ -267,6 +267,16 @@ type WeeklyAggregation = {
   intensityLevel: number
 }
 
+type IntensityScale = {
+  thresholdLevelOne: number
+  thresholdLevelTwo: number
+  thresholdLevelThree: number
+  thresholdLevelFour: number
+  thresholdLevelFive: number
+  maximumValue: number
+  resolveIntensity: (contributionCount: number) => number
+}
+
 function computeEdgeLength(
   corners: [Point2D, Point2D, Point2D, Point2D],
   edgeIndex: number,
@@ -276,33 +286,65 @@ function computeEdgeLength(
   return Math.hypot(end.x - start.x, end.z - start.z)
 }
 
+function interpolateWithinTier(
+  contributionCount: number,
+  lowerExclusive: number,
+  upperInclusive: number,
+): number {
+  const span = upperInclusive - lowerExclusive
+  if (span <= 1) return 0
+  return Math.min(1, Math.max(0, (contributionCount - lowerExclusive) / span))
+}
+
 function resolveStoryCount(
   contributionCount: number,
   intensityLevel: number,
-  maximumContribution: number,
-  random: () => number,
+  intensityScale: IntensityScale,
 ): number {
   if (contributionCount <= 0 || intensityLevel <= 0) return 0
-  const normalized =
-    maximumContribution > 0 ? contributionCount / maximumContribution : 0
 
-  if (intensityLevel === 1) {
-    return normalized > 0.16 && random() > 0.58 ? 2 : 1
-  }
-  if (intensityLevel === 2) {
-    return 2
-  }
-  if (intensityLevel === 3) {
-    return normalized > 0.45 || random() > 0.5 ? 4 : 3
-  }
-  return normalized > 0.72 || random() > 0.42 ? 6 : 5
+  return match(intensityLevel)
+    .with(1, () => 1)
+    .with(2, () => 2)
+    .with(3, () => 3)
+    .with(4, () =>
+      interpolateWithinTier(
+        contributionCount,
+        intensityScale.thresholdLevelThree,
+        intensityScale.thresholdLevelFour,
+      ) > 0.5
+        ? 5
+        : 4,
+    )
+    .with(5, () =>
+      interpolateWithinTier(
+        contributionCount,
+        intensityScale.thresholdLevelFour,
+        intensityScale.thresholdLevelFive,
+      ) > 0.5
+        ? 7
+        : 6,
+    )
+    .otherwise(() => {
+      const progress = interpolateWithinTier(
+        contributionCount,
+        intensityScale.thresholdLevelFive,
+        intensityScale.maximumValue,
+      )
+      if (progress >= 0.7) return 10
+      if (progress >= 0.35) return 9
+      return 8
+    })
 }
 
 function resolveRoofStyle(storyCount: number, random: () => number): RoofStyle {
-  if (storyCount >= 5) {
+  if (storyCount >= 8) {
+    return random() < 0.62 ? "spire" : "dome"
+  }
+  if (storyCount >= 6) {
     const roll = random()
-    if (roll < 0.48) return "spire"
-    if (roll < 0.82) return "dome"
+    if (roll < 0.4) return "spire"
+    if (roll < 0.78) return "dome"
     return "hip"
   }
   if (storyCount >= 3) {
@@ -965,12 +1007,13 @@ export function buildTownModel(
     }
   }
 
-  let maximumContribution = 0
+  const positiveDailyCounts: number[] = []
   for (const day of orderedDays) {
-    if (day.contributionCount > maximumContribution) {
-      maximumContribution = day.contributionCount
+    if (day.contributionCount > 0) {
+      positiveDailyCounts.push(day.contributionCount)
     }
   }
+  const intensityScale = assignGlobalIntensityLevels(positiveDailyCounts)
 
   const cells: TownCell[] = grid.cells.map((quad) => {
     const cellSeed = Math.floor(random() * 1_000_000)
@@ -983,12 +1026,14 @@ export function buildTownModel(
           contributionCount: day.contributionCount,
         }
       : null
+    const townIntensityLevel = day
+      ? intensityScale.resolveIntensity(day.contributionCount)
+      : 0
     const storyCount = day
       ? resolveStoryCount(
           day.contributionCount,
-          day.intensityLevel,
-          maximumContribution,
-          cellRandom,
+          townIntensityLevel,
+          intensityScale,
         )
       : 0
     const kind: CellKind = storyCount > 0 ? "building" : "water"
@@ -1290,27 +1335,14 @@ export function buildArchipelagoTownModel(
     }
   }
 
-  // Step 2: Global cross-year quartile intensity thresholds
-  positiveWeeklyCounts.sort((first, second) => first - second)
-  const thresholdLevelOne = computePercentileValue(positiveWeeklyCounts, 0.25)
-  const thresholdLevelTwo = computePercentileValue(positiveWeeklyCounts, 0.55)
-  const thresholdLevelThree = computePercentileValue(positiveWeeklyCounts, 0.82)
-  const maximumWeeklyContribution =
-    positiveWeeklyCounts[positiveWeeklyCounts.length - 1] ?? 0
+  // Step 2: Global cross-year 6-level percentile intensity thresholds
+  const intensityScale = assignGlobalIntensityLevels(positiveWeeklyCounts)
 
   for (const weeklyEntries of weeklyEntriesByYear.values()) {
     for (const entry of weeklyEntries) {
-      if (entry.contributionCount <= 0) {
-        entry.intensityLevel = 0
-      } else if (entry.contributionCount <= thresholdLevelOne) {
-        entry.intensityLevel = 1
-      } else if (entry.contributionCount <= thresholdLevelTwo) {
-        entry.intensityLevel = 2
-      } else if (entry.contributionCount <= thresholdLevelThree) {
-        entry.intensityLevel = 3
-      } else {
-        entry.intensityLevel = 4
-      }
+      entry.intensityLevel = intensityScale.resolveIntensity(
+        entry.contributionCount,
+      )
     }
   }
 
@@ -1379,8 +1411,7 @@ export function buildArchipelagoTownModel(
           ? resolveStoryCount(
               weekEntry.contributionCount,
               weekEntry.intensityLevel,
-              maximumWeeklyContribution,
-              cellRandom,
+              intensityScale,
             )
           : 0
         const kind: CellKind = storyCount > 0 ? "building" : "water"
@@ -1652,29 +1683,29 @@ function trimOuterInactiveYears(
   return sortedYears.slice(firstActiveIndex, lastActiveIndex + 1)
 }
 
-function assignGlobalIntensityLevels(positiveValues: number[]): {
-  thresholdLevelOne: number
-  thresholdLevelTwo: number
-  thresholdLevelThree: number
-  maximumValue: number
-  resolveIntensity: (count: number) => number
-} {
+function assignGlobalIntensityLevels(positiveValues: number[]): IntensityScale {
   const sorted = [...positiveValues].sort((first, second) => first - second)
   const thresholdLevelOne = computePercentileValue(sorted, 0.25)
-  const thresholdLevelTwo = computePercentileValue(sorted, 0.55)
-  const thresholdLevelThree = computePercentileValue(sorted, 0.82)
+  const thresholdLevelTwo = computePercentileValue(sorted, 0.5)
+  const thresholdLevelThree = computePercentileValue(sorted, 0.72)
+  const thresholdLevelFour = computePercentileValue(sorted, 0.88)
+  const thresholdLevelFive = computePercentileValue(sorted, 0.97)
   const maximumValue = sorted[sorted.length - 1] ?? 0
   return {
     thresholdLevelOne,
     thresholdLevelTwo,
     thresholdLevelThree,
+    thresholdLevelFour,
+    thresholdLevelFive,
     maximumValue,
-    resolveIntensity: (count: number) => {
-      if (count <= 0) return 0
-      if (count <= thresholdLevelOne) return 1
-      if (count <= thresholdLevelTwo) return 2
-      if (count <= thresholdLevelThree) return 3
-      return 4
+    resolveIntensity: (contributionCount: number) => {
+      if (contributionCount <= 0) return 0
+      if (contributionCount <= thresholdLevelOne) return 1
+      if (contributionCount <= thresholdLevelTwo) return 2
+      if (contributionCount <= thresholdLevelThree) return 3
+      if (contributionCount <= thresholdLevelFour) return 4
+      if (contributionCount <= thresholdLevelFive) return 5
+      return 6
     },
   }
 }
@@ -1723,10 +1754,11 @@ export function buildRingsTownModel(
     }
   }
 
-  const { maximumValue, resolveIntensity } =
-    assignGlobalIntensityLevels(positiveWeeklyCounts)
+  const intensityScale = assignGlobalIntensityLevels(positiveWeeklyCounts)
   for (const entry of allWeeklyEntries) {
-    entry.intensityLevel = resolveIntensity(entry.contributionCount)
+    entry.intensityLevel = intensityScale.resolveIntensity(
+      entry.contributionCount,
+    )
   }
 
   const firstYear = trimmedYears[0].year
@@ -1777,8 +1809,7 @@ export function buildRingsTownModel(
       ? resolveStoryCount(
           weekEntry.contributionCount,
           weekEntry.intensityLevel,
-          maximumValue,
-          cellRandom,
+          intensityScale,
         )
       : 0
     const kind: CellKind = storyCount > 0 ? "building" : "water"
@@ -1947,10 +1978,11 @@ export function buildAlmanacTownModel(
   const positiveTotals = foldedEntries
     .map((entry) => entry.contributionCount)
     .filter((count) => count > 0)
-  const { maximumValue, resolveIntensity } =
-    assignGlobalIntensityLevels(positiveTotals)
+  const intensityScale = assignGlobalIntensityLevels(positiveTotals)
   for (const entry of foldedEntries) {
-    entry.intensityLevel = resolveIntensity(entry.contributionCount)
+    entry.intensityLevel = intensityScale.resolveIntensity(
+      entry.contributionCount,
+    )
   }
 
   const gridSeed = 104729 + startYear * 3571 + endYear * 997
@@ -1995,8 +2027,7 @@ export function buildAlmanacTownModel(
       ? resolveStoryCount(
           entry.contributionCount,
           entry.intensityLevel,
-          maximumValue,
-          cellRandom,
+          intensityScale,
         )
       : 0
     const kind: CellKind = storyCount > 0 ? "building" : "water"
@@ -2146,10 +2177,11 @@ export function buildMetropolisTownModel(
     }
   }
 
-  const { maximumValue, resolveIntensity } =
-    assignGlobalIntensityLevels(positiveDailyCounts)
+  const intensityScale = assignGlobalIntensityLevels(positiveDailyCounts)
   for (const entry of orderedDays) {
-    entry.intensityLevel = resolveIntensity(entry.day.contributionCount)
+    entry.intensityLevel = intensityScale.resolveIntensity(
+      entry.day.contributionCount,
+    )
   }
 
   const firstYear = trimmedYears[0].year
@@ -2193,8 +2225,7 @@ export function buildMetropolisTownModel(
       ? resolveStoryCount(
           entry.day.contributionCount,
           entry.intensityLevel,
-          maximumValue,
-          cellRandom,
+          intensityScale,
         )
       : 0
     const kind: CellKind = storyCount > 0 ? "building" : "water"
