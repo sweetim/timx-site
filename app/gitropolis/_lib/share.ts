@@ -44,6 +44,29 @@ export function isValidGithubUsername(value: string): boolean {
   return GITHUB_USERNAME_PATTERN.test(value)
 }
 
+export function normalizeGithubUsernameInput(rawInput: string): string {
+  const trimmedInput = rawInput.trim()
+  if (!trimmedInput) return ""
+
+  const withoutLeadingAt = trimmedInput.replace(/^@+/, "")
+  if (/^(?:https?:\/\/)?(?:www\.)?github\.com\//i.test(withoutLeadingAt)) {
+    const candidateUrl = /^https?:\/\//i.test(withoutLeadingAt)
+      ? withoutLeadingAt
+      : `https://${withoutLeadingAt}`
+    try {
+      const parsedUrl = new URL(candidateUrl)
+      const pathSegments = parsedUrl.pathname.split("/").filter(Boolean)
+      if (pathSegments.length === 1) {
+        return pathSegments[0]
+      }
+    } catch {
+      return withoutLeadingAt
+    }
+  }
+
+  return withoutLeadingAt
+}
+
 export function parseShareYear(
   rawYear: string | string[] | null | undefined,
   fallbackYear?: number,

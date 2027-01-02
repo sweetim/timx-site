@@ -19,6 +19,7 @@ import type { TownBuildingStyle } from "../_lib/town-types"
 import { ContributionHeatmap } from "./contribution-heatmap"
 import { ContributionTown } from "./contribution-town"
 import type { AllYearsCombineMode, GithubData, YearSelection } from "./types"
+import { UsernameLookupForm } from "./username-lookup-form"
 
 type Phase =
   | { phase: "loading" }
@@ -215,12 +216,19 @@ export default function Gitropolis({
                     </p>
                   </div>
                 ) : null}
+                <UsernameLookupForm />
+                <div className="mx-auto my-4 flex max-w-md items-center gap-3">
+                  <div className="h-px flex-1 bg-[#122033]/12" />
+                  <span className="text-xs font-medium text-[#5d738c]">or</span>
+                  <div className="h-px flex-1 bg-[#122033]/12" />
+                </div>
                 <div className="flex justify-center">
                   <LoginButton label="Sign in with GitHub" />
                 </div>
                 <p className="mt-3 text-center text-xs text-[#4b637e] sm:mt-4">
-                  Read-only access to your profile and contribution history. You
-                  can revoke access anytime from GitHub settings.
+                  Enter any public GitHub username with no sign-in needed.
+                  GitHub sign-in uses read-only access and can be revoked
+                  anytime.
                 </p>
               </div>
             </div>
