@@ -13,37 +13,52 @@ export const viewport: Viewport = {
 const mali = Mali({
   weight: ["400", "500", "600", "700"],
   subsets: ["latin"],
+  display: "swap",
   variable: "--font-mali",
 })
 
 const bricolageGrotesque = Bricolage_Grotesque({
   weight: ["500", "600", "700", "800"],
   subsets: ["latin"],
+  display: "swap",
   variable: "--font-bricolage",
 })
 
 const cinzel = Cinzel({
   subsets: ["latin"],
+  display: "swap",
+  preload: false,
   variable: "--font-cinzel",
 })
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://timx.co"),
   title: {
-    default: "Tim",
+    default: "Swee Tim Ho (Tim) — Robotics, AI & Dev Tools | timx",
     template: "%s | timx",
   },
   description:
-    "Free browser-based developer tools — JSON viewer, image editor, SQLite explorer, OpenAPI viewer, and more — built by Tim in Tokyo.",
+    "Swee Tim Ho (Tim) — Tokyo robotics & AI engineer. Built Japan's first public-road delivery robots, enterprise GenAI platforms, and free browser dev tools.",
   alternates: { canonical: "https://timx.co" },
+  icons: {
+    icon: "/favicon.ico",
+    apple: "/timx-logo.png",
+  },
   openGraph: {
     type: "website",
     url: "https://timx.co",
     siteName: "timx",
-    title: "Tim — Robotics & AI Engineer in Tokyo",
+    title: "Swee Tim Ho (Tim) — Robotics, AI & Dev Tools | timx",
     description:
-      "Tokyo-based robotics and AI engineer. Pioneered Japan's first public-road delivery robots, now architecting global enterprise GenAI platforms and building free browser tools for developers.",
-    images: [opengraph.src],
+      "Swee Tim Ho (Tim) — Tokyo robotics & AI engineer. Built Japan's first public-road delivery robots, enterprise GenAI platforms, and free browser dev tools.",
+    images: [
+      {
+        url: opengraph.src,
+        width: opengraph.width,
+        height: opengraph.height,
+        alt: "Swee Tim Ho (Tim) — Robotics, AI & Free Developer Tools on timx",
+      },
+    ],
   },
   twitter: { card: "summary_large_image" },
 }

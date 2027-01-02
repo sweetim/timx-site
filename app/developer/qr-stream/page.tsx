@@ -3,56 +3,94 @@ import {
   BreadcrumbListJsonLd,
   WebApplicationJsonLd,
 } from "@/app/_components/json-ld"
-import { ToolSeoContent } from "../_components/seo-content"
+import { buildPageMetadata, SITE_ORIGIN } from "@/app/_lib/metadata"
+import { ToolGuideSection } from "../_components/tool-guide-section"
 import QrStream from "./_components/qr-stream"
 
-export const metadata: Metadata = {
-  title: "QR Stream — File Transfer via QR Codes",
-  description:
-    "Encode any file into a stream of QR code frames and play them like a video, or scan the stream with a camera or recorded video to rebuild the file. Runs entirely in your browser.",
-  alternates: { canonical: "https://timx.co/developer/qr-stream" },
-  openGraph: {
-    title: "QR Stream — File Transfer via QR Codes",
-    description:
-      "Encode files into QR code streams and decode them back with a camera or video, entirely in your browser.",
-    url: "https://timx.co/developer/qr-stream",
-  },
-}
+const pagePath = "/developer/qr-stream"
+const pageUrl = `${SITE_ORIGIN}${pagePath}`
+const pageDescription =
+  "Transfer files offline across air-gapped devices by encoding files into animated QR code streams and scanning them back via camera or video in your browser."
+
+export const metadata: Metadata = buildPageMetadata({
+  title: "QR Code File Transfer — Air-Gapped QR Stream",
+  description: pageDescription,
+  path: pagePath,
+  openGraphImagePath: "/qr-stream-og.jpg",
+  openGraphImageAlt:
+    "QR Stream air-gapped file transfer tool encoding files into animated QR code video streams",
+})
 
 export default function QrStreamPage() {
   return (
     <>
       <BreadcrumbListJsonLd
         items={[
-          { name: "Home", url: "https://timx.co" },
-          { name: "Developer Tools", url: "https://timx.co/developer" },
-          { name: "QR Stream", url: "https://timx.co/developer/qr-stream" },
+          { name: "Home", url: SITE_ORIGIN },
+          { name: "Developer Tools", url: `${SITE_ORIGIN}/developer` },
+          { name: "QR Stream", url: pageUrl },
         ]}
       />
       <WebApplicationJsonLd
         name="QR Stream"
-        description="Encode files into QR code streams and decode them back with a camera or video"
-        url="https://timx.co/developer/qr-stream"
+        description={pageDescription}
+        url={pageUrl}
         applicationCategory="DeveloperApplication"
+        screenshot="/qr-stream-og.jpg"
         featureList={[
-          "Split files into QR code frames",
-          "Play QR streams with adjustable frame rate",
-          "Export QR streams as WebM video",
-          "Scan QR streams with a live camera",
-          "Decode QR streams from video files",
+          "Split any file into indexed JSON-envelope QR code frames locally",
+          "Play looping animated QR streams with adjustable 1 to 10 fps frame rate",
+          "Export animated QR code streams as downloadable WebM video files",
+          "Scan live QR streams with a device camera or decode from recorded video",
+          "Out-of-order frame assembly with byte-size verification and missing-frame tracking",
         ]}
       />
       <QrStream />
-      <ToolSeoContent
-        id="qr-stream-seo"
-        heading="File Transfer via QR Code Streams"
-        description="Use the QR Stream tool to send small files across an air gap: the encoder splits a file into QR code frames played like a video, and the decoder scans them with a live camera or from a recorded video file to reassemble the original file. All processing runs in your browser so the file never touches a server."
-        features={[
-          "Encode any file into a looping QR code stream with adjustable frame rate.",
-          "Export the QR stream as a WebM video to play on another device.",
-          "Scan the stream with a live camera and collect frames until the file is complete.",
-          "Decode a recorded video of a QR stream and replay it to catch missed frames.",
+      <ToolGuideSection
+        identifier="qr-stream-guide"
+        heading="About Air-Gapped QR Code File Transfer (QR Stream)"
+        overview="Move configuration files, SSH public keys, certificates, or small archives between devices when Wi-Fi, Bluetooth, USB drives, and cloud storage are unavailable. QR Stream splits a file into ~700-byte frames with a metadata header, plays them as an animated QR stream, and lets the receiving device reconstruct the exact original file via camera or recorded video."
+        privacyNote="Runs 100% locally in your browser — files never touch a network or server"
+        highlights={[
+          {
+            title: "Looped optical streaming",
+            description:
+              "Adjust playback speed from 1 to 10 fps and loop continuously so the receiver can catch any missed frames without restarting from frame 1.",
+          },
+          {
+            title: "Live camera or video decode",
+            description:
+              "Point a phone or laptop camera directly at the sender's screen, or record a short video and upload it locally into Decode mode.",
+          },
+          {
+            title: "Byte-verified reassembly",
+            description:
+              "Frames can arrive in any order; once the header and every chunk are captured, QR Stream verifies total byte length and restores the original filename and MIME type.",
+          },
         ]}
+        steps={[
+          "On the sending device, open Encode mode, choose a file, and press Play (or export a WebM video).",
+          "On the receiving device, open Decode mode and choose Live Camera or Video File.",
+          "Hold the QR code stream in view until all frames reach 100%, then download the rebuilt file.",
+        ]}
+        frequentlyAskedQuestions={[
+          {
+            question: "Does QR Stream require an internet connection to transfer files?",
+            answer:
+              "No. Once the page is loaded, both encoding and decoding run entirely offline in browser JavaScript with no server relay, Wi-Fi pairing, or Bluetooth required.",
+          },
+          {
+            question: "What happens if the camera misses a frame during playback?",
+            answer:
+              "The decoder accepts frames in any order and displays which frame numbers are still missing. Leave Loop enabled on the sender and the missing frames are filled automatically on the next pass.",
+          },
+          {
+            question: "What file size works best with QR code streams?",
+            answer:
+              "Small files from a few kilobytes up to a few hundred kilobytes (such as configs, keys, scripts, or small documents) transfer fastest. Lowering the frame rate to 3–5 fps improves camera focus on older devices.",
+          },
+        ]}
+        relatedToolSlugs={["bitwise-visualizer", "image-editor", "json-viewer"]}
       />
     </>
   )

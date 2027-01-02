@@ -1,45 +1,48 @@
 export function LlmUsageInfo() {
   return (
-    <div className="max-w-6xl mx-auto px-4 py-6 sm:px-6 sm:py-12 w-full">
-      <h1 className="text-2xl font-semibold text-dev-text mb-2">
-        LLM Pricing Comparison
-      </h1>
-      <p className="text-dev-text-secondary mb-6">
-        Compare costs across LLM providers. Find the right model for your
-        budget.
+    <div
+      id="llm-pricing-guide"
+      className="max-w-6xl mx-auto px-4 py-8 sm:px-6 sm:py-10 w-full border-t border-dev-border"
+    >
+      <h2 className="text-xl font-semibold text-dev-text mb-2">
+        Understanding LLM API Pricing
+      </h2>
+      <p className="text-dev-text-secondary mb-6 text-sm leading-relaxed">
+        Compare costs across LLM providers and understand how prompt, cache, and
+        completion tokens shape your real API bill.
       </p>
 
       <section className="mb-8">
-        <h2 className="text-lg font-semibold text-dev-text mb-3">
+        <h3 className="text-base font-semibold text-dev-text mb-3">
           Why It Matters
-        </h2>
-        <p className="text-dev-text-secondary mb-3">
+        </h3>
+        <p className="text-dev-text-secondary mb-3 text-sm leading-relaxed">
           The same prompt can cost $0.002 on one model and $0.15 on another. One
           switch can cut your bill by 10x.
         </p>
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="rounded-md border border-dev-border p-4 bg-dev-surface">
-            <h3 className="text-sm font-semibold text-dev-text mb-2">
+            <h4 className="text-sm font-semibold text-dev-text mb-2">
               Prices Vary Wildly
-            </h3>
+            </h4>
             <p className="text-xs text-dev-text-secondary">
               Prompt tokens: free to $15/1M. Completion tokens: $0.06 to $75/1M.
               Expensive doesn&apos;t always mean better.
             </p>
           </div>
           <div className="rounded-md border border-dev-border p-4 bg-dev-surface">
-            <h3 className="text-sm font-semibold text-dev-text mb-2">
+            <h4 className="text-sm font-semibold text-dev-text mb-2">
               Caching Saves 90%
-            </h3>
+            </h4>
             <p className="text-xs text-dev-text-secondary">
               Anthropic and Google discount cached tokens by 80-90%. A $3/1M
               prompt becomes $0.30.
             </p>
           </div>
           <div className="rounded-md border border-dev-border p-4 bg-dev-surface">
-            <h3 className="text-sm font-semibold text-dev-text mb-2">
+            <h4 className="text-sm font-semibold text-dev-text mb-2">
               New Models Drop Often
-            </h3>
+            </h4>
             <p className="text-xs text-dev-text-secondary">
               Providers release models weekly. This page tracks live data from
               OpenRouter so you always see current prices.
@@ -49,14 +52,14 @@ export function LlmUsageInfo() {
       </section>
 
       <section className="mb-8">
-        <h2 className="text-lg font-semibold text-dev-text mb-3">
+        <h3 className="text-base font-semibold text-dev-text mb-3">
           How Tokens Turn Into Cost
-        </h2>
-        <p className="text-dev-text-secondary mb-3">
+        </h3>
+        <p className="text-dev-text-secondary mb-3 text-sm leading-relaxed">
           Providers charge per token (~4 characters each). Every API call has
           three cost components:
         </p>
-        <ul className="list-disc list-inside text-dev-text-secondary space-y-2 mb-3">
+        <ul className="list-disc list-inside text-dev-text-secondary space-y-2 mb-3 text-sm">
           <li>
             <strong className="text-dev-text">Prompt tokens</strong> &mdash;
             What you send (system prompt, context, message). Cheapest part.
@@ -71,7 +74,7 @@ export function LlmUsageInfo() {
             The model&apos;s response. Typically 2-5x the prompt price.
           </li>
         </ul>
-        <p className="text-dev-text-secondary">
+        <p className="text-dev-text-secondary text-sm leading-relaxed">
           Prices are per 1M tokens. 10K prompt tokens at $3/1M = $0.03. 2K
           completion tokens at $15/1M = $0.03. One request = $0.06. A thousand
           requests = $60.
@@ -79,10 +82,10 @@ export function LlmUsageInfo() {
       </section>
 
       <section className="mb-8">
-        <h2 className="text-lg font-semibold text-dev-text mb-3">
+        <h3 className="text-base font-semibold text-dev-text mb-3">
           Track Usage Automatically
-        </h2>
-        <p className="text-dev-text-secondary mb-4">
+        </h3>
+        <p className="text-dev-text-secondary mb-4 text-sm leading-relaxed">
           Want to see your real spend without manual math?{" "}
           <a
             href="https://github.com/sweetim/token-lens"
@@ -120,10 +123,10 @@ export function LlmUsageInfo() {
       </section>
 
       <section>
-        <h2 className="text-lg font-semibold text-dev-text mb-3">
+        <h3 className="text-base font-semibold text-dev-text mb-3">
           Cost Calculator
-        </h2>
-        <p className="text-dev-text-secondary">
+        </h3>
+        <p className="text-dev-text-secondary text-sm leading-relaxed">
           Use the Cost Calculator button to plug in your token counts and
           compare total cost across every model. Data sourced live from{" "}
           <a

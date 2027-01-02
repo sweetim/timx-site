@@ -26,7 +26,6 @@ export default function LlmUsage({ children }: { children: React.ReactNode }) {
   const [models, setModels] = useState<Model[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [infoOpen, setInfoOpen] = useState(false)
 
   useEffect(() => {
     fetch("https://openrouter.ai/api/v1/models")
@@ -133,52 +132,54 @@ export default function LlmUsage({ children }: { children: React.ReactNode }) {
     }
   }, [groups, allExpanded])
 
-  if (loading) {
-    return <div className="h-full overflow-auto bg-dev-canvas">{children}</div>
-  }
-
-  if (error) {
-    return (
-      <div className="h-full overflow-auto bg-dev-canvas">
-        <div className="max-w-6xl mx-auto px-4 py-6 sm:px-6 sm:py-12 w-full">
-          <p className="text-dev-text-secondary">
-            Failed to load models: {error}
-          </p>
-        </div>
-      </div>
-    )
-  }
+  const handleJumpToGuide = useCallback(() => {
+    document
+      .getElementById("llm-pricing-guide")
+      ?.scrollIntoView({ behavior: "smooth" })
+  }, [])
 
   return (
-    <div className="h-full overflow-auto bg-dev-canvas">
-      <div className="max-w-6xl mx-auto px-4 py-6 sm:px-6 sm:py-12 w-full">
+    <div className="bg-dev-canvas">
+      <div className="max-w-6xl mx-auto px-4 py-6 sm:px-6 sm:py-10 w-full">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-semibold text-dev-text">
-              LLM Pricing
+              LLM Pricing Comparison
             </h1>
             <button
               type="button"
-              onClick={() => setInfoOpen(true)}
+              onClick={handleJumpToGuide}
               className="inline-flex min-h-10 min-w-10 sm:min-h-0 sm:min-w-0 items-center justify-center p-1.5 text-dev-text-secondary hover:text-dev-text transition-colors cursor-pointer"
-              aria-label="Show pricing info"
+              aria-label="Jump to pricing guide"
             >
               <Info size={18} />
             </button>
           </div>
           <button
             type="button"
+            disabled={loading || models.length === 0}
             onClick={() => setCalculatorOpen(true)}
-            className="flex min-h-10 sm:min-h-0 items-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-medium rounded-md bg-dev-link text-white hover:bg-dev-link/90 transition-colors cursor-pointer"
+            className="flex min-h-10 sm:min-h-0 items-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-medium rounded-md bg-dev-link text-white hover:bg-dev-link/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
           >
             <Calculator size={12} />
             Cost Calculator
           </button>
         </div>
-        <p className="text-dev-text-secondary mb-4">
-          Compare pricing across {models.length} models from OpenRouter. Costs
-          shown per 1M tokens.
+        <p className="text-dev-text-secondary mb-4 text-sm">
+          {loading
+            ? "Compare live API pricing across OpenAI, Anthropic, Google, DeepSeek, and more from OpenRouter. Costs shown per 1M tokens."
+            : `Compare pricing across ${models.length} models from OpenRouter. Costs shown per 1M tokens.`}
         </p>
+        {loading ? (
+          <div className="rounded-lg border border-dev-border bg-dev-surface px-4 py-8 text-center text-sm text-dev-text-secondary">
+            Loading live model pricing from OpenRouter…
+          </div>
+        ) : error ? (
+          <div className="rounded-lg border border-dev-border bg-dev-surface px-4 py-6 text-sm text-dev-text-secondary">
+            Failed to load models: {error}
+          </div>
+        ) : (
+          <>
         {bannerVisible ? (
           <div className="relative mb-6 hidden rounded-lg border border-dev-border bg-dev-inset p-4 sm:block">
             <button
@@ -341,36 +342,15 @@ export default function LlmUsage({ children }: { children: React.ReactNode }) {
             No models match your search.
           </p>
         ) : null}
+          </>
+        )}
       </div>
+      {children}
       <CostCalculatorDialog
         models={models}
         open={calculatorOpen}
         onClose={() => setCalculatorOpen(false)}
       />
-      {infoOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4">
-          <div
-            className="absolute inset-0 bg-black/60 cursor-default"
-            onClick={() => setInfoOpen(false)}
-          />
-          <div className="relative bg-dev-surface border border-dev-border rounded-lg w-full max-w-3xl max-h-[90dvh] sm:max-h-[85vh] overflow-y-auto shadow-2xl">
-            <div className="sticky top-0 flex items-center justify-between px-4 py-3 sm:px-5 sm:py-4 border-b border-dev-border bg-dev-surface z-10">
-              <h2 className="text-lg font-semibold text-dev-text">
-                LLM Pricing Info
-              </h2>
-              <button
-                type="button"
-                aria-label="Close pricing info"
-                onClick={() => setInfoOpen(false)}
-                className="inline-flex min-h-10 min-w-10 sm:min-h-0 sm:min-w-0 items-center justify-center p-1.5 text-dev-text-secondary hover:text-dev-text transition-colors cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-            </div>
-            <div className="px-4 py-5 sm:px-5 sm:py-6">{children}</div>
-          </div>
-        </div>
-      ) : null}
     </div>
   )
 }

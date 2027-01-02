@@ -1,57 +1,95 @@
 import type { Metadata } from "next"
-import { BreadcrumbListJsonLd, WebApplicationJsonLd } from "@/app/_components/json-ld"
-import { ToolSeoContent } from "../_components/seo-content"
+import {
+  BreadcrumbListJsonLd,
+  WebApplicationJsonLd,
+} from "@/app/_components/json-ld"
+import { buildPageMetadata, SITE_ORIGIN } from "@/app/_lib/metadata"
+import { ToolGuideSection } from "../_components/tool-guide-section"
 import MarkdownFormatter from "./_components/markdown-formatter"
 
-export const metadata: Metadata = {
-  title: "Markdown Formatter — Free Online Tool",
-  description:
-    "Format and clean up markdown in your browser. Align GFM tables with nice padding, normalize list markers, fix blank lines, and preview the rendered output. No data leaves your machine.",
-  alternates: { canonical: "https://timx.co/developer/markdown-formatter" },
-  openGraph: {
-    title: "Markdown Formatter — Free Online Tool",
-    description:
-      "Format and clean up markdown in your browser. Align GFM tables with nice padding, normalize list markers, and preview the rendered output.",
-    url: "https://timx.co/developer/markdown-formatter",
-    images: ["/markdown-formatter-og.jpg"],
-  },
-}
+const pagePath = "/developer/markdown-formatter"
+const pageUrl = `${SITE_ORIGIN}${pagePath}`
+const pageDescription =
+  "Clean up Markdown and align GitHub Flavored Markdown tables with padded columns, normalized lists, and live preview. Runs locally with zero data uploaded."
+
+export const metadata: Metadata = buildPageMetadata({
+  title: "Markdown Formatter & GFM Table Aligner Online",
+  description: pageDescription,
+  path: pagePath,
+  openGraphImagePath: "/markdown-formatter-og.jpg",
+  openGraphImageAlt:
+    "Markdown Formatter and GitHub Flavored Markdown Table Aligner with live rendered preview",
+})
 
 export default function MarkdownFormatterPage() {
   return (
     <>
       <BreadcrumbListJsonLd
         items={[
-          { name: "Home", url: "https://timx.co" },
-          { name: "Developer Tools", url: "https://timx.co/developer" },
-          {
-            name: "Markdown Formatter",
-            url: "https://timx.co/developer/markdown-formatter",
-          },
+          { name: "Home", url: SITE_ORIGIN },
+          { name: "Developer Tools", url: `${SITE_ORIGIN}/developer` },
+          { name: "Markdown Formatter", url: pageUrl },
         ]}
       />
       <WebApplicationJsonLd
         name="Markdown Formatter"
-        description="Format markdown, align GFM tables with nice padding, normalize list markers, and preview the rendered output."
-        url="https://timx.co/developer/markdown-formatter"
+        description={pageDescription}
+        url={pageUrl}
         applicationCategory="DeveloperApplication"
+        screenshot="/markdown-formatter-og.jpg"
         featureList={[
-          "Align GFM tables with padded, aligned columns",
-          "Normalize list markers, blank lines, and heading spacing",
-          "Live rendered preview with GitHub Flavored Markdown",
-          "Copy formatted markdown or rendered HTML and download as .md",
+          "Align GitHub Flavored Markdown tables with padded columns and alignment markers",
+          "Normalize bullet list markers, blank lines, trailing spaces, and heading spacing",
+          "Live GitHub Flavored Markdown preview with task lists and code blocks",
+          "Copy formatted Markdown, copy rendered HTML, or download as a .md file",
         ]}
       />
       <MarkdownFormatter />
-      <ToolSeoContent
-        id="markdown-formatter-seo"
-        heading="Free Online Markdown Formatter"
-        description="Use the Markdown Formatter to clean up messy markdown. Paste a document and the tool aligns GitHub Flavored Markdown tables with padded columns, normalizes list markers and blank lines, and renders a live preview. Copy the formatted markdown or the rendered HTML. All processing runs in your browser, so pasted content stays on your device."
-        features={[
-          "Align GFM tables into a padded, readable grid that honours left, center, and right alignment.",
-          "Normalize list markers, collapse extra blank lines, and tidy heading spacing automatically.",
-          "Preview the rendered markdown live and copy either the formatted source or the rendered HTML.",
+      <ToolGuideSection
+        identifier="markdown-formatter-guide"
+        heading="About Markdown Formatter & GFM Table Aligner"
+        overview="Turn messy README drafts, AI-generated Markdown, and jagged pipe tables into clean, diff-friendly documentation. Paste your Markdown to align GFM columns automatically while honoring left, center, and right alignment syntax, normalize list markers and whitespace, and preview the final rendered document side by side."
+        privacyNote="Runs 100% locally in your browser — your documents never leave your device"
+        highlights={[
+          {
+            title: "Padded GFM table alignment",
+            description:
+              "Auto-sizes every table column cleanly while preserving :--- (left), :---: (center), and ---: (right) Markdown alignment markers.",
+          },
+          {
+            title: "Consistent Markdown style",
+            description:
+              "Standardizes mixed bullet symbols (*, +, -), collapses excessive blank lines, strips trailing spaces, and keeps heading spacing uniform.",
+          },
+          {
+            title: "Live preview & one-click export",
+            description:
+              "Switch between Formatted source and rendered Preview, copy either clean Markdown or HTML, or download the result as a .md file.",
+          },
         ]}
+        steps={[
+          "Paste unformatted Markdown into the Input pane (or click Sample to try an example).",
+          "Keep Auto-format enabled for instant cleanup or toggle it off to format manually.",
+          "Inspect the Formatted Markdown or rendered Preview, then copy Markdown, copy HTML, or download .md.",
+        ]}
+        frequentlyAskedQuestions={[
+          {
+            question: "Does it preserve left, center, and right Markdown table alignment?",
+            answer:
+              "Yes. The formatter parses :---, :---:, and ---: separator cells and pads each column to match the widest cell while keeping your alignment rules intact.",
+          },
+          {
+            question: "Are GitHub Flavored Markdown features like task lists and strikethrough supported?",
+            answer:
+              "Yes. Both the formatter and the live preview support GFM tables, strikethrough text, fenced code blocks, blockquotes, and checkbox task lists.",
+          },
+          {
+            question: "Can I copy rendered HTML instead of raw Markdown?",
+            answer:
+              "Yes. Use the Copy HTML toolbar action to grab the rendered HTML markup for blogs, emails, or rich-text editors.",
+          },
+        ]}
+        relatedToolSlugs={["json-viewer", "openapi-viewer", "llm-usage"]}
       />
     </>
   )

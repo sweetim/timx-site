@@ -374,8 +374,22 @@ function ImageEditor({ infoContent }: ImageEditorProps) {
     ],
   )
 
+  const activeToolMeta =
+    TOOLS.find((toolItem) => toolItem.id === activeTool) ?? TOOLS[0]
+
   return (
-    <div className="h-full min-h-full bg-dev-canvas text-dev-text flex flex-col lg:grid lg:grid-cols-[4.5rem_minmax(0,1fr)]">
+    <div className="flex flex-col bg-dev-canvas text-dev-text">
+      <div className="flex items-center justify-between gap-4 border-b border-dev-border px-4 py-2">
+        <div className="min-w-0">
+          <h1 className="text-sm font-medium leading-relaxed text-dev-text truncate">
+            Image Editor
+          </h1>
+          <p className="hidden sm:block text-xs leading-relaxed text-dev-text-secondary truncate">
+            {activeToolMeta.name} — {activeToolMeta.description}
+          </p>
+        </div>
+      </div>
+      <div className="min-h-[calc(100dvh-6rem)] lg:h-[calc(100dvh-6rem)] bg-dev-canvas text-dev-text flex flex-col lg:grid lg:grid-cols-[4.5rem_minmax(0,1fr)]">
       <aside className="flex lg:flex-col items-center gap-2 border-b lg:border-b-0 lg:border-r border-dev-border bg-dev-inset px-3 py-2 lg:px-2 lg:py-4">
         <div className="hidden lg:flex size-9 items-center justify-center rounded-md border border-dev-border bg-dev-surface text-dev-text-secondary">
           <Layers className="size-4" />
@@ -520,6 +534,7 @@ function ImageEditor({ infoContent }: ImageEditorProps) {
           </div>
         </div>
       </div>
+    </div>
     </div>
   )
 }
