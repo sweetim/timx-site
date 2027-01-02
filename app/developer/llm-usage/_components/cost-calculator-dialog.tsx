@@ -7,14 +7,6 @@ import StepperInput from "../../_components/stepper-input"
 import { formatCost } from "./helpers"
 import type { Model } from "./types"
 
-type CostResult = {
-  model: Model
-  promptCost: number
-  cacheReadCost: number
-  completionCost: number
-  total: number
-}
-
 export function CostCalculatorDialog({
   models,
   open,

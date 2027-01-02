@@ -26,6 +26,7 @@ function useDbWorker(options?: UseDbWorkerOptions) {
   }, [options?.onCountUpdate])
 
   useEffect(() => {
+    const pendingRequests = pendingRef.current
     const worker = new Worker(
       new URL("./db-worker.ts", import.meta.url),
     )
@@ -38,9 +39,9 @@ function useDbWorker(options?: UseDbWorkerOptions) {
         return
       }
 
-      const pending = pendingRef.current.get(msg.id)
+      const pending = pendingRequests.get(msg.id)
       if (!pending) return
-      pendingRef.current.delete(msg.id)
+      pendingRequests.delete(msg.id)
 
       if (msg.type === "result") {
         pending.resolve(msg.payload)
@@ -58,10 +59,10 @@ function useDbWorker(options?: UseDbWorkerOptions) {
     return () => {
       worker.terminate()
       workerRef.current = null
-      for (const pending of pendingRef.current.values()) {
+      for (const pending of pendingRequests.values()) {
         pending.reject("Worker terminated")
       }
-      pendingRef.current.clear()
+      pendingRequests.clear()
     }
   }, [])
 

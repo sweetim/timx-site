@@ -136,7 +136,7 @@ export default function Gitropolis({
 
   const handleLogout = async () => {
     await fetch("/api/github/logout", { method: "POST" })
-    window.location.assign(DESTINATION)
+    window.location.reload()
   }
 
   const handleCopyShareLink = async (

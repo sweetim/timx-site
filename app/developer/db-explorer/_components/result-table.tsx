@@ -22,6 +22,8 @@ const ResultTable: FC<ResultTableProps> = ({ result }) => {
 
   const closeDialog = useCallback(() => setDialogCell(null), [])
 
+  // TanStack Virtual's useVirtualizer returns non-memoizable functions; React Compiler is not enabled.
+  // eslint-disable-next-line react-hooks/incompatible-library
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => parentRef.current,
