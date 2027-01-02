@@ -13,6 +13,7 @@ import {
   Share2,
   Volume2,
   VolumeX,
+  X,
 } from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"
@@ -38,6 +39,11 @@ import type {
 import { buildPackedTownData } from "../_lib/town-mesh"
 import type { PackedTownBuildResult } from "../_lib/town-packed-types"
 import type { TimeOfDayPreset, TownBuildingStyle } from "../_lib/town-types"
+import {
+  BUILDING_STYLE_OPTIONS,
+  COMBINE_MODE_OPTIONS,
+  MobileTownControls,
+} from "./mobile-town-controls"
 import { type HoveredCellPayload, TownSceneController } from "./town-scene"
 import type {
   AllYearsCombineMode,
@@ -67,55 +73,6 @@ type ContributionTownProps = {
   headerRightSlot?: ReactNode
   hideChrome?: boolean
 }
-
-const COMBINE_MODE_OPTIONS: readonly {
-  mode: AllYearsCombineMode
-  label: string
-  description: string
-}[] = [
-  {
-    mode: "archipelago",
-    label: "Archipelago",
-    description: "One weekly mini-island per year",
-  },
-  {
-    mode: "rings",
-    label: "Rings",
-    description: "Single weekly island growing outward by year",
-  },
-  {
-    mode: "almanac",
-    label: "Almanac",
-    description: "All years folded onto a 366-day calendar",
-  },
-  {
-    mode: "metropolis",
-    label: "Metropolis",
-    description: "Every day across all years on one island",
-  },
-]
-
-const BUILDING_STYLE_OPTIONS: readonly {
-  style: TownBuildingStyle
-  label: string
-  description: string
-}[] = [
-  {
-    style: "coastal",
-    label: "Coastal",
-    description: "Mediterranean & Nordic pastel harbor",
-  },
-  {
-    style: "kyoto",
-    label: "Kyoto",
-    description: "Historic Japanese canal town & pagodas",
-  },
-  {
-    style: "neo-harbor",
-    label: "Neo-Harbor",
-    description: "Cyberpunk neon megastructure harbor",
-  },
-]
 
 let cachedWebGlSupport: boolean | null = null
 
@@ -216,6 +173,7 @@ export function ContributionTown({
   const [muted, setMuted] = useState(true)
   const [shareCopied, setShareCopied] = useState(false)
   const [isBuildingTown, setIsBuildingTown] = useState(false)
+  const [isMobileControlsOpen, setIsMobileControlsOpen] = useState(false)
   const [hoveredState, setHoveredState] = useState<{
     selectionKey: string
     payload: HoveredCellPayload | null
@@ -674,30 +632,32 @@ export function ContributionTown({
 
       {!hideChrome && (
         <>
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-wrap items-start justify-between gap-2 p-3 sm:p-4">
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between gap-2 pt-[max(0.75rem,env(safe-area-inset-top))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] lg:flex-wrap lg:p-4">
             <div
               className={clsx(
-                "pointer-events-auto flex min-h-11 flex-wrap items-center gap-2.5 rounded-2xl border px-3 py-1.5 shadow-sm backdrop-blur-md transition-colors duration-700",
+                "pointer-events-auto flex min-h-11 min-w-0 items-center gap-2 rounded-full border px-3 py-1.5 shadow-sm backdrop-blur-md transition-colors duration-700 lg:flex-wrap lg:gap-2.5 lg:rounded-2xl",
                 glassSurfaceClass,
               )}
             >
               <Link
                 href="/"
-                className="font-display text-sm font-extrabold tracking-tight hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b]"
+                className="font-display shrink-0 text-sm font-extrabold tracking-tight hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d94b2b]"
               >
                 timx
               </Link>
               <span
                 className={clsx(
-                  "h-4 w-px transition-colors duration-700",
+                  "h-4 w-px shrink-0 transition-colors duration-700",
                   isDarkHud ? "bg-white/20" : "bg-[#122033]/15",
                 )}
                 aria-hidden="true"
               />
-              <span className="font-display text-sm font-bold">Gitropolis</span>
+              <span className="font-display shrink-0 text-sm font-bold">
+                Gitropolis
+              </span>
 
               {user ? (
-                <div className="flex items-center gap-1.5">
+                <div className="flex shrink-0 items-center gap-1.5">
                   <Image
                     src={user.avatarUrl}
                     alt={user.login}
@@ -707,7 +667,7 @@ export function ContributionTown({
                   />
                   <span
                     className={clsx(
-                      "hidden text-xs font-medium transition-colors duration-700 sm:inline",
+                      "hidden text-xs font-medium transition-colors duration-700 lg:inline",
                       mutedTextClass,
                     )}
                   >
@@ -717,7 +677,7 @@ export function ContributionTown({
               ) : isDemoMode ? (
                 <span
                   className={clsx(
-                    "rounded-full px-2 py-0.5 text-[11px] font-semibold transition-colors duration-700",
+                    "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold transition-colors duration-700",
                     isDarkHud
                       ? "bg-amber-400/20 text-amber-200"
                       : "bg-[#d94b2b]/12 text-[#a8351c]",
@@ -739,7 +699,7 @@ export function ContributionTown({
                     )
                   }
                   className={clsx(
-                    "h-7.5 cursor-pointer rounded-lg border px-2 text-xs font-semibold outline-none transition-colors duration-700 focus-visible:ring-2 focus-visible:ring-[#d94b2b]",
+                    "hidden h-7.5 cursor-pointer rounded-lg border px-2 text-xs font-semibold outline-none transition-colors duration-700 focus-visible:ring-2 focus-visible:ring-[#d94b2b] lg:block",
                     isDarkHud
                       ? "border-white/20 bg-slate-900/80 text-slate-100"
                       : "border-[#122033]/15 bg-white/80 text-[#122033]",
@@ -758,7 +718,7 @@ export function ContributionTown({
               ) : (
                 <span
                   className={clsx(
-                    "tabular-nums text-xs font-semibold transition-colors duration-700",
+                    "hidden tabular-nums text-xs font-semibold transition-colors duration-700 lg:inline",
                     mutedTextClass,
                   )}
                 >
@@ -770,7 +730,7 @@ export function ContributionTown({
 
               <span
                 className={clsx(
-                  "hidden tabular-nums text-xs font-medium transition-colors duration-700 md:inline",
+                  "hidden tabular-nums text-xs font-medium transition-colors duration-700 xl:inline",
                   mutedTextClass,
                 )}
               >
@@ -779,7 +739,8 @@ export function ContributionTown({
               </span>
             </div>
 
-            <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-2">
+            <div className="pointer-events-auto flex shrink-0 items-center justify-end gap-2 lg:flex-wrap">
+              <div className="hidden items-center justify-end gap-2 lg:flex lg:flex-wrap">
               {onSelectBuildingStyle ? (
                 <fieldset
                   aria-label="Building style"
@@ -987,16 +948,45 @@ export function ContributionTown({
                   </button>
                 ) : null}
               </div>
+              </div>
 
               {headerRightSlot}
             </div>
           </div>
 
+          <MobileTownControls
+            isDarkHud={isDarkHud}
+            glassSurfaceClass={glassSurfaceClass}
+            mutedTextClass={mutedTextClass}
+            isOpen={isMobileControlsOpen}
+            onOpenChange={setIsMobileControlsOpen}
+            user={user}
+            isDemoMode={isDemoMode}
+            availableYears={availableYears}
+            selectedYear={resolvedSelection}
+            yearRangeLabel={yearRangeLabel}
+            totalContributions={townSummary.totalContributions}
+            onSelectYear={onSelectYear}
+            buildingStyle={buildingStyle}
+            onSelectBuildingStyle={onSelectBuildingStyle}
+            combineMode={combineMode}
+            showCombineModeBar={showCombineModeBar}
+            onSelectCombineMode={onSelectCombineMode}
+            muted={muted}
+            onToggleMuted={() => setMuted((previous) => !previous)}
+            onReplay={handleReplay}
+            onExportPng={handleExportPng}
+            onShare={handleShare}
+            shareCopied={shareCopied}
+            onSwitchToHeatmap={onSwitchToHeatmap}
+            onSignOut={onSignOut}
+          />
+
           {isBuildingTown ? (
-            <div className="pointer-events-none absolute top-18 left-1/2 z-30 -translate-x-1/2">
+            <div className="pointer-events-none absolute top-[calc(max(0.75rem,env(safe-area-inset-top))+3.5rem)] left-1/2 z-30 -translate-x-1/2 lg:top-18">
               <div
                 className={clsx(
-                  "flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-semibold shadow-md backdrop-blur-md transition-colors duration-700",
+                  "flex items-center gap-2 whitespace-nowrap rounded-full border px-4 py-1.5 text-xs font-semibold shadow-md backdrop-blur-md transition-colors duration-700",
                   glassSurfaceClass,
                 )}
                 role="status"
@@ -1017,66 +1007,88 @@ export function ContributionTown({
           {activeInspection ? (
             <div
               className={clsx(
-                "pointer-events-none absolute bottom-14 left-3 z-20 rounded-2xl border px-3.5 py-2.5 shadow-md backdrop-blur-md transition-colors duration-700 sm:bottom-4 sm:right-4 sm:left-auto",
+                "pointer-events-auto absolute inset-x-3 bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+4.25rem)] z-20 mx-auto max-w-sm rounded-2xl border px-3.5 py-2.5 shadow-md backdrop-blur-md transition-colors duration-700 lg:pointer-events-none lg:inset-x-auto lg:right-4 lg:bottom-4 lg:left-auto lg:mx-0 lg:max-w-none",
+                isMobileControlsOpen && "hidden lg:block",
                 glassSurfaceClass,
               )}
               role="status"
             >
-              <p className="font-display text-sm font-bold leading-tight">
-                {activeInspection.cell.buildingLabel}
-                {townSummary.yearSelection === "all"
-                && townSummary.combineMode !== "almanac"
-                && activeInspection.cell.islandYear !== null
-                  ? ` · ${activeInspection.cell.islandYear}`
-                  : ""}
-              </p>
-              <p
-                className={clsx(
-                  "mt-0.5 tabular-nums text-xs transition-colors duration-700",
-                  mutedTextClass,
-                )}
-              >
-                {match(activeInspection.cell.period)
-                  .with(
-                    { granularity: "day" },
-                    (period) =>
-                      `${period.contributionCount} contribution${
-                        period.contributionCount === 1 ? "" : "s"
-                      } · ${formatTooltipDate(period.date)}`,
-                  )
-                  .with(
-                    { granularity: "week" },
-                    (period) =>
-                      `${period.contributionCount} contribution${
-                        period.contributionCount === 1 ? "" : "s"
-                      } · Week of ${formatTooltipDate(period.startDate)}`,
-                  )
-                  .with(
-                    { granularity: "calendar-day" },
-                    (period) =>
-                      `${period.contributionCount} contribution${
-                        period.contributionCount === 1 ? "" : "s"
-                      } · ${formatCalendarMonthDay(period.monthDay)} (${period.startYear}–${period.endYear}${
-                        period.peakYear !== null
-                          ? ` · peak ${period.peakCount} in ${period.peakYear}`
-                          : ""
-                      })`,
-                  )
-                  .with(null, () =>
-                    match(activeInspection.cell.kind)
-                      .with("courtyard", () => "Enclosed courtyard pocket")
-                      .with("building", () => "Coastal building")
-                      .with("water", () => "Harbor water")
-                      .exhaustive(),
-                  )
-                  .exhaustive()}
-              </p>
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-display text-sm font-bold leading-tight">
+                    {activeInspection.cell.buildingLabel}
+                    {townSummary.yearSelection === "all"
+                    && townSummary.combineMode !== "almanac"
+                    && activeInspection.cell.islandYear !== null
+                      ? ` · ${activeInspection.cell.islandYear}`
+                      : ""}
+                  </p>
+                  <p
+                    className={clsx(
+                      "mt-0.5 tabular-nums text-xs transition-colors duration-700",
+                      mutedTextClass,
+                    )}
+                  >
+                    {match(activeInspection.cell.period)
+                      .with(
+                        { granularity: "day" },
+                        (period) =>
+                          `${period.contributionCount} contribution${
+                            period.contributionCount === 1 ? "" : "s"
+                          } · ${formatTooltipDate(period.date)}`,
+                      )
+                      .with(
+                        { granularity: "week" },
+                        (period) =>
+                          `${period.contributionCount} contribution${
+                            period.contributionCount === 1 ? "" : "s"
+                          } · Week of ${formatTooltipDate(period.startDate)}`,
+                      )
+                      .with(
+                        { granularity: "calendar-day" },
+                        (period) =>
+                          `${period.contributionCount} contribution${
+                            period.contributionCount === 1 ? "" : "s"
+                          } · ${formatCalendarMonthDay(period.monthDay)} (${period.startYear}–${period.endYear}${
+                            period.peakYear !== null
+                              ? ` · peak ${period.peakCount} in ${period.peakYear}`
+                              : ""
+                          })`,
+                      )
+                      .with(null, () =>
+                        match(activeInspection.cell.kind)
+                          .with("courtyard", () => "Enclosed courtyard pocket")
+                          .with("building", () => "Coastal building")
+                          .with("water", () => "Harbor water")
+                          .exhaustive(),
+                      )
+                      .exhaustive()}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHoveredState({ selectionKey, payload: null })
+                    setSelectedState({ selectionKey, payload: null })
+                  }}
+                  aria-label="Dismiss building details"
+                  className={clsx(
+                    "flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors lg:hidden",
+                    isDarkHud ? "hover:bg-white/10" : "hover:bg-[#122033]/8",
+                  )}
+                >
+                  <X
+                    className="size-3.5"
+                    aria-hidden="true"
+                  />
+                </button>
+              </div>
             </div>
           ) : null}
 
           <p
             className={clsx(
-              "pointer-events-none absolute bottom-3 left-3 z-10 rounded-full border px-3 py-1 text-[11px] font-medium backdrop-blur-sm transition-colors duration-700 sm:bottom-4 sm:left-4",
+              "pointer-events-none absolute bottom-3 left-3 z-10 hidden rounded-full border px-3 py-1 text-[11px] font-medium backdrop-blur-sm transition-colors duration-700 sm:bottom-4 sm:left-4 lg:block",
               glassSurfaceClass,
               mutedTextClass,
             )}

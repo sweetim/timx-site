@@ -215,7 +215,7 @@ export function SharedGitropolis({
               headerRightSlot={
                 <Link
                   href="/gitropolis"
-                  className="inline-flex h-11 items-center gap-1.5 rounded-full bg-[#d94b2b] px-4 text-xs font-semibold text-[#fffaf2] shadow-sm transition-colors hover:bg-[#b83b20]"
+                  className="inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#d94b2b] px-3 text-xs font-semibold text-[#fffaf2] shadow-sm transition-colors hover:bg-[#b83b20] lg:px-4"
                 >
                   <Sparkles
                     className="size-3.5"
@@ -227,8 +227,8 @@ export function SharedGitropolis({
             />
 
             {loadingSelection !== null ? (
-              <div className="pointer-events-none absolute top-18 left-1/2 z-30 -translate-x-1/2">
-                <div className="flex items-center gap-2 rounded-full border border-[#122033]/12 bg-[#fffaf2]/88 px-4 py-1.5 text-xs font-semibold text-[#122033] shadow-md backdrop-blur-md">
+              <div className="pointer-events-none absolute top-[calc(max(0.75rem,env(safe-area-inset-top))+3.5rem)] left-1/2 z-30 -translate-x-1/2 lg:top-18">
+                <div className="flex items-center gap-2 whitespace-nowrap rounded-full border border-[#122033]/12 bg-[#fffaf2]/88 px-4 py-1.5 text-xs font-semibold text-[#122033] shadow-md backdrop-blur-md">
                   <Loader2 className="size-3.5 animate-spin text-[#d94b2b]" />
                   {loadingLabel}
                 </div>
@@ -236,7 +236,7 @@ export function SharedGitropolis({
             ) : null}
 
             {yearError ? (
-              <div className="absolute top-18 left-1/2 z-30 -translate-x-1/2">
+              <div className="absolute top-[calc(max(0.75rem,env(safe-area-inset-top))+3.5rem)] left-1/2 z-30 -translate-x-1/2 lg:top-18">
                 <div className="rounded-full border border-[#c94a38]/35 bg-[#fffaf2]/92 px-4 py-1.5 text-xs font-semibold text-[#8c2a1e] shadow-md backdrop-blur-md">
                   {yearError}
                 </div>
@@ -246,7 +246,7 @@ export function SharedGitropolis({
         ))
         .with("heatmap", () => (
           <div className="flex h-full flex-col overflow-auto bg-dev-canvas text-dev-text">
-            <div className="mx-auto w-full max-w-4xl px-6 py-8">
+            <div className="mx-auto w-full max-w-4xl px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-8">
               <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
                   <Image
@@ -285,7 +285,7 @@ export function SharedGitropolis({
                           : Number(event.target.value),
                       )
                     }
-                    className="cursor-pointer rounded-md border border-dev-border bg-dev-surface px-2.5 py-2 text-xs font-semibold text-dev-text outline-none focus-visible:ring-2 focus-visible:ring-dev-accent-blue"
+                    className="min-h-10 cursor-pointer rounded-md border border-dev-border bg-dev-surface px-2.5 py-2 text-base font-semibold text-dev-text outline-none focus-visible:ring-2 focus-visible:ring-dev-accent-blue sm:text-xs"
                   >
                     {availableYears.length > 1 ? (
                       <option value="all">All years</option>
@@ -303,7 +303,7 @@ export function SharedGitropolis({
                   <button
                     type="button"
                     onClick={handleCopyShareLink}
-                    className="flex cursor-pointer items-center gap-2 rounded-md bg-dev-button px-3 py-2 text-sm font-medium text-dev-text transition-colors hover:bg-dev-button-hover"
+                    className="flex min-h-10 cursor-pointer items-center gap-2 rounded-md bg-dev-button px-3 py-2 text-sm font-medium text-dev-text transition-colors hover:bg-dev-button-hover"
                   >
                     {shareCopied ? (
                       <>
@@ -321,7 +321,7 @@ export function SharedGitropolis({
                   <button
                     type="button"
                     onClick={() => setViewMode("town")}
-                    className="flex cursor-pointer items-center gap-2 rounded-md bg-[#d94b2b] px-3 py-2 text-sm font-medium text-[#fffaf2] transition-colors hover:bg-[#b83b20]"
+                    className="flex min-h-10 cursor-pointer items-center gap-2 rounded-md bg-[#d94b2b] px-3 py-2 text-sm font-medium text-[#fffaf2] transition-colors hover:bg-[#b83b20]"
                   >
                     <Building2 className="size-4" />
                     Back to Town
@@ -329,7 +329,7 @@ export function SharedGitropolis({
 
                   <Link
                     href="/gitropolis"
-                    className="flex items-center gap-2 rounded-md bg-dev-button px-3 py-2 text-sm font-medium text-dev-text transition-colors hover:bg-dev-button-hover"
+                    className="flex min-h-10 items-center gap-2 rounded-md bg-dev-button px-3 py-2 text-sm font-medium text-dev-text transition-colors hover:bg-dev-button-hover"
                   >
                     <Sparkles className="size-4" />
                     Build yours
